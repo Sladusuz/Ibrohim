@@ -1,14 +1,17 @@
 import express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
 import rateLimit from 'express-rate-limit';
 import { config } from './config.js';
 import { db } from './db.js';
 import { authMiddleware } from './auth.js';
-import { api as tgApi } from './tg.js';
+import { api as tgApi, notifyAdmins, send, esc } from './tg.js';
 import { botUsername, applyPromotion } from './bot.js';
 import { nowSec, todayStr, addDays, dayStart, validDate, validHHMM, toMin } from './time.js';
 import {
   HttpError, getBusiness, computeSlots, createBooking, ownerSetStatus,
-  customerCancel, customerAttend, addReview, reschedule,
+  customerCancel, customerAttend, addReview, reschedule, isPro, priceFor, activeStaff, joinWaitlist, hideReview,
 } from './booking.js';
 
 const fail = (s, m) => { throw new HttpError(s, m); };
@@ -29,13 +32,22 @@ const phoneRe = /^\+?[0-9 ()\-]{7,20}$/;
 const id = (v) => { const n = Number(v); if (!Number.isInteger(n) || n < 1) fail(400, 'ID noto\'g\'ri'); return n; };
 
 const catExists = db.prepare('SELECT 1 FROM categories WHERE id=?');
-function bizInput(b) {
+function bizInput(b, user) {
   const category_id = String(b.category_id || '');
   if (!catExists.get(category_id)) fail(400, "Kategoriya noto'g'ri");
   const phone = str(b.phone, 0, 20, 'Telefon');
   if (phone && !phoneRe.test(phone)) fail(400, "Telefon raqami noto'g'ri");
   const step = int(b.slot_step, 5, 120, 'Vaqt qadami');
+  const num = (v, lo, hi, label) => { if (v === '' || v === null || v === undefined) return null; const n = Number(v); if (!Number.isFinite(n) || n < lo || n > hi) fail(400, `${label} noto'g'ri`); return n; };
+  const promo_percent = int(b.promo_percent || 0, 0, 90, 'Chegirma foizi');
+  const loyalty_every = int(b.loyalty_every || 0, 0, 30, 'Sodiqlik');
+  const deposit_percent = int(b.deposit_percent || 0, 0, 100, 'Depozit foizi');
+  if (!isPro(user.id) && (promo_percent || loyalty_every || deposit_percent)) fail(402, 'Aksiya, sodiqlik va depozit — Pro obuna imkoniyati');
+  let promo_until = 0;
+  if (b.promo_until) { if (!validDate(String(b.promo_until))) fail(400, "Aksiya sanasi noto'g'ri"); promo_until = dayStart(String(b.promo_until)) + 86400; }
   return {
+    lat: num(b.lat, -90, 90, 'Kenglik'), lng: num(b.lng, -180, 180, 'Uzunlik'), promo_percent, loyalty_every, deposit_percent, promo_until,
+    promo_title: str(b.promo_title, 0, 60, 'Aksiya nomi'), promo_first_only: b.promo_first_only ? 1 : 0,
     category_id, name: str(b.name, 2, 60, 'Nomi'), description: str(b.description, 0, 600, 'Tavsif'),
     address: str(b.address, 0, 200, 'Manzil'), city: str(b.city, 0, 60, 'Shahar'), phone,
     emoji: [...String(b.emoji || '')].slice(0, 2).join(''),
@@ -54,9 +66,14 @@ const openNowSql = () => {
   const wd = (x.getUTCDay() + 6) % 7;
   return `(EXISTS(SELECT 1 FROM work_hours w WHERE w.business_id=b.id AND w.weekday=${wd} AND w.is_off=0 AND w.open<='${hm}' AND w.close>'${hm}' AND NOT (w.break_start IS NOT NULL AND w.break_start<='${hm}' AND w.break_end>'${hm}')) AND NOT EXISTS(SELECT 1 FROM closed_dates cd WHERE cd.business_id=b.id AND cd.date='${d}'))`;
 };
-const LIST_SQL = (uid, now) => ({
+const LIST_SQL = (uid, now, lang = 'uz') => ({
   sql: `SELECT b.id,b.name,b.description,b.address,b.city,b.phone,b.emoji,b.category_id,b.rating_sum,b.rating_count,
-  c.name AS cat_name, c.emoji AS cat_emoji, ${SCORE} AS score,
+  b.lat,b.lng,b.verified,
+  ${lang === 'ru' ? "CASE WHEN c.name_ru<>'' THEN c.name_ru ELSE c.name END" : 'c.name'} AS cat_name, c.emoji AS cat_emoji, ${SCORE} AS score,
+  (SELECT file FROM photos p WHERE p.business_id=b.id ORDER BY p.sort,p.id LIMIT 1) AS cover,
+  (SELECT COUNT(*) FROM staff st WHERE st.business_id=b.id AND st.is_active=1) AS staff_count,
+  CASE WHEN b.promo_percent>0 AND (b.promo_until=0 OR b.promo_until>${now}) AND (SELECT pro_until FROM users u WHERE u.id=b.owner_id)>${now} THEN b.promo_percent ELSE 0 END AS promo_percent,
+  CASE WHEN b.promo_percent>0 AND (b.promo_until=0 OR b.promo_until>${now}) AND (SELECT pro_until FROM users u WHERE u.id=b.owner_id)>${now} THEN b.promo_title ELSE '' END AS promo_title,
   CASE WHEN b.promoted_until>${now} THEN 1 ELSE 0 END AS promoted,
   CASE WHEN ${openNowSql()} THEN 1 ELSE 0 END AS open_now,
   (SELECT MIN(price) FROM services s WHERE s.business_id=b.id AND s.is_active=1) AS min_price,
@@ -64,14 +81,16 @@ const LIST_SQL = (uid, now) => ({
   FROM businesses b JOIN categories c ON c.id=b.category_id
   WHERE b.is_active=1 AND b.is_blocked=0 AND EXISTS(SELECT 1 FROM services s WHERE s.business_id=b.id AND s.is_active=1)`,
 });
-const shape = (r) => ({ ...r, rating: r.rating_count ? Math.round((r.rating_sum / r.rating_count) * 10) / 10 : null, promoted: !!r.promoted, open_now: !!r.open_now, is_fav: !!r.is_fav, rating_sum: undefined });
+const km = (la1, lo1, la2, lo2) => { const R = 6371, d = Math.PI / 180, a = Math.sin(((la2 - la1) * d) / 2) ** 2 + Math.cos(la1 * d) * Math.cos(la2 * d) * Math.sin(((lo2 - lo1) * d) / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(a)); };
+const shape = (r, geo) => ({ ...r, verified: !!r.verified, distance_km: geo && r.lat != null ? Math.round(km(geo.lat, geo.lng, r.lat, r.lng) * 10) / 10 : null, rating: r.rating_count ? Math.round((r.rating_sum / r.rating_count) * 10) / 10 : null, promoted: !!r.promoted, open_now: !!r.open_now, is_fav: !!r.is_fav, rating_sum: undefined });
 const like = (s) => `%${s.replace(/[\\%_]/g, (m) => '\\' + m)}%`;
 
 const router = express.Router();
 router.use(express.json({ limit: '20kb' }));
-router.get('/health', (_q, res) => res.json({ ok: true }));
+router.get('/health', (_q, res) => { try { db.prepare('SELECT 1').get(); res.json({ ok: true }); } catch { res.status(500).json({ ok: false }); } });
 router.use(rateLimit({ windowMs: 60_000, limit: 240, standardHeaders: true, legacyHeaders: false }));
 router.use(authMiddleware);
+router.use((req, _res, next) => { const h = req.get('x-lang'); req.lang = h === 'ru' || h === 'uz' ? h : req.user.lang; next(); });
 router.use((req, res, next) => (req.method === 'GET' ? next() : rateLimit({
   windowMs: 60_000, limit: 40, keyGenerator: () => `u${req.user.id}`, validate: false,
   message: { error: "Juda ko'p so'rov. Biroz kuting." },
@@ -79,7 +98,9 @@ router.use((req, res, next) => (req.method === 'GET' ? next() : rateLimit({
 
 // ---------- Profil ----------
 router.get('/me', wrap((req) => ({
-  user: { id: req.user.id, first_name: req.user.first_name, last_name: req.user.last_name, username: req.user.username, phone: req.user.phone, city: req.user.city, is_admin: req.user.is_admin },
+  user: { id: req.user.id, first_name: req.user.first_name, last_name: req.user.last_name, username: req.user.username, phone: req.user.phone, city: req.user.city, is_admin: req.user.is_admin, lang: req.user.lang, pro_until: req.user.pro_until, bonus_days: req.user.bonus_days },
+  pro: isPro(req.user.id), pro_plans: config.proPlans, limits: config.limits, payments: !!config.paymentToken,
+  referrals: db.prepare('SELECT COUNT(*) c FROM users WHERE referred_by=?').get(req.user.id).c,
   has_business: !!db.prepare('SELECT 1 FROM businesses WHERE owner_id=?').get(req.user.id),
   bot: botUsername, now: nowSec(), today: todayStr(), tz: config.tzOffsetMin, plans: config.promoPlans,
 })));
@@ -87,17 +108,20 @@ router.put('/me', wrap((req) => {
   const phone = str(req.body.phone, 0, 20, 'Telefon');
   if (phone && !phoneRe.test(phone)) fail(400, "Telefon raqami noto'g'ri");
   db.prepare('UPDATE users SET phone=?, city=? WHERE id=?').run(phone, str(req.body.city, 0, 60, 'Shahar'), req.user.id);
+  if (['uz', 'ru'].includes(req.body.lang)) db.prepare('UPDATE users SET lang=? WHERE id=?').run(req.body.lang, req.user.id);
   return { ok: true };
 }));
 
 // ---------- Katalog ----------
-router.get('/categories', wrap(() => db.prepare(`
-  SELECT c.id,c.name,c.emoji,(SELECT COUNT(*) FROM businesses b WHERE b.category_id=c.id AND b.is_active=1 AND b.is_blocked=0 AND EXISTS(SELECT 1 FROM services s WHERE s.business_id=b.id AND s.is_active=1)) AS count
+router.get('/categories', wrap((req) => db.prepare(`
+  SELECT c.id,${req.lang === 'ru' ? "CASE WHEN c.name_ru<>'' THEN c.name_ru ELSE c.name END" : 'c.name'} AS name,c.emoji,(SELECT COUNT(*) FROM businesses b WHERE b.category_id=c.id AND b.is_active=1 AND b.is_blocked=0 AND EXISTS(SELECT 1 FROM services s WHERE s.business_id=b.id AND s.is_active=1)) AS count
   FROM categories c ORDER BY c.sort`).all()));
 
 router.get('/businesses', wrap((req) => {
-  const { sql } = LIST_SQL(req.user.id, nowSec());
+  const { sql } = LIST_SQL(req.user.id, nowSec(), req.lang);
   const where = []; const args = [];
+  const gl = Number(req.query.lat), gn = Number(req.query.lng);
+  const geo = req.query.lat !== undefined && Math.abs(gl) <= 90 && Math.abs(gn) <= 180 && Number.isFinite(gl) && Number.isFinite(gn) ? { lat: gl, lng: gn } : null;
   if (req.query.category) { where.push('b.category_id=?'); args.push(String(req.query.category)); }
   if (req.query.city) { where.push('b.city LIKE ? ESCAPE \'\\\''); args.push(like(String(req.query.city).slice(0, 60))); }
   if (req.query.q) { where.push('(b.name LIKE ? ESCAPE \'\\\' OR b.description LIKE ? ESCAPE \'\\\' OR b.address LIKE ? ESCAPE \'\\\' OR EXISTS(SELECT 1 FROM services s WHERE s.business_id=b.id AND s.is_active=1 AND s.name LIKE ? ESCAPE \'\\\'))'); const l = like(String(req.query.q).slice(0, 60)); args.push(l, l, l, l); }
@@ -105,28 +129,41 @@ router.get('/businesses', wrap((req) => {
   if (req.query.open === '1') where.push(openNowSql());
   const mr = Number(req.query.minrating);
   if (mr >= 1 && mr <= 5) { where.push('(b.rating_count>0 AND b.rating_sum*1.0/b.rating_count>=?)'); args.push(mr); }
-  const sort = req.query.sort === 'price' ? 'min_price ASC' : req.query.sort === 'new' ? 'b.id DESC' : req.query.sort === 'reviews' ? 'b.rating_count DESC, score DESC' : 'score DESC, b.rating_count DESC, b.id DESC';
+  const c2 = geo ? Math.cos((geo.lat * Math.PI) / 180) ** 2 : 1;
+  const sort = req.query.sort === 'near' && geo ? `CASE WHEN b.lat IS NULL THEN 1 ELSE 0 END, ((b.lat-${geo.lat})*(b.lat-${geo.lat})+(b.lng-${geo.lng})*(b.lng-${geo.lng})*${c2})` : req.query.sort === 'price' ? 'min_price ASC' : req.query.sort === 'new' ? 'b.id DESC' : req.query.sort === 'reviews' ? 'b.rating_count DESC, score DESC' : 'score DESC, b.rating_count DESC, b.id DESC';
   const limit = Math.min(Math.max(parseInt(req.query.limit) || 20, 1), 50);
   const offset = Math.max(parseInt(req.query.offset) || 0, 0);
   const rows = db.prepare(`${sql}${where.length ? ' AND ' + where.join(' AND ') : ''} ORDER BY promoted DESC, ${sort} LIMIT ? OFFSET ?`).all(...args, limit, offset);
-  return rows.map(shape);
+  return rows.map((r) => shape(r, geo));
 }));
 
 router.get('/businesses/:id', wrap((req) => {
   const bid = id(req.params.id);
-  const { sql } = LIST_SQL(req.user.id, nowSec());
+  const { sql } = LIST_SQL(req.user.id, nowSec(), req.lang);
   const noSvc = sql.replace(/ AND EXISTS\(SELECT 1 FROM services s WHERE s\.business_id=b\.id AND s\.is_active=1\)$/, '');
   const row = db.prepare(`${noSvc} AND b.id=?`).get(bid);
   if (!row) fail(404, 'Biznes topilmadi');
   const b = getBusiness(bid);
+  const owner = db.prepare('SELECT pro_until FROM users WHERE id=?').get(b.owner_id);
+  const proOwner = owner.pro_until > nowSec();
+  const done = db.prepare("SELECT COUNT(*) c FROM bookings WHERE business_id=? AND customer_id=? AND status='completed'").get(bid, req.user.id).c;
   return {
     ...shape(row),
     slot_step: b.slot_step, max_days_ahead: b.max_days_ahead, auto_confirm: !!b.auto_confirm, cancel_before_min: b.cancel_before_min,
-    services: db.prepare('SELECT id,name,price,duration_min FROM services WHERE business_id=? AND is_active=1 ORDER BY price,id').all(bid),
+    promo_first_only: !!b.promo_first_only, promo_until: row.promo_percent ? b.promo_until : 0,
+    loyalty: proOwner && b.loyalty_every ? { every: b.loyalty_every, done: done % b.loyalty_every } : null,
+    deposit_percent: proOwner && config.paymentToken ? b.deposit_percent : 0,
+    services: db.prepare('SELECT id,name,price,duration_min FROM services WHERE business_id=? AND is_active=1 ORDER BY price,id').all(bid)
+      .map((sv) => { const pr = priceFor(b, sv, req.user.id); return { ...sv, final_price: pr.price, discount: pr.reason }; }),
+    staff: db.prepare(`SELECT st.id,st.name,st.role,st.emoji,
+      (SELECT AVG(r.rating) FROM reviews r JOIN bookings k ON k.id=r.booking_id WHERE k.staff_id=st.id AND r.is_hidden=0) AS rating,
+      (SELECT COUNT(*) FROM reviews r JOIN bookings k ON k.id=r.booking_id WHERE k.staff_id=st.id AND r.is_hidden=0) AS rating_count
+      FROM staff st WHERE st.business_id=? AND st.is_active=1 ORDER BY st.id`).all(bid),
+    photos: db.prepare('SELECT id,file FROM photos WHERE business_id=? ORDER BY sort,id').all(bid),
     hours: db.prepare('SELECT weekday,is_off,open,close,break_start,break_end FROM work_hours WHERE business_id=? ORDER BY weekday').all(bid),
     closed: db.prepare('SELECT date FROM closed_dates WHERE business_id=? AND date>=?').all(bid, todayStr()).map((r) => r.date),
-    reviews: db.prepare(`SELECT r.rating,r.comment,r.reply,r.created_at,u.first_name FROM reviews r JOIN users u ON u.id=r.customer_id WHERE r.business_id=? ORDER BY r.id DESC LIMIT 30`).all(bid),
-    dist: db.prepare('SELECT rating, COUNT(*) c FROM reviews WHERE business_id=? GROUP BY rating').all(bid),
+    reviews: db.prepare(`SELECT r.id,r.rating,r.comment,r.reply,r.created_at,u.first_name,k.staff_name FROM reviews r JOIN users u ON u.id=r.customer_id JOIN bookings k ON k.id=r.booking_id WHERE r.business_id=? AND r.is_hidden=0 ORDER BY r.id DESC LIMIT 30`).all(bid),
+    dist: db.prepare('SELECT rating, COUNT(*) c FROM reviews WHERE business_id=? AND is_hidden=0 GROUP BY rating').all(bid),
   };
 }));
 
@@ -135,7 +172,7 @@ router.get('/businesses/:id/slots', wrap((req) => {
   if (!biz || !biz.is_active || biz.is_blocked) fail(404, 'Biznes topilmadi');
   const svc = db.prepare('SELECT * FROM services WHERE id=? AND business_id=? AND is_active=1').get(id(req.query.service), biz.id);
   if (!svc) fail(404, 'Xizmat topilmadi');
-  return computeSlots(biz, svc, String(req.query.date), Number(req.query.exclude) || 0);
+  return computeSlots(biz, svc, String(req.query.date), Number(req.query.exclude) || 0, Number(req.query.staff) || 0);
 }));
 
 router.post('/favorites/:id', wrap((req) => {
@@ -148,11 +185,11 @@ router.post('/favorites/:id', wrap((req) => {
 
 // ---------- Mijoz bronlari ----------
 router.post('/bookings', wrap((req) => {
-  const b = createBooking(req.user, { business_id: id(req.body.business_id), service_id: id(req.body.service_id), ts: req.body.ts, note: req.body.note });
+  const b = createBooking(req.user, { business_id: id(req.body.business_id), service_id: id(req.body.service_id), ts: req.body.ts, note: req.body.note, staff_id: req.body.staff_id });
   return { booking: b };
 }));
 router.get('/bookings', wrap((req) => db.prepare(`
-  SELECT k.id,k.business_id,k.service_id,k.service_name,k.price,k.start_ts,k.end_ts,k.status,k.note,b.name AS biz_name,b.emoji AS biz_emoji,b.address,b.phone AS biz_phone,b.cancel_before_min,
+  SELECT k.id,k.business_id,k.service_id,k.service_name,k.staff_name,k.deposit,k.expires_at,k.price_orig,k.price,k.start_ts,k.end_ts,k.status,k.note,b.name AS biz_name,b.emoji AS biz_emoji,b.address,b.phone AS biz_phone,b.cancel_before_min,
   r.rating AS my_rating, r.comment AS my_comment
   FROM bookings k JOIN businesses b ON b.id=k.business_id LEFT JOIN reviews r ON r.booking_id=k.id
   WHERE k.customer_id=? ORDER BY k.start_ts DESC LIMIT 100`).all(req.user.id)));
@@ -167,26 +204,30 @@ function owned(req) {
   if (!b || b.owner_id !== req.user.id) fail(404, 'Biznes topilmadi');
   return b;
 }
+const setExtra = (bid, v) => db.prepare('UPDATE businesses SET lat=?,lng=?,promo_title=?,promo_percent=?,promo_until=?,promo_first_only=?,loyalty_every=?,deposit_percent=? WHERE id=?').run(v.lat, v.lng, v.promo_title, v.promo_percent, v.promo_until, v.promo_first_only, v.loyalty_every, v.deposit_percent, bid);
 const defaultHours = db.prepare('INSERT INTO work_hours(business_id,weekday,is_off,open,close) VALUES(?,?,?,?,?)');
 
 router.get('/owner/businesses', wrap((req) => db.prepare(`
-  SELECT b.*, c.name AS cat_name, c.emoji AS cat_emoji, CASE WHEN b.promoted_until>? THEN 1 ELSE 0 END promoted,
+  SELECT b.*, ${req.lang === 'ru' ? "CASE WHEN c.name_ru<>'' THEN c.name_ru ELSE c.name END" : 'c.name'} AS cat_name, c.emoji AS cat_emoji, CASE WHEN b.promoted_until>? THEN 1 ELSE 0 END promoted,
   (SELECT COUNT(*) FROM bookings k WHERE k.business_id=b.id AND k.status='pending') AS pending_count
   FROM businesses b JOIN categories c ON c.id=b.category_id WHERE b.owner_id=? ORDER BY b.id`).all(nowSec(), req.user.id)
   .map((b) => ({ ...b, promoted: !!b.promoted, rating: b.rating_count ? Math.round((b.rating_sum / b.rating_count) * 10) / 10 : null }))));
 
 router.post('/owner/businesses', wrap((req) => {
   const n = db.prepare('SELECT COUNT(*) c FROM businesses WHERE owner_id=?').get(req.user.id).c;
-  if (n >= 10) fail(400, "Eng ko'pi bilan 10 ta biznes qo'shish mumkin");
-  const v = bizInput(req.body);
+  const lim = isPro(req.user.id) ? config.limits.proBusinesses : config.limits.freeBusinesses;
+  if (n >= lim) fail(402, isPro(req.user.id) ? `Eng ko'pi bilan ${lim} ta biznes` : `Bepul tarifda ${lim} ta biznes. Ko'proq uchun Pro obunaga o'ting.`);
+  const v = bizInput(req.body, req.user);
   const r = db.prepare(`INSERT INTO businesses(owner_id,category_id,name,description,address,city,phone,emoji,slot_step,capacity,auto_confirm,min_notice_min,max_days_ahead,cancel_before_min,is_active,created_at)
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(req.user.id, v.category_id, v.name, v.description, v.address, v.city, v.phone, v.emoji, v.slot_step, v.capacity, v.auto_confirm, v.min_notice_min, v.max_days_ahead, v.cancel_before_min, v.is_active, nowSec());
   const bid = Number(r.lastInsertRowid);
+  setExtra(bid, v);
   for (let d = 0; d < 7; d++) defaultHours.run(bid, d, d === 6 ? 1 : 0, '09:00', '18:00');
   return { id: bid };
 }));
 router.put('/owner/businesses/:id', wrap((req) => {
-  const b = owned(req); const v = bizInput(req.body);
+  const b = owned(req); const v = bizInput(req.body, req.user);
+  setExtra(b.id, v);
   db.prepare(`UPDATE businesses SET category_id=?,name=?,description=?,address=?,city=?,phone=?,emoji=?,slot_step=?,capacity=?,auto_confirm=?,min_notice_min=?,max_days_ahead=?,cancel_before_min=?,is_active=? WHERE id=?`)
     .run(v.category_id, v.name, v.description, v.address, v.city, v.phone, v.emoji, v.slot_step, v.capacity, v.auto_confirm, v.min_notice_min, v.max_days_ahead, v.cancel_before_min, v.is_active, b.id);
   return { ok: true };
@@ -205,7 +246,10 @@ router.get('/owner/businesses/:id/full', wrap((req) => {
     business: { ...b, promoted: b.promoted_until > nowSec() },
     services: db.prepare('SELECT * FROM services WHERE business_id=? AND is_active=1 ORDER BY id').all(b.id),
     hours: db.prepare('SELECT * FROM work_hours WHERE business_id=? ORDER BY weekday').all(b.id),
-    reviews: db.prepare('SELECT r.id,r.rating,r.comment,r.reply,r.created_at,u.first_name FROM reviews r JOIN users u ON u.id=r.customer_id WHERE r.business_id=? ORDER BY r.id DESC LIMIT 50').all(b.id),
+    reviews: db.prepare('SELECT r.id,r.rating,r.comment,r.reply,r.created_at,u.first_name FROM reviews r JOIN users u ON u.id=r.customer_id WHERE r.business_id=? AND r.is_hidden=0 ORDER BY r.id DESC LIMIT 50').all(b.id),
+    staff: db.prepare('SELECT * FROM staff WHERE business_id=? AND is_active=1 ORDER BY id').all(b.id).map((st) => ({ ...st, hours: db.prepare('SELECT * FROM staff_hours WHERE staff_id=? ORDER BY weekday').all(st.id) })),
+    photos: db.prepare('SELECT id,file FROM photos WHERE business_id=? ORDER BY sort,id').all(b.id),
+    pro: isPro(req.user.id),
     closed: db.prepare('SELECT date FROM closed_dates WHERE business_id=? AND date>=? ORDER BY date').all(b.id, todayStr()).map((r) => r.date),
   };
 }));
@@ -230,7 +274,13 @@ function svcInput(b) {
 router.post('/owner/businesses/:id/services', wrap((req) => {
   const b = owned(req); const v = svcInput(req.body);
   if (db.prepare('SELECT COUNT(*) c FROM services WHERE business_id=? AND is_active=1').get(b.id).c >= 50) fail(400, "Xizmatlar soni 50 dan oshmasin");
-  return { id: Number(db.prepare('INSERT INTO services(business_id,name,price,duration_min) VALUES(?,?,?,?)').run(b.id, v.name, v.price, v.duration).lastInsertRowid) };
+  const sid = Number(db.prepare('INSERT INTO services(business_id,name,price,duration_min) VALUES(?,?,?,?)').run(b.id, v.name, v.price, v.duration).lastInsertRowid);
+  if (req.user.referred_by && !req.user.ref_rewarded) {
+    db.prepare('UPDATE users SET ref_rewarded=1 WHERE id=?').run(req.user.id);
+    db.prepare('UPDATE users SET bonus_days=bonus_days+7 WHERE id=?').run(req.user.referred_by);
+    send(req.user.referred_by, "🎁 Siz taklif qilgan biznes ro'yxatdan o'tdi! Sizga <b>+7 kun</b> bepul reklama bonusi qo'shildi (Biznes → Reklama).");
+  }
+  return { id: sid };
 }));
 router.put('/owner/businesses/:id/services/:sid', wrap((req) => {
   const b = owned(req); const v = svcInput(req.body);
@@ -266,9 +316,9 @@ router.get('/owner/businesses/:id/bookings', wrap((req) => {
   const date = req.query.date ? String(req.query.date) : todayStr();
   if (!validDate(date)) fail(400, "Sana noto'g'ri");
   const from = dayStart(date);
-  return db.prepare(`SELECT k.id,k.service_name,k.price,k.start_ts,k.end_ts,k.status,k.note,u.first_name,u.last_name,u.username,u.phone,
+  return db.prepare(`SELECT k.id,k.service_name,k.staff_name,k.deposit,k.price,k.start_ts,k.end_ts,k.status,k.note,u.first_name,u.last_name,u.username,u.phone,
     (SELECT COUNT(*) FROM bookings x WHERE x.customer_id=k.customer_id AND x.status='no_show') AS no_shows
-    FROM bookings k JOIN users u ON u.id=k.customer_id WHERE k.business_id=? AND k.start_ts>=? AND k.start_ts<? ORDER BY k.start_ts`).all(b.id, from, from + 86400);
+    FROM bookings k JOIN users u ON u.id=k.customer_id WHERE k.business_id=? AND k.status<>'awaiting_payment' AND k.start_ts>=? AND k.start_ts<? ORDER BY k.start_ts`).all(b.id, from, from + 86400);
 }));
 router.get('/owner/pending', wrap((req) => db.prepare(`SELECT k.id,k.business_id,b.name AS biz_name,k.service_name,k.start_ts,u.first_name,u.username FROM bookings k JOIN businesses b ON b.id=k.business_id JOIN users u ON u.id=k.customer_id
   WHERE b.owner_id=? AND k.status='pending' AND k.end_ts>? ORDER BY k.start_ts LIMIT 50`).all(req.user.id, nowSec())));
@@ -337,7 +387,7 @@ router.get('/admin/stats', adminOnly, wrap(() => {
 }));
 router.get('/admin/businesses', adminOnly, wrap((req) => {
   const q = req.query.q ? like(String(req.query.q).slice(0, 60)) : '%';
-  return db.prepare(`SELECT b.id,b.name,b.city,b.is_blocked,b.is_active,b.promoted_until,b.rating_count,b.owner_id,c.emoji FROM businesses b JOIN categories c ON c.id=b.category_id WHERE b.name LIKE ? ESCAPE '\\' ORDER BY b.id DESC LIMIT 100`).all(q);
+  return db.prepare(`SELECT b.id,b.name,b.city,b.is_blocked,b.is_active,b.promoted_until,b.rating_count,b.owner_id,b.verified,b.verify_requested,c.emoji FROM businesses b JOIN categories c ON c.id=b.category_id WHERE b.name LIKE ? ESCAPE '\\' ORDER BY b.verify_requested DESC, b.id DESC LIMIT 100`).all(q);
 }));
 router.post('/admin/businesses/:id/block', adminOnly, wrap((req) => {
   db.prepare('UPDATE businesses SET is_blocked=? WHERE id=?').run(req.body.blocked ? 1 : 0, id(req.params.id));
@@ -351,6 +401,163 @@ router.post('/admin/businesses/:id/promo', adminOnly, wrap((req) => {
 router.post('/admin/users/:id/block', adminOnly, wrap((req) => {
   if (config.adminIds.has(id(req.params.id))) fail(400, 'Adminni bloklab bo\'lmaydi');
   db.prepare('UPDATE users SET is_blocked=? WHERE id=?').run(req.body.blocked ? 1 : 0, id(req.params.id));
+  return { ok: true };
+}));
+
+
+// ---------- Ustalar ----------
+function staffOwned(req) {
+  const st = db.prepare('SELECT s.*, b.owner_id FROM staff s JOIN businesses b ON b.id=s.business_id WHERE s.id=?').get(id(req.params.sid));
+  if (!st || st.owner_id !== req.user.id) fail(404, 'Usta topilmadi');
+  return st;
+}
+function parseHours(hrs) {
+  if (!Array.isArray(hrs) || hrs.length !== 7) fail(400, '7 kunlik jadval kerak');
+  return hrs.map((h, i) => {
+    if (h.is_off) return [i, 1, '09:00', '18:00', null, null];
+    if (!validHHMM(h.open) || !validHHMM(h.close) || toMin(h.open) >= toMin(h.close)) fail(400, `${i + 1}-kun: ish vaqti noto'g'ri`);
+    const bs = h.break_start || null, be = h.break_end || null;
+    if ((bs || be) && (!validHHMM(bs) || !validHHMM(be) || toMin(bs) >= toMin(be) || toMin(bs) < toMin(h.open) || toMin(be) > toMin(h.close))) fail(400, `${i + 1}-kun: tanaffus vaqti noto'g'ri`);
+    return [i, 0, h.open, h.close, bs, be];
+  });
+}
+router.post('/owner/businesses/:id/staff', wrap((req) => {
+  const b = owned(req);
+  const lim = isPro(req.user.id) ? config.limits.proStaff : config.limits.freeStaff;
+  if (db.prepare('SELECT COUNT(*) c FROM staff WHERE business_id=? AND is_active=1').get(b.id).c >= lim) fail(402, isPro(req.user.id) ? `Eng ko'pi bilan ${lim} usta` : `Bepul tarifda ${lim} tagacha usta. Ko'proq uchun Pro obunaga o'ting.`);
+  const sid = Number(db.prepare('INSERT INTO staff(business_id,name,role,emoji) VALUES(?,?,?,?)').run(b.id, str(req.body.name, 2, 40, 'Ism'), str(req.body.role, 0, 40, 'Lavozim'), [...String(req.body.emoji || '')].slice(0, 2).join('')).lastInsertRowid);
+  for (const h of db.prepare('SELECT * FROM work_hours WHERE business_id=?').all(b.id)) db.prepare('INSERT INTO staff_hours(staff_id,weekday,is_off,open,close,break_start,break_end) VALUES(?,?,?,?,?,?,?)').run(sid, h.weekday, h.is_off, h.open, h.close, h.break_start, h.break_end);
+  return { id: sid };
+}));
+router.put('/owner/staff/:sid', wrap((req) => {
+  const st = staffOwned(req);
+  db.prepare('UPDATE staff SET name=?,role=?,emoji=? WHERE id=?').run(str(req.body.name, 2, 40, 'Ism'), str(req.body.role, 0, 40, 'Lavozim'), [...String(req.body.emoji || '')].slice(0, 2).join(''), st.id);
+  return { ok: true };
+}));
+router.delete('/owner/staff/:sid', wrap((req) => {
+  const st = staffOwned(req);
+  const n = db.prepare("SELECT COUNT(*) c FROM bookings WHERE staff_id=? AND status IN ('pending','confirmed') AND end_ts>?").get(st.id, nowSec()).c;
+  if (n) fail(400, `Bu ustada ${n} ta faol bron bor. Avval ularni yakunlang yoki bekor qiling.`);
+  db.prepare('UPDATE staff SET is_active=0 WHERE id=?').run(st.id);
+  return { ok: true };
+}));
+router.put('/owner/staff/:sid/hours', wrap((req) => {
+  const st = staffOwned(req);
+  const up = db.prepare('INSERT INTO staff_hours(staff_id,weekday,is_off,open,close,break_start,break_end) VALUES(?,?,?,?,?,?,?) ON CONFLICT(staff_id,weekday) DO UPDATE SET is_off=excluded.is_off,open=excluded.open,close=excluded.close,break_start=excluded.break_start,break_end=excluded.break_end');
+  parseHours(req.body.hours).forEach((r) => up.run(st.id, ...r.slice(0)));
+  return { ok: true };
+}));
+
+// ---------- Rasmlar ----------
+function sniff(buf) {
+  if (buf.length > 12 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpg';
+  if (buf.length > 12 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
+  if (buf.length > 12 && buf.subarray(0, 4).toString() === 'RIFF' && buf.subarray(8, 12).toString() === 'WEBP') return 'webp';
+  return null;
+}
+router.post('/owner/businesses/:id/photos', express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '4mb' }), wrap((req) => {
+  const b = owned(req);
+  if (!Buffer.isBuffer(req.body) || !req.body.length) fail(400, 'Rasm yuborilmadi');
+  const ext = sniff(req.body);
+  if (!ext) fail(400, "Faqat JPG, PNG yoki WEBP rasm qabul qilinadi");
+  const lim = isPro(req.user.id) ? config.limits.proPhotos : config.limits.freePhotos;
+  if (db.prepare('SELECT COUNT(*) c FROM photos WHERE business_id=?').get(b.id).c >= lim) fail(402, isPro(req.user.id) ? `Eng ko'pi bilan ${lim} ta rasm` : `Bepul tarifda ${lim} tagacha rasm. Ko'proq uchun Pro obunaga o'ting.`);
+  const file = `${crypto.randomBytes(16).toString('hex')}.${ext}`;
+  fs.writeFileSync(path.join(config.uploadDir, file), req.body, { flag: 'wx' });
+  const mx = db.prepare('SELECT COALESCE(MAX(sort),0) m FROM photos WHERE business_id=?').get(b.id).m;
+  return { id: Number(db.prepare('INSERT INTO photos(business_id,file,sort,created_at) VALUES(?,?,?,?)').run(b.id, file, mx + 1, nowSec()).lastInsertRowid), file };
+}));
+function photoOwned(req) {
+  const ph = db.prepare('SELECT p.*, b.owner_id FROM photos p JOIN businesses b ON b.id=p.business_id WHERE p.id=?').get(id(req.params.pid));
+  if (!ph || ph.owner_id !== req.user.id) fail(404, 'Rasm topilmadi');
+  return ph;
+}
+router.delete('/owner/photos/:pid', wrap((req) => {
+  const ph = photoOwned(req);
+  db.prepare('DELETE FROM photos WHERE id=?').run(ph.id);
+  fs.rm(path.join(config.uploadDir, path.basename(ph.file)), () => {});
+  return { ok: true };
+}));
+router.post('/owner/photos/:pid/cover', wrap((req) => {
+  const ph = photoOwned(req);
+  const mn = db.prepare('SELECT COALESCE(MIN(sort),0) m FROM photos WHERE business_id=?').get(ph.business_id).m;
+  db.prepare('UPDATE photos SET sort=? WHERE id=?').run(mn - 1, ph.id);
+  return { ok: true };
+}));
+
+// ---------- Kutish ro'yxati, depozit, shikoyat ----------
+router.post('/waitlist', wrap((req) => { joinWaitlist(req.user, id(req.body.business_id), String(req.body.date)); return { ok: true }; }));
+router.post('/bookings/:id/pay', wrap(async (req) => {
+  const b = db.prepare('SELECT * FROM bookings WHERE id=? AND customer_id=?').get(id(req.params.id), req.user.id);
+  if (!b) fail(404, 'Bron topilmadi');
+  if (b.status !== 'awaiting_payment' || b.expires_at <= nowSec()) fail(400, "To'lov muddati tugagan. Qayta bron qiling.");
+  if (!config.paymentToken) fail(503, "To'lov tizimi sozlanmagan");
+  const link = await tgApi('createInvoiceLink', {
+    title: 'Bron depoziti', description: `${b.service_name} — depozit`.slice(0, 255), payload: `dep:${b.id}:${req.user.id}`,
+    provider_token: config.paymentToken, currency: 'UZS', prices: [{ label: 'Depozit', amount: b.deposit * 100 }],
+  });
+  return { link };
+}));
+router.post('/reports', wrap((req) => {
+  const type = String(req.body.type);
+  if (!['business', 'review'].includes(type)) fail(400, "Turi noto'g'ri");
+  const tid = id(req.body.id);
+  const ok = type === 'business' ? getBusiness(tid) : db.prepare('SELECT 1 FROM reviews WHERE id=?').get(tid);
+  if (!ok) fail(404, 'Topilmadi');
+  const reason = str(req.body.reason, 3, 300, 'Sabab');
+  const r = db.prepare('INSERT OR IGNORE INTO reports(reporter_id,target_type,target_id,reason,created_at) VALUES(?,?,?,?,?)').run(req.user.id, type, tid, reason, nowSec());
+  if (r.changes) notifyAdmins(`🚩 <b>Yangi shikoyat</b>\n${type === 'business' ? '🏢 Biznes' : '⭐ Sharh'} #${tid}\n💬 ${esc(reason)}`);
+  return { ok: true };
+}));
+
+// ---------- Pro, bonus, tasdiqlash ----------
+router.post('/pro/buy', wrap(async (req) => {
+  const plan = config.proPlans.find((p) => p.id === String(req.body.plan));
+  if (!plan) fail(400, 'Tarif topilmadi');
+  if (!config.botToken) fail(503, 'Bot sozlanmagan');
+  const link = await tgApi('createInvoiceLink', {
+    title: `Navbat Pro: ${plan.days} kun`.slice(0, 32), description: "Cheksiz biznes, ustalar, rasmlar, aksiya, sodiqlik va depozit imkoniyatlari",
+    payload: `pro:${req.user.id}:${plan.id}`, provider_token: '', currency: 'XTR', prices: [{ label: `Pro ${plan.days} kun`, amount: plan.stars }],
+  });
+  return { link };
+}));
+router.post('/owner/businesses/:id/promote-bonus', wrap((req) => {
+  const b = owned(req);
+  const days = int(req.body.days, 1, 365, 'Kunlar');
+  const u = db.prepare('SELECT bonus_days FROM users WHERE id=?').get(req.user.id);
+  if (days > u.bonus_days) fail(400, `Bonus kunlaringiz: ${u.bonus_days}`);
+  db.prepare('UPDATE users SET bonus_days=bonus_days-? WHERE id=?').run(days, req.user.id);
+  return { until: applyPromotion(b.id, days, 0, null, 'bonus') };
+}));
+router.post('/owner/businesses/:id/verify-request', wrap((req) => {
+  const b = owned(req);
+  db.prepare('UPDATE businesses SET verify_requested=1 WHERE id=?').run(b.id);
+  notifyAdmins(`✅ Tasdiqlash so'rovi: <b>${esc(b.name)}</b> (#${b.id})`);
+  return { ok: true };
+}));
+
+// ---------- Admin: shikoyatlar va tasdiqlash ----------
+router.get('/admin/reports', adminOnly, wrap(() => db.prepare("SELECT * FROM reports WHERE status='open' ORDER BY id DESC LIMIT 50").all().map((r) => ({
+  ...r,
+  target: r.target_type === 'business' ? db.prepare('SELECT id,name FROM businesses WHERE id=?').get(r.target_id) : db.prepare('SELECT r.id,r.rating,r.comment,r.business_id FROM reviews r WHERE r.id=?').get(r.target_id),
+}))));
+router.post('/admin/reports/:rid', adminOnly, wrap((req) => {
+  const r = db.prepare('SELECT * FROM reports WHERE id=?').get(id(req.params.rid));
+  if (!r) fail(404, 'Topilmadi');
+  const action = String(req.body.action);
+  if (action === 'hide_review' && r.target_type === 'review') hideReview(r.target_id);
+  else if (action === 'block_business' && r.target_type === 'business') db.prepare('UPDATE businesses SET is_blocked=1 WHERE id=?').run(r.target_id);
+  else if (action !== 'dismiss') fail(400, "Amal noto'g'ri");
+  db.prepare("UPDATE reports SET status='closed' WHERE id=?").run(r.id);
+  return { ok: true };
+}));
+router.post('/admin/businesses/:id/verify', adminOnly, wrap((req) => {
+  db.prepare('UPDATE businesses SET verified=?, verify_requested=0 WHERE id=?').run(req.body.verified ? 1 : 0, id(req.params.id));
+  return { ok: true };
+}));
+router.post('/admin/users/:id/pro', adminOnly, wrap((req) => {
+  const days = int(req.body.days, 1, 3650, 'Kunlar');
+  db.prepare('UPDATE users SET pro_until=MAX(pro_until,?)+? WHERE id=?').run(nowSec(), days * 86400, id(req.params.id));
   return { ok: true };
 }));
 

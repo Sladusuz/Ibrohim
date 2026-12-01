@@ -156,3 +156,20 @@ details[open]>summary{border-bottom:.5px solid var(--sep);margin-bottom:12px}det
 .check path{stroke:var(--ok);stroke-width:4;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:48;stroke-dashoffset:48;animation:dr .4s .6s forwards}
 @keyframes dr{to{stroke-dashoffset:0}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* v2 qo'shimchalar */
+.old{text-decoration:line-through;color:var(--hint);font-size:12.5px;font-weight:500}
+.vf{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;background:var(--acc);color:#fff;font-size:11px;font-weight:800;vertical-align:1px}
+.pill.sale{background:rgba(255,59,48,.14);color:var(--bad)}
+.deal{background:linear-gradient(135deg,#ff6a3d,#ff2d55);color:#fff;border-radius:18px;padding:14px 16px;margin-bottom:12px;box-shadow:0 10px 24px rgba(255,45,85,.3)}
+.deal b{font-size:17px}.deal .small{opacity:.9}
+.dots{display:flex;gap:8px;margin-top:10px}.dots i{flex:1;height:10px;border-radius:9px;background:var(--sep)}.dots i.on{background:linear-gradient(90deg,#ffb400,#ff9500)}
+.car2{display:flex;gap:12px;overflow-x:auto;padding:2px 16px 8px;margin:0 -16px;scrollbar-width:none}.car2::-webkit-scrollbar{display:none}
+.stf{flex:none;width:100px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:2px}.stf .avatar{width:64px;height:64px;border-radius:50%;font-size:28px;margin-bottom:4px;color:#fff}
+.gal{display:flex;gap:8px;overflow-x:auto;margin:0 -16px 14px;padding:0 16px;scrollbar-width:none}.gal::-webkit-scrollbar{display:none}
+.gal img{flex:none;width:96px;height:96px;object-fit:cover;border-radius:16px;cursor:pointer;box-shadow:var(--shadow)}
+.viewer{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:8px;margin:0 -16px;padding:0 16px}.viewer img{flex:none;width:100%;max-height:70vh;object-fit:contain;scroll-snap-align:center;border-radius:18px;background:#000}
+.phgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.ph img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:14px}
+.card.pro{background:linear-gradient(135deg,#1c1c3a,#3a3aa8);color:#fff}.card.pro .btn{background:linear-gradient(135deg,#ffb400,#ff7a00);color:#fff}.card.pro .btn.ghost{background:rgba(255,255,255,.18);color:#fff}
+.avatar.img{background-size:cover;background-position:center;box-shadow:var(--shadow)}
+.bar2.awaiting_payment{background:var(--warn)}
+.st.awaiting_payment{background:rgba(255,159,10,.16);color:#c77700}

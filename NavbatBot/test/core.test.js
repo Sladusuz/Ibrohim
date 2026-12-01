@@ -90,3 +90,33 @@ test('dam olish kuni: slot yo\'q; ko\'chirish: yangi vaqt, band vaqt rad etiladi
   assert.equal(db.prepare('SELECT start_ts FROM bookings WHERE id=?').get(b.id).start_ts, s5.ts);
   assert.throws(() => reschedule(getUser.get(2), b.id, s5.ts), HttpError); // begona bron
 });
+
+test('ustalar: bir vaqtga bir nechta usta, band usta rad etiladi; narx: aksiya va sodiqlik', async () => {
+  const { priceFor } = await import('../src/booking.js');
+  db.prepare("INSERT INTO staff(id,business_id,name) VALUES(1,1,'A'),(2,1,'B')").run();
+  for (const sid of [1, 2]) for (let d = 0; d < 7; d++) db.prepare("INSERT INTO staff_hours(staff_id,weekday,is_off,open,close) VALUES(?,?,0,'09:00','18:00')").run(sid, d);
+  const d5 = addDays(todayStr(), 5);
+  const t = computeSlots(biz(), svc, d5).find((s) => s.time === '10:00');
+  assert.deepEqual(t.staff, [1, 2]);
+  const b1 = createBooking(getUser.get(2), { business_id: 1, service_id: 1, ts: t.ts, staff_id: 1 });
+  assert.equal(b1.staff_id, 1);
+  assert.throws(() => createBooking(getUser.get(3), { business_id: 1, service_id: 1, ts: t.ts, staff_id: 1 }), (e) => e.status === 409);
+  const b2 = createBooking(getUser.get(3), { business_id: 1, service_id: 1, ts: t.ts });
+  assert.equal(b2.staff_id, 2); // "istalgan usta" bo'sh ustaga biriktiriladi
+  touchUser({ id: 9, first_name: 'C3' });
+  assert.throws(() => createBooking(getUser.get(9), { business_id: 1, service_id: 1, ts: t.ts }), (e) => e.status === 409);
+  // Pro bo'lmagan egada aksiya ishlamaydi, Pro bo'lsa ishlaydi
+  db.prepare('UPDATE businesses SET promo_percent=20, loyalty_every=3 WHERE id=1').run();
+  assert.equal(priceFor(biz(), svc, 9).price, 50000);
+  db.prepare('UPDATE users SET pro_until=? WHERE id=1').run(nowSec() + 1000);
+  assert.equal(priceFor(biz(), svc, 9).price, 40000);
+  db.prepare("UPDATE bookings SET status='completed' WHERE customer_id=9").run();
+  for (let i = 0; i < 2; i++) db.prepare("INSERT INTO bookings(business_id,service_id,customer_id,service_name,price,start_ts,end_ts,status,created_at) VALUES(1,1,9,'x',0,1,2,'completed',1)").run();
+  assert.equal(priceFor(biz(), svc, 9).price, 0); // 3-tashrif bepul
+});
+
+test('rus tili lug\'ati: bot xabarlari tarjima qilinadi', async () => {
+  const { translate } = await import('../src/i18n.js');
+  assert.match(translate('🔔 <b>Yangi bron</b>\n🏢 X'), /Новая запись/);
+  assert.equal(translate('Bron'), 'Запись');
+});

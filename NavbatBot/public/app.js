@@ -9,9 +9,7 @@ const $ = (s) => document.querySelector(s);
 const app = $('#app'), tabsEl = $('#tabs'), sheetEl = $('#sheet');
 
 const S = { me: null, mode: 'client', tab: 'home', stack: [], tz: 300, today: '', cats: [], plans: [], pending: 0 };
-const DAYS = ['Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba', 'Yakshanba'];
-const DS = ['Du', 'Se', 'Chor', 'Pay', 'Ju', 'Sha', 'Yak'];
-const ST = { pending: 'Kutilmoqda', confirmed: 'Tasdiqlangan', completed: 'Yakunlandi', no_show: 'Kelmadi', cancelled: 'Bekor qilindi', expired: "Muddati o'tdi" };
+const ST = { pending: 'Kutilmoqda', confirmed: 'Tasdiqlangan', completed: 'Yakunlandi', no_show: 'Kelmadi', awaiting_payment: "To'lov kutilmoqda", cancelled: 'Bekor qilindi', expired: "Muddati o'tdi" };
 const SORTS = [['rating', '🏆 Reyting'], ['reviews', '💬 Sharhlar'], ['price', '💰 Arzon'], ['new', '🆕 Yangi']];
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -29,8 +27,58 @@ const stars = (r) => (r ? `<span class="rating">★ ${r.toFixed(1)}</span>` : '<
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2600); }
 const haptic = (t = 'light') => { try { tg && tg.HapticFeedback.impactOccurred(t); } catch {} };
 
+/* ---------- Til (uz / ru) ---------- */
+let LANG = 'uz';
+const NAMES = {
+  uz: { days: ['Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba', 'Yakshanba'], ds: ['Du', 'Se', 'Chor', 'Pay', 'Ju', 'Sha', 'Yak'], mon: ['Yan', 'Fev', 'Mar', 'Apr', 'May', 'Iyn', 'Iyl', 'Avg', 'Sen', 'Okt', 'Noy', 'Dek'] },
+  ru: { days: ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'], ds: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'], mon: ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'] },
+};
+let DAYS = NAMES.uz.days, DS = NAMES.uz.ds, MON = NAMES.uz.mon;
+const tr = (s) => (LANG === 'ru' && window.RU ? RU.tr(s) : s);
+function setLang(l) { LANG = l === 'ru' ? 'ru' : 'uz'; document.documentElement.lang = LANG; ({ days: DAYS, ds: DS, mon: MON } = NAMES[LANG]); }
+function trTree(root) {
+  if (LANG !== 'ru' || !window.RU) return;
+  const attrs = (el) => { for (const a of ['placeholder', 'aria-label', 'title']) { const v = el.getAttribute && el.getAttribute(a); if (v) { const t = RU.tr(v); if (t !== v) el.setAttribute(a, t); } } };
+  if (root.nodeType === 1) attrs(root);
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  let n;
+  while ((n = w.nextNode())) {
+    if (n.nodeType === 3) { if (n.parentElement && n.parentElement.closest('[translate=no]')) continue; const v = n.nodeValue; if (v.trim()) { const t = RU.tr(v); if (t !== v) n.nodeValue = t; } } else attrs(n);
+  }
+}
+new MutationObserver((recs) => {
+  if (LANG !== 'ru') return;
+  for (const r of recs) {
+    if (r.type === 'characterData') { if (r.target.parentElement && r.target.parentElement.closest('[translate=no]')) continue; const t = RU.tr(r.target.nodeValue); if (t !== r.target.nodeValue) r.target.nodeValue = t; }
+    else r.addedNodes.forEach((n) => { if (n.nodeType === 1) { if (!n.closest('[translate=no]')) trTree(n); } else if (n.nodeType === 3 && n.nodeValue.trim()) { const t = RU.tr(n.nodeValue); if (t !== n.nodeValue) n.nodeValue = t; } });
+  }
+}).observe(document.body, { childList: true, subtree: true, characterData: true });
+
+/* ---------- Joylashuv va rasm yuklash ---------- */
+function getPos() {
+  return new Promise((res, rej) => {
+    if (!navigator.geolocation) return rej(new Error("Joylashuv qo'llab-quvvatlanmaydi"));
+    navigator.geolocation.getCurrentPosition((p) => res({ lat: p.coords.latitude, lng: p.coords.longitude }), () => rej(new Error('Joylashuvga ruxsat berilmadi')), { timeout: 9000, maximumAge: 60000 });
+  });
+}
+async function uploadPhoto(bizId, file) {
+  const bmp = await createImageBitmap(file);
+  const sc = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * sc); c.height = Math.round(bmp.height * sc);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); // qayta chizish EXIF/GPS ma'lumotlarini olib tashlaydi
+  const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
+  const headers = { 'content-type': 'image/jpeg', 'x-lang': LANG };
+  if (tg && tg.initData) headers.authorization = 'tma ' + tg.initData; else if (QS.get('dev')) headers['x-dev-user'] = QS.get('dev');
+  const r = await fetch(`/api/owner/businesses/${bizId}/photos`, { method: 'POST', headers, body: blob });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Xatolik');
+  return j;
+}
+const photoUrl = (f) => `/uploads/${encodeURIComponent(f)}`;
+
 async function api(method, path, body) {
   const headers = { 'content-type': 'application/json' };
+  if (S.langReady) headers['x-lang'] = LANG;
   if (tg && tg.initData) headers.authorization = 'tma ' + tg.initData;
   else if (QS.get('dev')) headers['x-dev-user'] = QS.get('dev');
   let r;
@@ -85,14 +133,16 @@ if (tg) tg.BackButton.onClick(back);
 
 /* ---------- Umumiy komponentlar ---------- */
 const openPill = (b) => (b.open_now ? '<span class="pill open">● Hozir ochiq</span>' : '<span class="pill closed">Yopiq</span>');
+const vf = (b) => (b.verified ? ' <span class="vf" title="Tasdiqlangan">✓</span>' : '');
+const bizAv = (b, cls = '') => (b.cover ? `<div class="avatar img ${cls}" style="background-image:url(${photoUrl(b.cover)})"></div>` : `<div class="avatar ${cls}" ${gs(b.category_id)}>${esc(b.emoji || b.cat_emoji)}</div>`);
 function bizCard(b) {
   return `<div class="item clickable" data-a="biz" data-id="${b.id}"><div class="row">
-    <div class="avatar" ${gs(b.category_id)}>${esc(b.emoji || b.cat_emoji)}</div>
-    <div class="grow"><div class="row between"><h3>${esc(b.name)}</h3><button class="fav" data-a="fav" data-id="${b.id}" aria-label="Sevimli">${b.is_fav ? '❤️' : '🤍'}</button></div>
-    <div class="small muted">${esc(b.cat_name)}${b.city ? ' · ' + esc(b.city) : ''}</div>
-    <div class="row small wrap" style="gap:6px;margin-top:4px">${stars(b.rating)}${b.rating_count ? `<span class="muted">(${b.rating_count})</span>` : ''}${b.min_price !== null ? `<span class="muted">· ${money(b.min_price)} dan</span>` : ''}${openPill(b)}${b.promoted ? '<span class="badge">Reklama</span>' : ''}</div></div></div></div>`;
+    ${bizAv(b)}
+    <div class="grow"><div class="row between"><h3>${esc(b.name)}${vf(b)}</h3><button class="fav" data-a="fav" data-id="${b.id}" aria-label="Sevimli">${b.is_fav ? '❤️' : '🤍'}</button></div>
+    <div class="small muted">${esc(b.cat_name)}${b.city ? ' · ' + esc(b.city) : ''}${b.distance_km != null ? ` · 📍 ${b.distance_km} km` : ''}</div>
+    <div class="row small wrap" style="gap:6px;margin-top:4px">${stars(b.rating)}${b.rating_count ? `<span class="muted">(${b.rating_count})</span>` : ''}${b.min_price !== null ? `<span class="muted">· ${money(b.min_price)} dan</span>` : ''}${openPill(b)}${b.promo_percent ? `<span class="pill sale">−${b.promo_percent}%</span>` : ''}${b.promoted ? '<span class="badge">Reklama</span>' : ''}</div></div></div></div>`;
 }
-const promoCard = (b) => `<div class="promo" data-a="biz" data-id="${b.id}" ${gs(b.category_id)}><span class="big">${esc(b.emoji || b.cat_emoji)}</span><span class="badge">Reklama</span><b>${esc(b.name)}</b><span>${b.rating ? '★ ' + b.rating.toFixed(1) + ' · ' : ''}${b.min_price !== null ? money(b.min_price) + ' dan' : esc(b.cat_name)}</span></div>`;
+const promoCard = (b) => `<div class="promo" data-a="biz" data-id="${b.id}" ${b.cover ? `style="background-image:linear-gradient(180deg,rgba(0,0,0,.05),rgba(0,0,0,.6)),url(${photoUrl(b.cover)});background-size:cover;background-position:center"` : gs(b.category_id)}><span class="big">${b.cover ? '' : esc(b.emoji || b.cat_emoji)}</span><span class="badge">Reklama</span><b>${esc(b.name)}${vf(b)}</b><span>${b.rating ? '★ ' + b.rating.toFixed(1) + ' · ' : ''}${b.min_price !== null ? money(b.min_price) + ' dan' : esc(b.cat_name)}</span></div>`;
 const grp = (rows, id = '') => `<div class="group" ${id ? `id="${id}"` : ''}>${rows}</div>`;
 const empty = (e, t) => `<div class="empty"><span class="e">${e}</span>${t}</div>`;
 const backBtn = () => '<button class="back" data-a="back">Orqaga</button>';
@@ -111,14 +161,14 @@ V.home = async () => {
   ${ads.length ? `<h2>🚀 Tavsiya etiladi</h2><div class="car">${ads.map(promoCard).join('')}</div>` : ''}
   <h2>🏆 Reytingda yetakchilar</h2>${rest.length ? grp(rest.map(bizCard).join('')) : empty('🏪', "Hozircha bizneslar yo'q.<br>Birinchi bo'lib o'z biznesingizni qo'shing:<br>Profil → Biznes rejimi")}`;
 };
-const listQS = (l, offset) => { const p = new URLSearchParams({ sort: l.sort, offset, limit: 20 }); if (l.category) p.set('category', l.category); if (l.q) p.set('q', l.q); if (l.fav) p.set('fav', '1'); if (l.open) p.set('open', '1'); if (l.minrating) p.set('minrating', l.minrating); return p; };
+const listQS = (l, offset) => { const p = new URLSearchParams({ sort: l.sort, offset, limit: 20 }); if (l.category) p.set('category', l.category); if (l.q) p.set('q', l.q); if (l.fav) p.set('fav', '1'); if (l.open) p.set('open', '1'); if (l.minrating) p.set('minrating', l.minrating); if (S.pos) { p.set('lat', S.pos.lat); p.set('lng', S.pos.lng); } return p; };
 V.list = async (l) => {
   l = { sort: 'rating', offset: 0, open: 0, minrating: 0, ...l };
   const rows = await api('GET', '/businesses?' + listQS(l, 0));
   const cat = S.cats.find((c) => c.id === l.category);
   const title = l.fav ? 'Sevimlilar' : l.q ? `«${esc(l.q)}»` : cat ? esc(cat.name) : 'Bizneslar';
   app.innerHTML = `${l.fav ? '' : backBtn()}<h1>${cat ? cat.emoji + ' ' : ''}${title}</h1>
-  <div class="chips">${[['open', '🟢 Hozir ochiq', l.open], ['rate', '⭐ 4+', l.minrating], ...SORTS.map(([k, t]) => ['sort:' + k, t, l.sort === k])].map(([k, t, on]) => `<span class="chip ${on ? 'on' : ''}" data-a="filt" data-k="${k}">${t}</span>`).join('')}</div>
+  <div class="chips">${[['open', '🟢 Hozir ochiq', l.open], ['rate', '⭐ 4+', l.minrating], ['sort:near', '📍 Yaqin', l.sort === 'near'], ...SORTS.map(([k, t]) => ['sort:' + k, t, l.sort === k])].map(([k, t, on]) => `<span class="chip ${on ? 'on' : ''}" data-a="filt" data-k="${k}">${t}</span>`).join('')}</div>
   ${rows.length ? grp(rows.map(bizCard).join(''), 'glist') : empty(l.fav ? '💔' : '🔎', l.fav ? "Sevimli bizneslar yo'q" : 'Hech narsa topilmadi')}
   ${rows.length === 20 ? `<button class="btn ghost block" data-a="more">Yana ko'rsatish</button>` : ''}`;
   S.list = l;
@@ -130,34 +180,44 @@ V.biz = async ({ id, tab = 'svc' }) => {
   S.biz = b;
   const total = b.dist.reduce((n, d) => n + d.c, 0);
   const tel = b.phone ? esc(b.phone.replace(/[^\d+]/g, '')) : '';
+  const priceHtml = (s) => (s.discount === 'loyalty' ? '<span class="price" style="color:var(--ok)">🎁 Bepul</span>' : s.final_price !== s.price ? `<div style="text-align:right"><div class="old">${money(s.price)}</div><div class="price" style="color:var(--bad)">${money(s.final_price)}</div></div>` : `<div class="price">${money(s.price)}</div>`);
+  const banner = `${b.promo_percent ? `<div class="deal"><b>🔥 ${esc(b.promo_title || 'Aksiya')} · −${b.promo_percent}%</b><div class="small">${b.promo_first_only ? 'Birinchi tashrif uchun' : 'Barcha xizmatlarga'}${b.promo_until ? ` · ${dmy(b.promo_until - 1)} gacha` : ''}</div></div>` : ''}
+    ${b.loyalty ? `<div class="card"><b>🎁 Sodiqlik dasturi</b><div class="small muted">Har ${b.loyalty.every}-tashrif bepul</div><div class="dots">${Array.from({ length: b.loyalty.every }, (_, i) => `<i class="${i < b.loyalty.done ? 'on' : ''}"></i>`).join('')}</div></div>` : ''}`;
+  const staffRow = b.staff.length ? `<h2>👤 Ustalar</h2><div class="car2">${b.staff.map((s) => `<div class="stf"><div class="avatar" style="--g:linear-gradient(135deg,#5e5ce6,#0a84ff);color:#fff;font-weight:800">${esc(s.emoji || (s.name[0] || '?').toUpperCase())}</div><b>${esc(s.name)}</b><span class="small muted">${esc(s.role)}</span>${s.rating_count ? `<span class="rating small">★ ${(s.rating).toFixed(1)}</span>` : '<span class="small muted">Yangi</span>'}</div>`).join('')}</div>` : '';
   const body = tab === 'svc'
-    ? (b.services.length ? grp(b.services.map((s) => `<div class="item svc"><div class="grow"><b>${esc(s.name)}</b><div class="small muted">⏱ ${s.duration_min} daqiqa</div></div><div class="price">${money(s.price)}</div><button class="btn sm" data-a="book" data-id="${s.id}">Bron</button></div>`).join('')) : '<div class="card muted">Xizmatlar hali qo\'shilmagan</div>')
+    ? `${banner}${staffRow}<h2>✂️ Xizmatlar</h2>${b.services.length ? grp(b.services.map((s) => `<div class="item svc"><div class="grow"><b>${esc(s.name)}</b><div class="small muted">⏱ ${s.duration_min} daqiqa</div></div>${priceHtml(s)}<button class="btn sm" data-a="book" data-id="${s.id}">Bron</button></div>`).join('')) : '<div class="card muted">Xizmatlar hali qo\'shilmagan</div>'}${b.deposit_percent ? `<p class="small muted">💳 Bron uchun ${b.deposit_percent}% depozit olinadi</p>` : ''}`
     : tab === 'rev'
       ? `<div class="card">${total ? `<div class="row" style="gap:18px;margin-bottom:10px"><div style="text-align:center"><div style="font-size:44px;font-weight:800;line-height:1">${b.rating.toFixed(1)}</div><div class="rating">${'★'.repeat(Math.round(b.rating))}</div><div class="small muted">${total} baho</div></div><div class="grow">${[5, 4, 3, 2, 1].map((n) => { const c = (b.dist.find((d) => d.rating === n) || { c: 0 }).c; return `<div class="row small" style="margin-bottom:3px;gap:6px"><span style="width:12px">${n}</span><div class="bar"><i style="width:${(c / total) * 100}%"></i></div></div>`; }).join('')}</div></div>` : ''}
-        ${b.reviews.map((r) => `<div style="padding:12px 0;border-top:.5px solid var(--sep)"><div class="row between"><b>${esc(r.first_name)}</b><span class="rating">${'★'.repeat(r.rating)}<span style="opacity:.25">${'★'.repeat(5 - r.rating)}</span></span></div>${r.comment ? `<div style="margin-top:2px">${esc(r.comment)}</div>` : ''}${r.reply ? `<div class="small" style="margin:8px 0 0;padding:8px 10px;border-radius:12px;background:var(--card2)"><b>Biznes javobi</b><br>${esc(r.reply)}</div>` : ''}<div class="small muted" style="margin-top:2px">${dmy(r.created_at)}</div></div>`).join('') || empty('💬', "Hali sharhlar yo'q. Birinchi bo'ling!")}</div>`
+        ${b.reviews.map((r) => `<div style="padding:12px 0;border-top:.5px solid var(--sep)"><div class="row between"><b>${esc(r.first_name)}</b><span class="rating">${'★'.repeat(r.rating)}<span style="opacity:.25">${'★'.repeat(5 - r.rating)}</span></span></div>${r.staff_name ? `<div class="small muted">👤 ${esc(r.staff_name)}</div>` : ''}${r.comment ? `<div style="margin-top:2px">${esc(r.comment)}</div>` : ''}${r.reply ? `<div class="small" style="margin:8px 0 0;padding:8px 10px;border-radius:12px;background:var(--card2)"><b>Biznes javobi</b><br>${esc(r.reply)}</div>` : ''}<div class="row between small muted" style="margin-top:2px"><span>${dmy(r.created_at)}</span><button class="fav" style="font-size:14px" data-a="report" data-t="review" data-id="${r.id}" aria-label="Shikoyat">🚩</button></div></div>`).join('') || empty('💬', "Hali sharhlar yo'q. Birinchi bo'ling!")}</div>`
       : `<div class="card">${b.description ? `<p style="margin-top:0">${esc(b.description)}</p>` : ''}${b.address ? `<div>📍 ${esc(b.address)}</div>` : ''}${tel ? `<div style="margin-top:6px">📞 <a href="tel:${tel}">${esc(b.phone)}</a></div>` : ''}
         <h2 style="margin-top:18px">🕒 Ish vaqti</h2><table class="hours">${b.hours.map((h) => `<tr><td>${DAYS[h.weekday]}</td><td>${h.is_off ? 'Dam olish' : `<b>${h.open} – ${h.close}</b>${h.break_start ? ` <span class="muted">· tanaffus ${h.break_start}–${h.break_end}</span>` : ''}`}</td></tr>`).join('')}</table>
-        <p class="small muted">${b.auto_confirm ? '⚡ Bron darhol tasdiqlanadi' : '⏳ Bron biznes tasdiqlagandan keyin kuchga kiradi'}<br>↩️ Boshlanishiga ${b.cancel_before_min} daqiqa qolguncha bekor qilish yoki ko'chirish mumkin</p></div>`;
-  app.innerHTML = `${backBtn()}<div class="cover" ${gs(b.category_id)}><span class="big">${esc(b.emoji || b.cat_emoji)}</span><button class="fav favb" data-a="fav" data-id="${b.id}" aria-label="Sevimli">${b.is_fav ? '❤️' : '🤍'}</button>
-    <div><span class="glass">★ ${b.rating ? b.rating.toFixed(1) : 'Yangi'}${total ? ` · ${total}` : ''}</span><span class="glass">${b.open_now ? '🟢 Hozir ochiq' : '⚪ Yopiq'}</span>${b.promoted ? '<span class="glass">🚀 Reklama</span>' : ''}</div>
+        <p class="small muted">${b.auto_confirm ? '⚡ Bron darhol tasdiqlanadi' : '⏳ Bron biznes tasdiqlagandan keyin kuchga kiradi'}<br>↩️ Boshlanishiga ${b.cancel_before_min} daqiqa qolguncha bekor qilish yoki ko'chirish mumkin</p>
+        <button class="btn danger sm" data-a="report" data-t="business" data-id="${b.id}">🚩 Shikoyat qilish</button></div>`;
+  const hasPh = b.photos.length;
+  app.innerHTML = `${backBtn()}<div class="cover" ${hasPh ? `style="background-image:linear-gradient(180deg,rgba(0,0,0,.05),rgba(0,0,0,.62)),url(${photoUrl(b.photos[0].file)});background-size:cover;background-position:center"` : gs(b.category_id)}>${hasPh ? '' : `<span class="big">${esc(b.emoji || b.cat_emoji)}</span>`}<button class="fav favb" data-a="fav" data-id="${b.id}" aria-label="Sevimli">${b.is_fav ? '❤️' : '🤍'}</button>
+    <div><span class="glass">★ ${b.rating ? b.rating.toFixed(1) : 'Yangi'}${total ? ` · ${total}` : ''}</span><span class="glass">${b.open_now ? '🟢 Hozir ochiq' : '⚪ Yopiq'}</span>${b.verified ? '<span class="glass">✓ Tasdiqlangan</span>' : ''}${b.promoted ? '<span class="glass">🚀 Reklama</span>' : ''}${b.distance_km != null ? `<span class="glass">📍 ${b.distance_km} km</span>` : ''}</div>
     <h1>${esc(b.name)}</h1><div class="sub">${esc(b.cat_name)}${b.city ? ' · ' + esc(b.city) : ''}</div></div>
-  <div class="actions"><button class="act" data-a="share" data-id="${b.id}"><i>📤</i>Ulashish</button>${tel ? `<a class="act" href="tel:${tel}"><i>📞</i>Qo'ng'iroq</a>` : ''}${b.address ? `<a class="act" target="_blank" rel="noopener" href="https://yandex.com/maps/?text=${encodeURIComponent(b.address + ' ' + b.city)}"><i>📍</i>Xarita</a>` : ''}</div>
+  ${b.photos.length > 1 ? `<div class="gal">${b.photos.map((p, i) => `<img src="${photoUrl(p.file)}" loading="lazy" alt="" data-a="photo" data-i="${i}">`).join('')}</div>` : ''}
+  <div class="actions"><button class="act" data-a="share" data-id="${b.id}"><i>📤</i>Ulashish</button>${tel ? `<a class="act" href="tel:${tel}"><i>📞</i>Qo'ng'iroq</a>` : ''}${b.address ? `<a class="act" target="_blank" rel="noopener" href="${b.lat != null ? `https://yandex.com/maps/?pt=${b.lng},${b.lat}&z=16&l=map` : `https://yandex.com/maps/?text=${encodeURIComponent(b.address + ' ' + b.city)}`}"><i>📍</i>Xarita</a>` : ''}</div>
   <div class="tabs2">${[['svc', 'Xizmatlar'], ['rev', `Sharhlar${total ? ' (' + total + ')' : ''}`], ['info', "Ma'lumot"]].map(([k, t]) => `<button class="${tab === k ? 'on' : ''}" data-a="bizTab" data-k="${k}">${t}</button>`).join('')}</div>${body}`;
   S.cur.params = { id, tab };
 };
 
 /* --- Bron qilish --- */
-function bookSheet(svc, date, resId = 0) {
+function bookSheet(svc, date, resId = 0, staff0 = 0) {
   const b = S.biz;
-  const bk = (S.bk = { svc, date: date || S.today, ts: null, slots: [], res: resId });
+  const bk = (S.bk = { svc, date: date || S.today, ts: null, slots: [], res: resId, staff: staff0 });
   const dates = Array.from({ length: Math.min(b.max_days_ahead, 30) + 1 }, (_, i) => addDay(S.today, i));
   const wd = (d) => (new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7;
   const isOff = (d) => (b.hours.find((h) => h.weekday === wd(d)) || {}).is_off || (b.closed || []).includes(d);
   if (isOff(bk.date)) bk.date = dates.find((d) => !isOff(d)) || bk.date;
-  openSheet(`<h2>${resId ? '🔄 Vaqtni o\'zgartirish' : esc(svc.name)}</h2><div class="small muted">${esc(b.name)} · ⏱ ${svc.duration_min} daq · ${money(svc.price)}</div>
-  <label>Sana</label><div class="days">${dates.map((d) => { const p = dayParts(d); return `<div class="day ${d === bk.date ? 'on' : ''} ${isOff(d) ? 'off' : ''}" data-a="pickDate" data-d="${d}"><span>${p.w}</span><b>${p.n}</b><span>${['Yan', 'Fev', 'Mar', 'Apr', 'May', 'Iyn', 'Iyl', 'Avg', 'Sen', 'Okt', 'Noy', 'Dek'][p.m - 1]}</span></div>`; }).join('')}</div>
+  const fp = svc.final_price !== undefined ? svc.final_price : svc.price;
+  openSheet(`<h2>${resId ? "🔄 Vaqtni o'zgartirish" : esc(svc.name)}</h2><div class="small muted">${esc(b.name)} · ⏱ ${svc.duration_min} daq · ${svc.discount === 'loyalty' ? '🎁 Bepul' : money(fp)}</div>
+  ${b.staff.length && !resId ? `<label>Usta</label><div class="chips" id="staffChips"><span class="chip on" data-a="pickStaff" data-id="0">Istalgan usta</span>${b.staff.map((s) => `<span class="chip" data-a="pickStaff" data-id="${s.id}">${esc(s.emoji || '👤')} ${esc(s.name)}</span>`).join('')}</div>` : ''}
+  <label>Sana</label><div class="days">${dates.map((d) => { const p = dayParts(d); return `<div class="day ${d === bk.date ? 'on' : ''} ${isOff(d) ? 'off' : ''}" data-a="pickDate" data-d="${d}"><span>${DS[(new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7]}</span><b>${p.n}</b><span>${MON[p.m - 1]}</span></div>`; }).join('')}</div>
   <label>Bo'sh vaqtlar</label><div id="slots" class="muted">Yuklanmoqda…</div>
   ${resId ? '' : `<label>Izoh (ixtiyoriy)</label><input id="note" maxlength="300" placeholder="Masalan: 2 kishi bo'lamiz">`}
+  ${!resId && b.deposit_percent && fp > 0 ? `<p class="small muted">💳 Tasdiqlash uchun ${b.deposit_percent}% depozit (${money(Math.round((fp * b.deposit_percent) / 100))}) to'lanadi</p>` : ''}
   <button class="btn hero block" id="confirmBtn" data-a="confirmBook" disabled style="margin-top:16px">Vaqtni tanlang</button>`);
   document.querySelector('.day.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
   loadSlots();
@@ -166,10 +226,13 @@ const loadSlots = guard(async () => {
   const bk = S.bk;
   const box = $('#slots'); if (!box) return;
   box.innerHTML = '<div class="sk" style="height:48px"></div>';
-  const slots = await api('GET', `/businesses/${S.biz.id}/slots?service=${bk.svc.id}&date=${bk.date}${bk.res ? '&exclude=' + bk.res : ''}`);
+  const slots = await api('GET', `/businesses/${S.biz.id}/slots?service=${bk.svc.id}&date=${bk.date}${bk.res ? '&exclude=' + bk.res : ''}${bk.staff ? '&staff=' + bk.staff : ''}`);
   if (S.bk !== bk || !$('#slots')) return;
   bk.slots = slots; bk.ts = null;
-  $('#slots').innerHTML = slots.length ? `<div class="slots">${slots.map((s) => `<button class="slot" data-a="pickSlot" data-ts="${s.ts}" ${s.available ? '' : 'disabled'}>${s.time}</button>`).join('')}</div>` : '<div class="card muted" style="text-align:center">Bu kunga bo\'sh vaqt yo\'q 😔<br>Boshqa kunni tanlang</div>';
+  const free = slots.some((s) => s.available);
+  $('#slots').innerHTML = slots.length
+    ? `<div class="slots">${slots.map((s) => `<button class="slot" data-a="pickSlot" data-ts="${s.ts}" ${s.available ? '' : 'disabled'}>${s.time}</button>`).join('')}</div>${free ? '' : `<button class="btn ghost block" style="margin-top:12px" data-a="waitlist">🔔 Bo'sh joy chiqsa xabar bering</button>`}`
+    : '<div class="card muted" style="text-align:center">Bu kunga bo\'sh vaqt yo\'q 😔<br>Boshqa kunni tanlang</div>';
   const btn = $('#confirmBtn'); btn.disabled = true; btn.textContent = 'Vaqtni tanlang';
 });
 const gcal = (r) => { const f = (t) => new Date(t * 1000).toISOString().replace(/[-:]|\.\d{3}/g, ''); return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(r.service_name + ' — ' + r.biz_name)}&dates=${f(r.start_ts)}/${f(r.end_ts)}&location=${encodeURIComponent(r.address || '')}`; };
@@ -179,21 +242,24 @@ V.bookings = async ({ tab = 'up' } = {}) => {
   const rows = await api('GET', '/bookings');
   S.bkRows = rows;
   const now = Math.floor(Date.now() / 1000);
-  const up = rows.filter((r) => ['pending', 'confirmed'].includes(r.status) && r.end_ts > now).reverse();
+  const LIVE = ['pending', 'confirmed', 'awaiting_payment'];
+  const up = rows.filter((r) => LIVE.includes(r.status) && r.end_ts > now && !(r.status === 'awaiting_payment' && r.expires_at <= now)).reverse();
   const past = rows.filter((r) => !up.includes(r));
   const list = tab === 'up' ? up : past;
   const card = (r) => {
+    const awaiting = r.status === 'awaiting_payment';
     const over = r.start_ts <= now && ['pending', 'confirmed'].includes(r.status);
     const live = !over && ['pending', 'confirmed'].includes(r.status);
     const left = r.start_ts - now; const when = left > 0 && left < 86400 * 2 ? (left < 3600 ? `${Math.max(1, Math.round(left / 60))} daqiqadan keyin` : left < 86400 ? `${Math.round(left / 3600)} soatdan keyin` : 'Ertaga') : '';
-    return `<div class="card ticket"><div class="bar2 ${r.status}"></div><div class="in"><div class="row between"><b class="clickable" data-a="biz" data-id="${r.business_id}">${esc(r.biz_emoji)} ${esc(r.biz_name)}</b><span class="st ${r.status}">${ST[r.status]}</span></div>
+    return `<div class="card ticket"><div class="bar2 ${r.status}"></div><div class="in"><div class="row between"><b class="clickable" data-a="biz" data-id="${r.business_id}">${esc(r.biz_emoji)} ${esc(r.biz_name)}</b><span class="st ${r.status}">${ST[r.status] || r.status}</span></div>
     <div class="bigtime" style="margin-top:8px">${hhmm(r.start_ts)} <span class="small muted" style="font-weight:500">· ${dmy(r.start_ts)}</span></div>${when && live ? `<div class="small" style="color:var(--acc);font-weight:600">⏰ ${when}</div>` : ''}
-    <div style="margin-top:4px">✂️ ${esc(r.service_name)} · <b>${money(r.price)}</b></div>${r.address ? `<div class="small muted">📍 ${esc(r.address)}</div>` : ''}
+    <div style="margin-top:4px">✂️ ${esc(r.service_name)} · <b>${r.price ? money(r.price) : '🎁 Bepul'}</b>${r.price_orig > r.price ? ` <span class="old">${money(r.price_orig)}</span>` : ''}</div>${r.staff_name ? `<div class="small">👤 ${esc(r.staff_name)}</div>` : ''}${r.address ? `<div class="small muted">📍 ${esc(r.address)}</div>` : ''}${r.deposit && !awaiting ? `<div class="small muted">💳 Depozit to'langan: ${money(r.deposit)}</div>` : ''}
     <div class="row wrap" style="margin-top:12px;gap:8px">
+    ${awaiting ? `<button class="btn sm" data-a="payDep" data-id="${r.id}">💳 Depozitni to'lash (${money(r.deposit)})</button><button class="btn danger sm" data-a="cancelB" data-id="${r.id}">Bekor</button>` : ''}
     ${over ? `<span class="small">Bordingizmi?</span><button class="btn ok sm" data-a="attend" data-id="${r.id}" data-v="1">✅ Ha</button><button class="btn danger sm" data-a="attend" data-id="${r.id}" data-v="0">❌ Yo'q</button>` : ''}
     ${live ? `<button class="btn ghost sm" data-a="resch" data-id="${r.id}">🔄 Ko'chirish</button><button class="btn ghost sm" data-a="cal" data-id="${r.id}">📆 Kalendar</button><button class="btn danger sm" data-a="cancelB" data-id="${r.id}">Bekor</button>` : ''}
     ${r.status === 'completed' ? (r.my_rating ? `<span class="rating">${'★'.repeat(r.my_rating)}</span>${r.my_comment ? '' : `<button class="btn ghost sm" data-a="review" data-id="${r.id}" data-r="${r.my_rating}">💬 Izoh</button>`}` : `<button class="btn sm" data-a="review" data-id="${r.id}">⭐ Baholash</button>`) : ''}
-    ${r.status === 'completed' || r.status === 'cancelled' ? `<button class="btn ghost sm" data-a="biz" data-id="${r.business_id}">🔁 Qayta bron</button>` : ''}</div></div></div>`;
+    ${['completed', 'cancelled', 'expired'].includes(r.status) ? `<button class="btn ghost sm" data-a="biz" data-id="${r.business_id}">🔁 Qayta bron</button>` : ''}</div></div></div>`;
   };
   app.innerHTML = `<h1>Bronlarim</h1><div class="tabs2"><button class="${tab === 'up' ? 'on' : ''}" data-a="bkTab" data-k="up">Kelgusi (${up.length})</button><button class="${tab === 'past' ? 'on' : ''}" data-a="bkTab" data-k="past">Tarix</button></div>
   ${list.map(card).join('') || empty('🗓', tab === 'up' ? "Faol bronlar yo'q.<br>Asosiy sahifadan xizmat tanlang!" : "Tarix bo'sh")}`;
@@ -206,16 +272,27 @@ function reviewSheet(id, rating = 0) {
 }
 
 /* ---------- Profil ---------- */
+const proUntil = () => dmy(S.me.user.pro_until);
 V.profile = async () => {
+  S.me = await api('GET', '/me');
   const u = S.me.user;
-  app.innerHTML = `<div class="card row"><div class="avatar lg" style="--g:linear-gradient(135deg,#5e5ce6,#0a84ff);color:#fff;font-weight:800">${initials(u)}</div><div><h1 style="margin:0">${esc([u.first_name, u.last_name].filter(Boolean).join(' '))}</h1><div class="muted">${u.username ? '@' + esc(u.username) : ''}</div></div></div>
-  <div class="card"><h3>${S.mode === 'owner' ? '🏢 Biznes rejimi' : '👤 Mijoz rejimi'}</h3><p class="small muted">${S.mode === 'owner' ? "Hozir biznesingizni boshqaryapsiz." : "Biznesingiz bormi? Bronlarni qabul qilish uchun biznes rejimiga o'ting."}</p>
-  <button class="btn block" data-a="mode" data-m="${S.mode === 'owner' ? 'client' : 'owner'}">${S.mode === 'owner' ? '👤 Mijoz rejimiga qaytish' : '🏢 Biznes rejimiga o\'tish'}</button></div>
-  <form class="card" data-form="profile"><h3>Ma'lumotlarim</h3><label>Telefon</label><input name="phone" value="${esc(u.phone)}" maxlength="20" inputmode="tel" placeholder="+998 90 123 45 67"><label>Shahar</label><input name="city" value="${esc(u.city)}" maxlength="60" placeholder="Toshkent"><button class="btn block" style="margin-top:12px">Saqlash</button></form>
+  const refLink = `https://t.me/${S.me.bot}?start=ref_${u.id}`;
+  app.innerHTML = `<div class="card row"><div class="avatar lg" style="--g:linear-gradient(135deg,#5e5ce6,#0a84ff);color:#fff;font-weight:800">${initials(u)}</div><div><h1 style="margin:0;font-size:24px">${esc([u.first_name, u.last_name].filter(Boolean).join(' '))}${S.me.pro ? ' <span class="badge">PRO</span>' : ''}</h1><div class="muted">${u.username ? '@' + esc(u.username) : ''}</div></div></div>
+  <div class="card"><h3>${S.mode === 'owner' ? '🏢 Biznes rejimi' : '👤 Mijoz rejimi'}</h3><p class="small muted">${S.mode === 'owner' ? 'Hozir biznesingizni boshqaryapsiz.' : "Biznesingiz bormi? Bronlarni qabul qilish uchun biznes rejimiga o'ting."}</p>
+  <button class="btn block" data-a="mode" data-m="${S.mode === 'owner' ? 'client' : 'owner'}">${S.mode === 'owner' ? '👤 Mijoz rejimiga qaytish' : "🏢 Biznes rejimiga o'tish"}</button></div>
+  ${S.mode === 'owner' ? proCard() : ''}
+  <form class="card" data-form="profile"><h3>Ma'lumotlarim</h3><label>Telefon</label><input name="phone" value="${esc(u.phone)}" maxlength="20" inputmode="tel" placeholder="+998 90 123 45 67"><label>Shahar</label><input name="city" value="${esc(u.city)}" maxlength="60" placeholder="Toshkent">
+  <label>Til / Язык</label><div class="tabs2" style="margin:0 0 12px"><button type="button" class="${LANG === 'uz' ? 'on' : ''}" data-a="lang" data-l="uz" translate="no">🇺🇿 O'zbekcha</button><button type="button" class="${LANG === 'ru' ? 'on' : ''}" data-a="lang" data-l="ru" translate="no">🇷🇺 Русский</button></div><button class="btn block">Saqlash</button></form>
+  <div class="card"><h3>🎁 Do'stlarni taklif qiling</h3><p class="small muted">Taklif qilgan do'stingiz o'z biznesini qo'shsa, sizga <b>+7 kun</b> bepul reklama bonusi beriladi.</p>
+  <div class="row small" style="margin-bottom:10px"><span>👥 Taklif qilinganlar: <b>${S.me.referrals}</b></span><span>🎁 Bonus kunlar: <b>${u.bonus_days}</b></span></div>
+  <button class="btn ghost block" data-a="shareRef">📤 Havolani ulashish</button></div>
   ${u.is_admin ? '<button class="btn ghost block" data-a="admin" style="margin-bottom:10px">🛡 Admin panel</button>' : ''}
-  <div class="card small muted">🔒 Ma'lumotlaringiz faqat bron qilgan biznesga ko'rinadi. Navbat v1.0</div>`;
+  <div class="card small muted">🔒 Ma'lumotlaringiz faqat bron qilgan biznesga ko'rinadi. Navbat v2.0 · <a href="#" data-a="copyRef" data-l="${esc(refLink)}">taklif havolasini nusxalash</a></div>`;
 };
-
+function proCard() {
+  if (S.me.pro) return `<div class="card pro"><h3>👑 Navbat Pro</h3><p class="small" style="margin:4px 0 10px">Faol: <b>${proUntil()}</b> gacha</p><button class="btn ghost sm" data-a="proSheet">Uzaytirish</button></div>`;
+  return `<div class="card pro"><h3>👑 Navbat Pro</h3><p class="small" style="margin:4px 0 10px">Cheksiz usta va rasmlar · aksiya · sodiqlik dasturi · depozit · ko'p biznes</p><button class="btn sm" data-a="proSheet">Pro'ga o'tish</button></div>`;
+}
 /* ---------- Biznes egasi ---------- */
 V.o_today = async ({ bizId, date } = {}) => {
   const list = await api('GET', '/owner/businesses');
@@ -247,45 +324,68 @@ V.o_today = async ({ bizId, date } = {}) => {
 
 V.o_biz = async () => {
   const list = await api('GET', '/owner/businesses');
-  app.innerHTML = `<h1>🏢 Biznesim</h1>${list.map((b) => `<div class="card clickable" data-a="editBiz" data-id="${b.id}"><div class="row"><div class="avatar" ${gs(b.category_id)}>${esc(b.emoji || b.cat_emoji)}</div><div class="grow"><h3>${esc(b.name)}</h3><div class="small muted">${esc(b.cat_name)} · ${b.is_active ? 'Faol' : "O'chirilgan"}${b.is_blocked ? ' · 🚫 Bloklangan' : ''}</div><div class="small">${stars(b.rating)} <span class="muted">(${b.rating_count})</span> ${b.promoted ? '<span class="badge">Reklama</span>' : ''}${b.pending_count ? ` <span class="st pending">${b.pending_count} kutmoqda</span>` : ''}</div></div>›</div></div>`).join('') || empty('🏢', "Biznes yo'q")}
+  app.innerHTML = `<h1>🏢 Biznesim</h1>${proCard()}${list.map((b) => `<div class="card clickable" data-a="editBiz" data-id="${b.id}"><div class="row"><div class="avatar" ${gs(b.category_id)}>${esc(b.emoji || b.cat_emoji)}</div><div class="grow"><h3>${esc(b.name)}</h3><div class="small muted">${esc(b.cat_name)} · ${b.is_active ? 'Faol' : "O'chirilgan"}${b.is_blocked ? ' · 🚫 Bloklangan' : ''}</div><div class="small">${stars(b.rating)} <span class="muted">(${b.rating_count})</span> ${b.promoted ? '<span class="badge">Reklama</span>' : ''}${b.pending_count ? ` <span class="st pending">${b.pending_count} kutmoqda</span>` : ''}</div></div>›</div></div>`).join('') || empty('🏢', "Biznes yo'q")}
   <button class="btn block" data-a="newBiz">➕ Yangi biznes qo'shish</button>`;
 };
 
+function hoursForm(hours, kind, id) {
+  return `<form data-form="hours" data-kind="${kind}" data-id="${id}"><div class="hrow small muted"><span></span><span>Ochilish</span><span>Yopilish</span><span>Tanaffus</span><span></span><span>Dam</span></div>
+  ${hours.map((h) => `<div class="hrow"><b>${DS[h.weekday]}</b><input type="time" name="open${h.weekday}" value="${h.open}"><input type="time" name="close${h.weekday}" value="${h.close}"><input type="time" name="bs${h.weekday}" value="${h.break_start || ''}"><input type="time" name="be${h.weekday}" value="${h.break_end || ''}"><input type="checkbox" name="off${h.weekday}" ${h.is_off ? 'checked' : ''} style="justify-self:center"></div>`).join('')}
+  <button class="btn block" style="margin-top:10px">💾 Saqlash</button></form>`;
+}
 function bizForm(b = {}, cats = S.cats) {
   const o = (v, t, cur) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${t}</option>`;
+  const pro = S.me.pro;
   return `<form data-form="bizSave" data-id="${b.id || ''}">
+  <input type="hidden" name="lat" value="${b.lat ?? ''}"><input type="hidden" name="lng" value="${b.lng ?? ''}">
   <div class="grid2"><div><label>Belgi (emoji)</label><input name="emoji" value="${esc(b.emoji)}" maxlength="4" placeholder="💈"></div>
   <div><label>Kategoriya</label><select name="category_id">${cats.map((c) => o(c.id, `${c.emoji} ${c.name}`, b.category_id)).join('')}</select></div></div>
   <label>Biznes nomi *</label><input name="name" value="${esc(b.name)}" required minlength="2" maxlength="60">
   <label>Tavsif</label><textarea name="description" maxlength="600">${esc(b.description)}</textarea>
   <label>Manzil</label><input name="address" value="${esc(b.address)}" maxlength="200">
+  <button type="button" class="btn ghost sm" data-a="setLoc" style="margin-top:8px"><span id="locTxt">${b.lat != null ? '📍 Joylashuv belgilangan ✓ (yangilash)' : '📍 Joriy joylashuvni belgilash'}</span></button>
   <div class="grid2"><div><label>Shahar</label><input name="city" value="${esc(b.city)}" maxlength="60"></div><div><label>Telefon</label><input name="phone" value="${esc(b.phone)}" maxlength="20" inputmode="tel"></div></div>
   <div class="grid2"><div><label>Vaqt qadami</label><select name="slot_step">${[10, 15, 20, 30, 45, 60].map((n) => o(n, n + ' daq', b.slot_step || 30)).join('')}</select></div>
-  <div><label>Bir vaqtda xizmat (ish joyi)</label><input type="number" name="capacity" min="1" max="50" value="${b.capacity || 1}"></div></div>
+  <div><label>Ish joylari (ustasiz)</label><input type="number" name="capacity" min="1" max="50" value="${b.capacity || 1}"></div></div>
   <div class="grid2"><div><label>Eng kam oldindan (daq)</label><input type="number" name="min_notice_min" min="0" max="2880" value="${b.min_notice_min ?? 30}"></div><div><label>Necha kun oldinga</label><input type="number" name="max_days_ahead" min="1" max="90" value="${b.max_days_ahead || 30}"></div></div>
   <label>Mijoz bekor qila olish muddati (boshlanishidan necha daq oldin)</label><input type="number" name="cancel_before_min" min="0" max="2880" value="${b.cancel_before_min ?? 60}">
-  <label class="switch"><input type="checkbox" name="auto_confirm" ${b.auto_confirm !== 0 ? 'checked' : ''}> Bronlarni avtomatik tasdiqlash</label>
-  ${b.id ? `<label class="switch"><input type="checkbox" name="is_active" ${b.is_active ? 'checked' : ''}> Mijozlarga ko'rinsin</label>` : ''}
-  <button class="btn block" style="margin-top:14px">💾 Saqlash</button></form>`;
+  <label class="switch"><span>Bronlarni avtomatik tasdiqlash</span><input type="checkbox" name="auto_confirm" ${b.auto_confirm !== 0 ? 'checked' : ''}></label>
+  ${b.id ? `<label class="switch"><span>Mijozlarga ko'rinsin</span><input type="checkbox" name="is_active" ${b.is_active ? 'checked' : ''}></label>` : ''}
+  <h3 style="margin-top:18px">👑 Aksiya, sodiqlik, depozit ${pro ? '' : '<span class="badge">PRO</span>'}</h3>
+  ${pro ? `<label>Aksiya nomi</label><input name="promo_title" value="${esc(b.promo_title)}" maxlength="60" placeholder="Qishki chegirma">
+  <div class="grid2"><div><label>Chegirma (%)</label><input type="number" name="promo_percent" min="0" max="90" value="${b.promo_percent || 0}"></div><div><label>Tugash sanasi</label><input type="date" name="promo_until" value="${b.promo_until ? new Date((b.promo_until - 1 + S.tz * 60) * 1000).toISOString().slice(0, 10) : ''}"></div></div>
+  <label class="switch"><span>Faqat birinchi tashrif uchun</span><input type="checkbox" name="promo_first_only" ${b.promo_first_only ? 'checked' : ''}></label>
+  <label>Sodiqlik: har necha tashrif bepul (0 = o'chiq)</label><input type="number" name="loyalty_every" min="0" max="30" value="${b.loyalty_every || 0}">
+  <label>Depozit (%, 0 = o'chiq)${S.me.payments ? '' : ' — to\'lov tizimi sozlanmagan'}</label><input type="number" name="deposit_percent" min="0" max="100" value="${b.deposit_percent || 0}">`
+  : `<p class="small muted">Chegirmalar, "har 5-tashrif bepul" dasturi va bron depoziti Pro obunada ochiladi.</p><button type="button" class="btn ghost sm" data-a="proSheet">👑 Pro'ga o'tish</button>`}
+  <button class="btn block" style="margin-top:16px">💾 Saqlash</button></form>`;
 }
 V.o_new = async () => { if (!S.cats.length) S.cats = await api('GET', '/categories'); app.innerHTML = `${backBtn()}<h1>➕ Yangi biznes</h1><div class="card">${bizForm()}</div><p class="small muted">Saqlagandan keyin xizmatlar va ish vaqtini qo'shing — shundan so'ng biznes mijozlarga ko'rinadi.</p>`; };
 
 V.o_edit = async ({ id }) => {
   if (!S.cats.length) S.cats = await api('GET', '/categories');
-  const f = await api('GET', `/owner/businesses/${id}/full`);
+  const [f, me] = await Promise.all([api('GET', `/owner/businesses/${id}/full`), api('GET', '/me')]);
+  S.me = me;
   const b = f.business; S.edit = f;
-  app.innerHTML = `${backBtn()}<h1>${esc(b.emoji)} ${esc(b.name)}</h1>
-  ${!f.services.length ? '<div class="card" style="border:1px solid var(--warn)">⚠️ Xizmat qo\'shilmaguncha biznes mijozlarga ko\'rinmaydi.</div>' : ''}
-  <details open><summary>✂️ Xizmatlar (${f.services.length})</summary><div>${f.services.map((s) => `<div class="svc"><div class="grow"><b>${esc(s.name)}</b><div class="small muted">⏱ ${s.duration_min} daq · ${money(s.price)}</div></div><button class="btn ghost sm" data-a="svcEdit" data-id="${s.id}">✏️</button><button class="btn danger sm" data-a="svcDel" data-id="${s.id}">🗑</button></div>`).join('')}<button class="btn block" style="margin-top:10px" data-a="svcEdit" data-id="0">➕ Xizmat qo'shish</button></div></details>
-  <details><summary>🕒 Ish vaqti</summary><div><form data-form="hours" data-id="${b.id}"><div class="hrow small muted"><span></span><span>Ochilish</span><span>Yopilish</span><span>Tanaffus</span><span></span><span>Dam</span></div>
-  ${f.hours.map((h) => `<div class="hrow"><b>${DS[h.weekday]}</b><input type="time" name="open${h.weekday}" value="${h.open}"><input type="time" name="close${h.weekday}" value="${h.close}"><input type="time" name="bs${h.weekday}" value="${h.break_start || ''}"><input type="time" name="be${h.weekday}" value="${h.break_end || ''}"><input type="checkbox" name="off${h.weekday}" ${h.is_off ? 'checked' : ''} style="width:auto;justify-self:center"></div>`).join('')}
-  <button class="btn block" style="margin-top:10px">💾 Saqlash</button></form></div></details>
+  const hasSvc = f.services.length;
+  app.innerHTML = `${backBtn()}<h1>${esc(b.emoji)} ${esc(b.name)}${b.verified ? ' <span class="vf">✓</span>' : ''}</h1>
+  ${!hasSvc ? '<div class="card" style="border:1px solid var(--warn)">⚠️ Xizmat qo\'shilmaguncha biznes mijozlarga ko\'rinmaydi.</div>' : ''}
+  <details open><summary>✂️ Xizmatlar (${f.services.length})</summary><div>${f.services.map((s) => `<div class="svc" style="padding:8px 0"><div class="grow"><b>${esc(s.name)}</b><div class="small muted">⏱ ${s.duration_min} daq · ${money(s.price)}</div></div><button class="btn ghost sm" data-a="svcEdit" data-id="${s.id}">✏️</button><button class="btn danger sm" data-a="svcDel" data-id="${s.id}">🗑</button></div>`).join('')}<button class="btn block" style="margin-top:10px" data-a="svcEdit" data-id="0">➕ Xizmat qo'shish</button></div></details>
+  <details><summary>👤 Ustalar (${f.staff.length})</summary><div><p class="small muted" style="margin-top:0">Ustalar qo'shilsa, mijoz ustani tanlaydi va har birining alohida jadvali bo'ladi. ${me.pro ? '' : `Bepul tarifda ${me.limits.freeStaff} tagacha.`}</p>
+  ${f.staff.map((s) => `<div class="svc" style="padding:8px 0"><div class="avatar" style="width:44px;height:44px;font-size:22px;--g:linear-gradient(135deg,#5e5ce6,#0a84ff);color:#fff">${esc(s.emoji || (s.name[0] || '?').toUpperCase())}</div><div class="grow"><b>${esc(s.name)}</b><div class="small muted">${esc(s.role)}</div></div><button class="btn ghost sm" data-a="staffHours" data-id="${s.id}">🕒</button><button class="btn ghost sm" data-a="staffEdit" data-id="${s.id}">✏️</button><button class="btn danger sm" data-a="staffDel" data-id="${s.id}">🗑</button></div>`).join('')}
+  <button class="btn block" style="margin-top:10px" data-a="staffEdit" data-id="0">➕ Usta qo'shish</button></div></details>
+  <details><summary>📷 Rasmlar (${f.photos.length})</summary><div><p class="small muted" style="margin-top:0">Birinchi rasm muqova bo'ladi. ${me.pro ? '' : `Bepul tarifda ${me.limits.freePhotos} tagacha.`}</p>
+  <div class="phgrid">${f.photos.map((p, i) => `<div class="ph"><img src="${photoUrl(p.file)}" alt=""><div class="row" style="gap:4px;margin-top:4px">${i ? `<button class="btn ghost sm" style="flex:1;padding:6px" data-a="phCover" data-id="${p.id}">⭐</button>` : '<span class="small muted" style="flex:1;text-align:center">Muqova</span>'}<button class="btn danger sm" style="padding:6px" data-a="phDel" data-id="${p.id}">🗑</button></div></div>`).join('')}</div>
+  <input type="file" id="phIn" accept="image/jpeg,image/png,image/webp" hidden multiple><button class="btn block" style="margin-top:10px" data-a="phAdd" data-id="${b.id}">➕ Rasm qo'shish</button></div></details>
+  <details><summary>🕒 Ish vaqti</summary><div>${hoursForm(f.hours, 'biz', b.id)}</div></details>
   <details><summary>🏖 Dam olish kunlari (${f.closed.length})</summary><div><p class="small muted" style="margin-top:0">Bayram yoki ta'til kunlarini yoping — shu kuni bron qabul qilinmaydi.</p>${f.closed.map((d) => `<div class="row between" style="padding:6px 0"><b>${d.split('-').reverse().join('.')}</b><button class="btn danger sm" data-a="closedDel" data-d="${d}">Olib tashlash</button></div>`).join('')}
   <form data-form="closed" class="row" style="margin-top:8px"><input type="date" name="date" min="${S.today}" required><button class="btn sm">Yopish</button></form></div></details>
-  <details><summary>⚙️ Biznes ma'lumotlari</summary><div>${bizForm(b)}<button class="btn danger block" style="margin-top:10px" data-a="bizDel" data-id="${b.id}">🗑 Biznesni o'chirish</button></div></details>
-  <details><summary>⭐ Sharhlar (${f.reviews.length})</summary><div>${f.reviews.map((r) => `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="row between"><b>${esc(r.first_name)}</b><span class="rating">${'★'.repeat(r.rating)}</span></div>${r.comment ? `<div>${esc(r.comment)}</div>` : ''}${r.reply ? `<div class="small muted">↳ ${esc(r.reply)}</div>` : ''}<button class="btn ghost sm" data-a="reply" data-id="${r.id}">${r.reply ? 'Javobni o\'zgartirish' : '💬 Javob yozish'}</button></div>`).join('') || '<div class="muted">Sharhlar yo\'q</div>'}</div></details>
-  <details><summary>🚀 Reklama ${b.promoted ? '(faol)' : ''}</summary><div><p class="small muted">Reklama biznesingizni kategoriya va bosh sahifada <b>eng tepada</b> «Reklama» belgisi bilan ko'rsatadi. To'lov Telegram Stars orqali.</p>
-  ${b.promoted ? `<p>✅ Faol: <b>${dmy(b.promoted_until)}</b> gacha</p>` : ''}${S.plans.map((p) => `<div class="plan"><div><b>${p.days} kun</b><div class="small muted">${p.stars} ⭐ Stars</div></div><button class="btn sm" data-a="promo" data-id="${b.id}" data-plan="${p.id}">Sotib olish</button></div>`).join('')}</div></details>
+  <details><summary>⚙️ Biznes ma'lumotlari va Pro imkoniyatlar</summary><div>${bizForm(b)}<button class="btn danger block" style="margin-top:10px" data-a="bizDel" data-id="${b.id}">🗑 Biznesni o'chirish</button></div></details>
+  <details><summary>⭐ Sharhlar (${f.reviews.length})</summary><div>${f.reviews.map((r) => `<div style="padding:8px 0;border-bottom:.5px solid var(--sep)"><div class="row between"><b>${esc(r.first_name)}</b><span class="rating">${'★'.repeat(r.rating)}</span></div>${r.comment ? `<div>${esc(r.comment)}</div>` : ''}${r.reply ? `<div class="small muted">↳ ${esc(r.reply)}</div>` : ''}<button class="btn ghost sm" data-a="reply" data-id="${r.id}">${r.reply ? "Javobni o'zgartirish" : '💬 Javob yozish'}</button></div>`).join('') || '<div class="muted">Sharhlar yo\'q</div>'}</div></details>
+  <details><summary>🚀 Reklama ${b.promoted ? '(faol)' : ''}</summary><div><p class="small muted" style="margin-top:0">Reklama biznesingizni kategoriya va bosh sahifada <b>eng tepada</b> «Reklama» belgisi bilan ko'rsatadi. To'lov Telegram Stars orqali.</p>
+  ${b.promoted ? `<p>✅ Faol: <b>${dmy(b.promoted_until)}</b> gacha</p>` : ''}${me.user.bonus_days ? `<div class="plan best"><div><b>🎁 Bonus kunlar: ${me.user.bonus_days}</b><div class="small muted">Taklif uchun berilgan</div></div><button class="btn sm" data-a="useBonus" data-id="${b.id}" data-d="${me.user.bonus_days}">Ishlatish</button></div>` : ''}
+  ${S.plans.map((p) => `<div class="plan"><div><b>${p.days} kun</b><div class="small muted">${p.stars} ⭐ Stars</div></div><button class="btn sm" data-a="promo" data-id="${b.id}" data-plan="${p.id}">Sotib olish</button></div>`).join('')}</div></details>
+  <details><summary>✅ Tasdiqlangan belgi</summary><div><p class="small muted" style="margin-top:0">Tasdiqlangan bizneslar «✓» belgisi bilan ko'rinadi va mijozlar ishonchi oshadi. Admin tekshiradi.</p>${b.verified ? '<p>✅ Biznesingiz tasdiqlangan</p>' : b.verify_requested ? '<p>⏳ So\'rov yuborilgan, admin ko\'rib chiqadi</p>' : `<button class="btn ghost block" data-a="verifyReq" data-id="${b.id}">So'rov yuborish</button>`}</div></details>
   <div class="card small muted">🔗 Havola: <code>t.me/${esc(S.me.bot)}?start=biz_${b.id}</code></div>`;
 };
 
@@ -306,11 +406,13 @@ V.o_stats = async ({ bizId } = {}) => {
 
 /* ---------- Admin ---------- */
 V.admin = async ({ q = '' } = {}) => {
-  const [st, list] = await Promise.all([api('GET', '/admin/stats'), api('GET', '/admin/businesses?q=' + encodeURIComponent(q))]);
+  const [st, list, reps] = await Promise.all([api('GET', '/admin/stats'), api('GET', '/admin/businesses?q=' + encodeURIComponent(q)), api('GET', '/admin/reports')]);
   app.innerHTML = `${backBtn()}<h1>🛡 Admin</h1><div class="grid2" style="margin-bottom:10px">${[['👤', st.users, 'Foydalanuvchi'], ['🏢', st.businesses, 'Biznes'], ['📅', st.bookings, 'Bron'], ['🆕', st.bookings_today, 'Bugungi bron'], ['🚀', st.promoted, 'Reklamadagi'], ['⭐', st.stars, 'Stars tushum']].map(([e, n, t]) => `<div class="kpi"><b>${e} ${n}</b><span>${t}</span></div>`).join('')}</div>
-  <form class="search" data-form="adminSearch"><input name="q" value="${esc(q)}" placeholder="Biznes nomi"></form>
-  ${list.map((b) => `<div class="card"><div class="row between"><b>${esc(b.emoji)} ${esc(b.name)}</b><span class="small muted">#${b.id} · egasi ${b.owner_id}</span></div><div class="small muted">${esc(b.city)} · ${b.rating_count} baho${b.is_blocked ? ' · 🚫 bloklangan' : ''}${b.promoted_until * 1000 > Date.now() ? ' · 🚀 reklama' : ''}</div>
-  <div class="row" style="margin-top:8px"><button class="btn ${b.is_blocked ? 'ok' : 'danger'} sm" data-a="aBlock" data-id="${b.id}" data-v="${b.is_blocked ? 0 : 1}">${b.is_blocked ? 'Blokdan chiqarish' : 'Bloklash'}</button><button class="btn ghost sm" data-a="aPromo" data-id="${b.id}">🚀 Reklama berish</button><button class="btn danger sm" data-a="aUser" data-id="${b.owner_id}">Egasini bloklash</button></div></div>`).join('') || empty('🔎', 'Topilmadi')}`;
+  ${reps.length ? `<h2>🚩 Shikoyatlar (${reps.length})</h2>${reps.map((r) => `<div class="card"><b>${r.target_type === 'business' ? '🏢 ' + esc(r.target?.name || '#' + r.target_id) : '⭐ Sharh: ' + esc(r.target?.comment || (r.target ? r.target.rating + '★' : '—'))}</b><div class="small muted">${esc(r.reason)}</div>
+  <div class="row wrap" style="margin-top:8px;gap:8px"><button class="btn ghost sm" data-a="aRep" data-id="${r.id}" data-x="dismiss">Rad etish</button>${r.target_type === 'review' ? `<button class="btn danger sm" data-a="aRep" data-id="${r.id}" data-x="hide_review">Sharhni yashirish</button>` : `<button class="btn danger sm" data-a="aRep" data-id="${r.id}" data-x="block_business">Bloklash</button>`}</div></div>`).join('')}` : ''}
+  <h2>🏢 Bizneslar</h2><form class="search" data-form="adminSearch"><input name="q" value="${esc(q)}" placeholder="Biznes nomi"></form>
+  ${list.map((b) => `<div class="card"><div class="row between"><b>${esc(b.emoji)} ${esc(b.name)}${b.verified ? ' <span class="vf">✓</span>' : ''}</b><span class="small muted">#${b.id} · egasi ${b.owner_id}</span></div><div class="small muted">${esc(b.city)} · ${b.rating_count} baho${b.is_blocked ? ' · 🚫 bloklangan' : ''}${b.promoted_until * 1000 > Date.now() ? ' · 🚀 reklama' : ''}${b.verify_requested ? ' · ⏳ tasdiqlash so\'raldi' : ''}</div>
+  <div class="row wrap" style="margin-top:8px;gap:8px"><button class="btn ${b.is_blocked ? 'ok' : 'danger'} sm" data-a="aBlock" data-id="${b.id}" data-v="${b.is_blocked ? 0 : 1}">${b.is_blocked ? 'Blokdan chiqarish' : 'Bloklash'}</button><button class="btn ghost sm" data-a="aVerify" data-id="${b.id}" data-v="${b.verified ? 0 : 1}">${b.verified ? '✓ Olib tashlash' : '✓ Tasdiqlash'}</button><button class="btn ghost sm" data-a="aPromo" data-id="${b.id}">🚀 Reklama</button><button class="btn ghost sm" data-a="aPro" data-id="${b.owner_id}">👑 Pro berish</button><button class="btn danger sm" data-a="aUser" data-id="${b.owner_id}">Egasini bloklash</button></div></div>`).join('') || empty('🔎', 'Topilmadi')}`;
 };
 
 /* ---------- Harakatlar ---------- */
@@ -319,7 +421,44 @@ const A = {
   back, reload: () => show(S.cur.view, S.cur.params),
   cat: ({ id }) => push('list', { category: id }),
   allcats: (_d, el) => { document.querySelectorAll('#cats [data-more]').forEach((x) => { x.hidden = false; }); el.remove(); },
-  filt: ({ k }) => { const l = { ...S.list, offset: 0 }; if (k === 'open') l.open = l.open ? 0 : 1; else if (k === 'rate') l.minrating = l.minrating ? 0 : 4; else l.sort = k.slice(5); haptic(); show('list', l); },
+  lang: guard(async ({ l }) => {
+    const u = S.me.user;
+    await api('PUT', '/me', { phone: u.phone || '', city: u.city || '', lang: l });
+    setLang(l); u.lang = l;
+    S.cats = await api('GET', '/categories');
+    haptic(); show('profile');
+  }),
+  shareRef: () => { const url = `https://t.me/${S.me.bot}?start=ref_${S.me.user.id}`; const text = "Navbat — onlayn bron ilovasi 📅"; if (tg) tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`); else navigator.clipboard?.writeText(url).then(() => toast('Havola nusxalandi')); },
+  copyRef: ({ l }) => { navigator.clipboard?.writeText(l).then(() => toast('Havola nusxalandi')); },
+  proSheet: () => openSheet(`<h2>👑 Navbat Pro</h2><div class="card"><div>✅ Cheksiz ustalar (${S.me.limits.proStaff} tagacha)</div><div>✅ ${S.me.limits.proPhotos} tagacha rasm</div><div>✅ ${S.me.limits.proBusinesses} tagacha biznes</div><div>✅ Aksiya va chegirmalar</div><div>✅ Sodiqlik dasturi («har 5-tashrif bepul»)</div><div>✅ Depozit olish ${S.me.payments ? '' : '(to\'lov tizimi ulangandan keyin)'}</div></div>
+    ${S.me.pro_plans.map((p) => `<div class="plan"><div><b>${p.days} kun</b><div class="small muted">${p.stars} ⭐ Stars</div></div><button class="btn sm" data-a="buyPro" data-plan="${p.id}">Sotib olish</button></div>`).join('')}`),
+  buyPro: guard(async ({ plan }) => {
+    const { link } = await api('POST', '/pro/buy', { plan });
+    const done = () => { closeSheet(); toast('👑 Pro faollashtirilmoqda…'); setTimeout(async () => { S.me = await api('GET', '/me'); A.reload(); }, 1800); };
+    if (tg && tg.openInvoice) tg.openInvoice(link, (st) => { if (st === 'paid') done(); }); else window.open(link, '_blank');
+  }),
+  setLoc: guard(async (_d, el) => { const p = await getPos(); const f = el.closest('form'); f.lat.value = p.lat.toFixed(6); f.lng.value = p.lng.toFixed(6); $('#locTxt').textContent = '📍 Joylashuv belgilandi ✓ (saqlashni unutmang)'; haptic(); }),
+  pickStaff: ({ id }, el) => { S.bk.staff = Number(id); document.querySelectorAll('#staffChips .chip').forEach((c) => c.classList.toggle('on', c === el)); loadSlots(); },
+  waitlist: guard(async () => { await api('POST', '/waitlist', { business_id: S.biz.id, date: S.bk.date }); toast("Rahmat! Bo'sh joy chiqsa xabar beramiz 🔔"); haptic(); }),
+  photo: ({ i }) => openSheet(`<div class="viewer">${S.biz.photos.map((p) => `<img src="${photoUrl(p.file)}" alt="">`).join('')}</div>`) || document.querySelector('.viewer')?.children[Number(i)]?.scrollIntoView({ inline: 'center' }),
+  report: ({ t, id }) => openSheet(`<h2>🚩 Shikoyat</h2><form data-form="report" data-t="${esc(t)}" data-id="${esc(id)}"><textarea name="reason" minlength="3" maxlength="300" required placeholder="Nima bo'ldi? Qisqacha yozing"></textarea><button class="btn danger block" style="margin-top:12px">Yuborish</button></form>`),
+  payDep: guard(async ({ id }) => {
+    const { link } = await api('POST', `/bookings/${id}/pay`);
+    if (tg && tg.openInvoice) tg.openInvoice(link, (st) => { if (st === 'paid') { toast("✅ To'lov qabul qilindi"); setTimeout(A.reload, 1500); } }); else window.open(link, '_blank');
+  }),
+  staffEdit: ({ id }) => { const s = S.edit.staff.find((x) => x.id === Number(id)) || {}; openSheet(`<h2>${s.id ? 'Ustani tahrirlash' : 'Yangi usta'}</h2><form data-form="staff" data-id="${s.id || ''}"><label>Ism</label><input name="name" value="${esc(s.name)}" required minlength="2" maxlength="40"><label>Lavozim</label><input name="role" value="${esc(s.role)}" maxlength="40" placeholder="Barber, Stilist, Shifokor…"><label>Belgi (emoji)</label><input name="emoji" value="${esc(s.emoji)}" maxlength="4" placeholder="💇"><button class="btn block" style="margin-top:14px">Saqlash</button></form>`); },
+  staffDel: guard(async ({ id }) => { if (!(await ask("Usta o'chirilsinmi?"))) return; await api('DELETE', '/owner/staff/' + id); A.reload(); }),
+  staffHours: ({ id }) => { const s = S.edit.staff.find((x) => x.id === Number(id)); openSheet(`<h2>🕒 ${esc(s.name)} — ish vaqti</h2>${hoursForm(s.hours, 'staff', s.id)}`); },
+  phAdd: ({ id }) => { const inp = $('#phIn'); inp.onchange = guard(async () => { for (const f of inp.files) await uploadPhoto(Number(id), f); toast('Rasm qo\'shildi ✅'); A.reload(); }); inp.click(); },
+  phDel: guard(async ({ id }) => { if (!(await ask("Rasm o'chirilsinmi?"))) return; await api('DELETE', '/owner/photos/' + id); A.reload(); }),
+  phCover: guard(async ({ id }) => { await api('POST', `/owner/photos/${id}/cover`); A.reload(); }),
+  useBonus: guard(async ({ id, d }) => { await api('POST', `/owner/businesses/${id}/promote-bonus`, { days: Number(d) }); toast('🚀 Reklama faollashtirildi'); A.reload(); }),
+  verifyReq: guard(async ({ id }) => { await api('POST', `/owner/businesses/${id}/verify-request`); toast("So'rov yuborildi ✅"); A.reload(); }),
+  aRep: guard(async ({ id, x }) => { await api('POST', '/admin/reports/' + id, { action: x }); A.reload(); }),
+  aVerify: guard(async ({ id, v }) => { await api('POST', `/admin/businesses/${id}/verify`, { verified: v === '1' }); A.reload(); }),
+  aPro: guard(async ({ id }) => { const d = prompt('Necha kun Pro?', '30'); if (!d) return; await api('POST', `/admin/users/${id}/pro`, { days: Number(d) }); toast('Berildi'); }),
+  filt: guard(async ({ k }) => { const l = { ...S.list, offset: 0 }; if (k === 'sort:near') { S.pos = await getPos(); l.sort = 'near'; } else if (k === 'open') l.open = l.open ? 0 : 1; else if (k === 'rate') l.minrating = l.minrating ? 0 : 4; else l.sort = k.slice(5); haptic(); show('list', l); }),
+  filt_old: ({ k }) => { const l = { ...S.list, offset: 0 }; if (k === 'open') l.open = l.open ? 0 : 1; else if (k === 'rate') l.minrating = l.minrating ? 0 : 4; else l.sort = k.slice(5); haptic(); show('list', l); },
   resch: guard(async ({ id }) => { const r = S.bkRows.find((x) => x.id === Number(id)); S.biz = await api('GET', '/businesses/' + r.business_id); bookSheet({ id: r.service_id, name: r.service_name, price: r.price, duration_min: Math.round((r.end_ts - r.start_ts) / 60) }, null, r.id); }),
   cal: ({ id }) => { const url = gcal(S.bkRows.find((x) => x.id === Number(id))); if (tg) tg.openLink(url); else window.open(url, '_blank'); },
   closedDel: guard(async ({ d }) => { await api('DELETE', `/owner/businesses/${S.edit.business.id}/closed/${d}`); A.reload(); }),
@@ -335,10 +474,19 @@ const A = {
     el.disabled = true;
     try {
       const bk = S.bk;
-      const r = bk.res ? await api('POST', `/bookings/${bk.res}/reschedule`, { ts: bk.ts }) : (await api('POST', '/bookings', { business_id: S.biz.id, service_id: bk.svc.id, ts: bk.ts, note: $('#note').value })).booking;
+      const r = bk.res ? await api('POST', `/bookings/${bk.res}/reschedule`, { ts: bk.ts }) : (await api('POST', '/bookings', { business_id: S.biz.id, service_id: bk.svc.id, ts: bk.ts, note: $('#note').value, staff_id: bk.staff || 0 })).booking;
       haptic('medium'); try { tg && tg.HapticFeedback.notificationOccurred('success'); } catch {}
+      if (r.status === 'awaiting_payment') {
+        S.payBk = r.id;
+        openSheet(`<div class="empty" style="padding-bottom:14px"><span class="e">💳</span><h2 style="justify-content:center;margin:0 0 6px">Depozitni to'lang</h2><b style="color:var(--text)">${esc(S.biz.name)}</b><div class="bigtime" style="color:var(--text);margin-top:6px">${hhmm(r.start_ts)} · ${dmy(r.start_ts)}</div><div class="small" style="margin-top:6px">Joy 10 daqiqa ushlab turiladi. Depozit: <b>${money(r.deposit)}</b></div></div><button class="btn hero block" data-a="payNow">💳 To'lash</button>`);
+        return;
+      }
       openSheet(`<div class="empty" style="padding-bottom:14px"><svg class="check" viewBox="0 0 52 52"><circle cx="26" cy="26" r="25"/><path d="M14 27l8 8 16-17"/></svg><h2 style="justify-content:center;margin:0 0 6px">${r.status === 'confirmed' ? (bk.res ? "Vaqt o'zgartirildi!" : 'Bron tasdiqlandi!') : "So'rov yuborildi"}</h2><b style="color:var(--text)">${esc(S.biz.name)}</b><div class="bigtime" style="color:var(--text);margin-top:6px">${hhmm(r.start_ts)} · ${dmy(r.start_ts)}</div><div class="small" style="margin-top:6px">${r.status === 'confirmed' ? '1 soat oldin eslatma yuboramiz ⏰' : 'Biznes tasdiqlagach xabar beramiz'}</div></div><button class="btn hero block" data-a="goBookings">📅 Bronlarim</button>`);
     } catch (e) { el.disabled = false; throw e; }
+  }),
+  payNow: guard(async () => {
+    const { link } = await api('POST', `/bookings/${S.payBk}/pay`);
+    if (tg && tg.openInvoice) tg.openInvoice(link, (st) => { if (st === 'paid') { closeSheet(); toast("✅ To'lov qabul qilindi"); A.goBookings(); } else toast("To'lov bekor qilindi"); }); else window.open(link, '_blank');
   }),
   goBookings: () => { closeSheet(); S.stack = []; S.tab = 'bookings'; show('bookings'); },
   bkTab: ({ k }) => show('bookings', { tab: k }),
@@ -386,16 +534,18 @@ const F = {
   profile: guard(async (d) => { await api('PUT', '/me', { phone: d.phone, city: d.city }); S.me.user.phone = d.phone; S.me.user.city = d.city; toast('Saqlandi ✅'); }),
   bizSave: guard(async (d, form) => {
     const id = form.dataset.id;
-    const body = { ...d, auto_confirm: form.auto_confirm.checked, is_active: form.is_active ? form.is_active.checked : true };
+    const body = { ...d, auto_confirm: form.auto_confirm.checked, is_active: form.is_active ? form.is_active.checked : true, promo_first_only: form.promo_first_only ? form.promo_first_only.checked : false };
     if (id) { await api('PUT', '/owner/businesses/' + id, body); toast('Saqlandi ✅'); A.reload(); }
     else { const r = await api('POST', '/owner/businesses', body); toast('Biznes yaratildi! Endi xizmat qo\'shing'); S.stack.pop(); push('o_edit', { id: r.id }); }
   }),
   svc: guard(async (d, form) => { const id = form.dataset.id; const base = `/owner/businesses/${S.edit.business.id}/services`; await api(id ? 'PUT' : 'POST', id ? `${base}/${id}` : base, d); closeSheet(); A.reload(); }),
   hours: guard(async (_d, form) => {
     const hours = Array.from({ length: 7 }, (_, i) => ({ is_off: form['off' + i].checked, open: form['open' + i].value, close: form['close' + i].value, break_start: form['bs' + i].value || null, break_end: form['be' + i].value || null }));
-    await api('PUT', `/owner/businesses/${form.dataset.id}/hours`, { hours }); toast('Ish vaqti saqlandi ✅');
+    await api('PUT', form.dataset.kind === 'staff' ? `/owner/staff/${form.dataset.id}/hours` : `/owner/businesses/${form.dataset.id}/hours`, { hours });
+    toast('Ish vaqti saqlandi ✅'); if (form.dataset.kind === 'staff') { closeSheet(); A.reload(); }
   }),
-  closed: guard(async (d) => { await api('POST', `/owner/businesses/${S.edit.business.id}/closed`, { date: d.date }); A.reload(); }),
+  staff: guard(async (d, form) => { const id = form.dataset.id; const base = `/owner/businesses/${S.edit.business.id}/staff`; await api(id ? 'PUT' : 'POST', id ? `/owner/staff/${id}` : base, d); closeSheet(); A.reload(); }),
+  report: guard(async (d, form) => { await api('POST', '/reports', { type: form.dataset.t, id: Number(form.dataset.id), reason: d.reason }); closeSheet(); toast("Shikoyat yuborildi. Rahmat! 🙏"); }),
   reply: guard(async (d, form) => { await api('POST', `/owner/reviews/${form.dataset.id}/reply`, { reply: d.reply }); closeSheet(); A.reload(); }),
 };
 document.addEventListener('submit', (e) => {
@@ -408,6 +558,7 @@ document.addEventListener('submit', (e) => {
 (async function init() {
   try {
     S.me = await api('GET', '/me');
+    setLang(S.me.user.lang); S.langReady = true;
     S.tz = S.me.tz; S.today = S.me.today; S.plans = S.me.plans;
     S.cats = await api('GET', '/categories');
   } catch (e) {

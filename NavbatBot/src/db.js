@@ -101,6 +101,63 @@ CREATE TABLE IF NOT EXISTS promotions(
 );
 `);
 
+function addCol(table, col, def) {
+  if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+}
+// users
+addCol('users', 'lang', "TEXT NOT NULL DEFAULT 'uz'");
+addCol('users', 'pro_until', 'INTEGER NOT NULL DEFAULT 0');
+addCol('users', 'referred_by', 'INTEGER');
+addCol('users', 'bonus_days', 'INTEGER NOT NULL DEFAULT 0');
+addCol('users', 'ref_rewarded', 'INTEGER NOT NULL DEFAULT 0');
+// categories
+addCol('categories', 'name_ru', "TEXT NOT NULL DEFAULT ''");
+// businesses
+for (const [c, d] of [['lat', 'REAL'], ['lng', 'REAL'], ['verified', 'INTEGER NOT NULL DEFAULT 0'], ['verify_requested', 'INTEGER NOT NULL DEFAULT 0'],
+  ['promo_title', "TEXT NOT NULL DEFAULT ''"], ['promo_percent', 'INTEGER NOT NULL DEFAULT 0'], ['promo_until', 'INTEGER NOT NULL DEFAULT 0'], ['promo_first_only', 'INTEGER NOT NULL DEFAULT 0'],
+  ['loyalty_every', 'INTEGER NOT NULL DEFAULT 0'], ['deposit_percent', 'INTEGER NOT NULL DEFAULT 0']]) addCol('businesses', c, d);
+// bookings
+for (const [c, d] of [['staff_id', 'INTEGER'], ['staff_name', "TEXT NOT NULL DEFAULT ''"], ['price_orig', 'INTEGER NOT NULL DEFAULT 0'], ['deposit', 'INTEGER NOT NULL DEFAULT 0'], ['expires_at', 'INTEGER NOT NULL DEFAULT 0'], ['pay_note', "TEXT NOT NULL DEFAULT ''"]]) addCol('bookings', c, d);
+addCol('reviews', 'is_hidden', 'INTEGER NOT NULL DEFAULT 0');
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS staff(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  business_id INTEGER NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, role TEXT NOT NULL DEFAULT '', emoji TEXT NOT NULL DEFAULT '',
+  is_active INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS idx_staff_biz ON staff(business_id);
+CREATE TABLE IF NOT EXISTS staff_hours(
+  staff_id INTEGER NOT NULL REFERENCES staff(id) ON DELETE CASCADE,
+  weekday INTEGER NOT NULL, is_off INTEGER NOT NULL DEFAULT 0,
+  open TEXT NOT NULL DEFAULT '09:00', close TEXT NOT NULL DEFAULT '18:00',
+  break_start TEXT, break_end TEXT, PRIMARY KEY(staff_id, weekday)
+);
+CREATE TABLE IF NOT EXISTS photos(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  business_id INTEGER NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+  file TEXT NOT NULL, sort INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_photos_biz ON photos(business_id, sort);
+CREATE TABLE IF NOT EXISTS waitlist(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  business_id INTEGER NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+  customer_id INTEGER NOT NULL, date TEXT NOT NULL, created_at INTEGER NOT NULL,
+  UNIQUE(business_id, customer_id, date)
+);
+CREATE TABLE IF NOT EXISTS reports(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  reporter_id INTEGER NOT NULL, target_type TEXT NOT NULL, target_id INTEGER NOT NULL,
+  reason TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', created_at INTEGER NOT NULL,
+  UNIQUE(reporter_id, target_type, target_id)
+);
+CREATE TABLE IF NOT EXISTS payments(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, charge_id TEXT UNIQUE, kind TEXT NOT NULL,
+  user_id INTEGER NOT NULL, ref_id INTEGER, amount INTEGER NOT NULL, currency TEXT NOT NULL, created_at INTEGER NOT NULL
+);
+`);
+
 const CATS = [
   ['sartarosh', 'Sartaroshxona', '💈'], ['guzallik', "Go'zallik saloni", '💅'],
   ['spa', 'Spa va massaj', '🧖'], ['klinika', 'Klinika / Shifokor', '🩺'],
@@ -113,4 +170,6 @@ const CATS = [
   ['boshqa', 'Boshqa', '✨'],
 ];
 const ins = db.prepare('INSERT INTO categories(id,name,emoji,sort) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, emoji=excluded.emoji, sort=excluded.sort');
+const RU = { sartarosh: 'Барбершоп', guzallik: 'Салон красоты', spa: 'СПА и массаж', klinika: 'Клиника / Врач', stomatolog: 'Стоматология', veterinar: 'Ветеринария', avto: 'Автосервис', avtoyuvish: 'Автомойка', fitnes: 'Фитнес / Спорт', talim: 'Образование / Курсы', yurist: 'Юрист / Нотариус', restoran: 'Ресторан / Кафе', foto: 'Фото / Видео студия', tikuv: 'Ателье', psixolog: 'Психолог / Консультация', xizmat: 'Бытовые услуги', boshqa: 'Другое' };
 CATS.forEach(([id, name, emoji], i) => ins.run(id, name, emoji, i));
+for (const [id, n] of Object.entries(RU)) db.prepare('UPDATE categories SET name_ru=? WHERE id=?').run(n, id);

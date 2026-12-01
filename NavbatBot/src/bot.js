@@ -2,8 +2,8 @@ import { config } from './config.js';
 import { db } from './db.js';
 import { api, send, esc, appButton } from './tg.js';
 import { touchUser, getUser, isAdmin } from './auth.js';
-import { nowSec } from './time.js';
-import { customerAttend, addReview, askRating, getBusiness, HttpError } from './booking.js';
+import { nowSec, fmtDateTime } from './time.js';
+import { customerAttend, addReview, askRating, getBusiness, markDepositPaid, HttpError } from './booking.js';
 
 export let botUsername = '';
 
@@ -24,6 +24,10 @@ async function onMessage(m) {
   const text = (m.text || '').trim();
   if (text.startsWith('/start')) {
     const payload = text.split(/\s+/)[1] || '';
+    const ref = /^ref_(\d+)$/.exec(payload);
+    if (ref && Number(ref[1]) !== m.from.id) {
+      db.prepare('UPDATE users SET referred_by=? WHERE id=? AND referred_by IS NULL AND created_at>?').run(Number(ref[1]), m.from.id, nowSec() - 300);
+    }
     const biz = /^biz_(\d+)$/.exec(payload);
     const q = biz ? `?biz=${biz[1]}` : '';
     return send(m.chat.id,
@@ -42,16 +46,35 @@ async function onMessage(m) {
 
 async function onPayment(m) {
   const p = m.successful_payment;
-  const parts = String(p.invoice_payload).split(':'); // promo:bizId:planId:userId
-  const plan = config.promoPlans.find((x) => x.id === parts[2]);
-  const dup = db.prepare('SELECT 1 FROM promotions WHERE charge_id=?').get(p.telegram_payment_charge_id);
-  if (parts[0] !== 'promo' || !plan || dup || p.currency !== 'XTR' || p.total_amount !== plan.stars) {
-    console.error('[payment] shubhali to\'lov', p);
-    return send(m.chat.id, "⚠️ To'lovni qayta ishlashda muammo. Admin bilan bog'laning, to'lovingiz saqlangan.");
+  const parts = String(p.invoice_payload).split(':');
+  const dup = db.prepare('SELECT 1 FROM payments WHERE charge_id=?').get(p.telegram_payment_charge_id) || db.prepare('SELECT 1 FROM promotions WHERE charge_id=?').get(p.telegram_payment_charge_id);
+  const bad = () => { console.error("[payment] shubhali to'lov", p); return send(m.chat.id, "⚠️ To'lovni qayta ishlashda muammo. Admin bilan bog'laning, to'lovingiz saqlangan."); };
+  if (dup) return bad();
+  const rec = (kind, ref) => db.prepare('INSERT INTO payments(charge_id,kind,user_id,ref_id,amount,currency,created_at) VALUES(?,?,?,?,?,?,?)').run(p.telegram_payment_charge_id, kind, m.from.id, ref, p.total_amount, p.currency, nowSec());
+
+  if (parts[0] === 'promo') {
+    const plan = config.promoPlans.find((x) => x.id === parts[2]);
+    if (!plan || p.currency !== 'XTR' || p.total_amount !== plan.stars) return bad();
+    const until = applyPromotion(Number(parts[1]), plan.days, plan.stars, p.telegram_payment_charge_id);
+    if (!until) return send(m.chat.id, "⚠️ Biznes topilmadi. Admin bilan bog'laning.");
+    return send(m.chat.id, `🚀 <b>Reklama faollashtirildi!</b>\nBiznesingiz ${plan.days} kun davomida ro'yxat tepasida chiqadi.`);
   }
-  const until = applyPromotion(Number(parts[1]), plan.days, plan.stars, p.telegram_payment_charge_id);
-  if (!until) return send(m.chat.id, "⚠️ Biznes topilmadi. Admin bilan bog'laning.");
-  return send(m.chat.id, `🚀 <b>Reklama faollashtirildi!</b>\nBizneshingiz ${plan.days} kun davomida ro'yxat tepasida chiqadi.`);
+  if (parts[0] === 'pro') {
+    const plan = config.proPlans.find((x) => x.id === parts[2]);
+    if (!plan || p.currency !== 'XTR' || p.total_amount !== plan.stars || Number(parts[1]) !== m.from.id) return bad();
+    rec('pro', plan.days);
+    db.prepare('UPDATE users SET pro_until=MAX(pro_until,?)+? WHERE id=?').run(nowSec(), plan.days * 86400, m.from.id);
+    return send(m.chat.id, `👑 <b>Navbat Pro faollashtirildi!</b>\n${plan.days} kun davomida barcha imkoniyatlar ochiq: cheksiz ustalar va rasmlar, aksiya, sodiqlik dasturi, depozit.`, { reply_markup: appButton('🚀 Ochish', '?owner=1') });
+  }
+  if (parts[0] === 'dep') {
+    const b = db.prepare('SELECT * FROM bookings WHERE id=?').get(Number(parts[1]));
+    if (!b || p.currency !== 'UZS' || b.deposit * 100 !== p.total_amount || b.customer_id !== m.from.id) return bad();
+    rec('deposit', b.id);
+    const r = markDepositPaid(b.id, m.from.id, p.total_amount);
+    if (!r) return send(m.chat.id, "⚠️ Bron muddati tugagan, lekin to'lov qabul qilingan. Admin bilan bog'laning.");
+    return send(m.chat.id, `✅ <b>Depozit qabul qilindi!</b>\n🏢 ${esc(r.biz.name)}\n🕒 ${fmtDateTime(r.b.start_ts)}${r.b.status === 'pending' ? '\n⏳ Biznes tasdiqlashini kuting' : ''}`, { reply_markup: appButton('📅 Bronlarim') });
+  }
+  return bad();
 }
 
 async function onCallback(q) {
@@ -81,9 +104,11 @@ async function onCallback(q) {
 
 async function onPreCheckout(q) {
   const parts = String(q.invoice_payload).split(':');
-  const plan = config.promoPlans.find((x) => x.id === parts[2]);
-  const ok = parts[0] === 'promo' && plan && q.currency === 'XTR' && q.total_amount === plan.stars && getBusiness(Number(parts[1])) && Number(parts[3]) === q.from.id;
-  await api('answerPreCheckoutQuery', ok ? { pre_checkout_query_id: q.id, ok: true } : { pre_checkout_query_id: q.id, ok: false, error_message: "To'lov ma'lumotlari noto'g'ri" });
+  let ok = false;
+  if (parts[0] === 'promo') { const plan = config.promoPlans.find((x) => x.id === parts[2]); ok = plan && q.currency === 'XTR' && q.total_amount === plan.stars && getBusiness(Number(parts[1])) && Number(parts[3]) === q.from.id; }
+  else if (parts[0] === 'pro') { const plan = config.proPlans.find((x) => x.id === parts[2]); ok = plan && q.currency === 'XTR' && q.total_amount === plan.stars && Number(parts[1]) === q.from.id; }
+  else if (parts[0] === 'dep') { const b = db.prepare('SELECT * FROM bookings WHERE id=?').get(Number(parts[1])); ok = b && b.status === 'awaiting_payment' && b.expires_at > nowSec() && q.currency === 'UZS' && b.deposit * 100 === q.total_amount && b.customer_id === q.from.id; }
+  await api('answerPreCheckoutQuery', ok ? { pre_checkout_query_id: q.id, ok: true } : { pre_checkout_query_id: q.id, ok: false, error_message: "To'lov ma'lumotlari noto'g'ri yoki muddati tugagan" });
 }
 
 export async function startBot() {

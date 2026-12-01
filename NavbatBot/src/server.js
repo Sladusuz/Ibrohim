@@ -6,6 +6,30 @@ import './db.js';
 import api from './api.js';
 import { startBot } from './bot.js';
 import { runScheduler } from './booking.js';
+import { db } from './db.js';
+import fs from 'node:fs';
+import { notifyAdmins } from './tg.js';
+import { todayStr } from './time.js';
+
+// Kunlik zaxira nusxa (oxirgi 7 ta saqlanadi)
+function backup() {
+  try {
+    const f = path.join(config.backupDir, `navbat-${todayStr()}.db`);
+    if (fs.existsSync(f)) return;
+    db.exec(`VACUUM INTO '${f.replace(/'/g, "''")}'`);
+    const all = fs.readdirSync(config.backupDir).filter((n) => n.startsWith('navbat-')).sort();
+    all.slice(0, Math.max(0, all.length - 7)).forEach((n) => fs.rmSync(path.join(config.backupDir, n)));
+    console.log('[backup]', f);
+  } catch (e) { console.error('[backup] xato', e.message); }
+}
+// Xatolarni adminga xabar qilish (10 daqiqada 1 marta)
+let lastAlert = 0;
+function alertAdmins(kind, e) {
+  console.error(`[${kind}]`, e);
+  if (Date.now() - lastAlert > 600_000) { lastAlert = Date.now(); notifyAdmins(`🚨 <b>Server xatosi</b> (${kind})\n<code>${String(e && e.message || e).slice(0, 300).replace(/[<>&]/g, '')}</code>`); }
+}
+process.on('uncaughtException', (e) => alertAdmins('uncaughtException', e));
+process.on('unhandledRejection', (e) => alertAdmins('unhandledRejection', e));
 
 const app = express();
 app.set('trust proxy', 1);
@@ -24,6 +48,7 @@ app.use(helmet({
     },
   },
 }));
+app.use('/uploads', express.static(config.uploadDir, { maxAge: '30d', immutable: true, index: false, dotfiles: 'deny' }));
 app.use('/api', api);
 app.use(express.static(path.join(config.root, 'public'), { maxAge: '5m', extensions: ['html'] }));
 
@@ -32,4 +57,6 @@ app.listen(config.port, () => {
   if (!config.botToken) console.warn('[server] BOT_TOKEN topilmadi (.env ni tekshiring)');
 });
 startBot();
+backup();
+setInterval(backup, 6 * 3600_000);
 setInterval(() => { try { runScheduler(); } catch (e) { console.error('[scheduler]', e); } }, 60_000);

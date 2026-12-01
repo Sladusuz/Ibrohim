@@ -24,11 +24,11 @@ export function validateInitData(initData, token = config.botToken, maxAgeSec = 
 }
 
 const upsert = db.prepare(`
-INSERT INTO users(id,first_name,last_name,username,created_at) VALUES(?,?,?,?,?)
+INSERT INTO users(id,first_name,last_name,username,created_at,lang) VALUES(?,?,?,?,?,?)
 ON CONFLICT(id) DO UPDATE SET first_name=excluded.first_name, last_name=excluded.last_name, username=excluded.username`);
 export const getUser = db.prepare('SELECT * FROM users WHERE id=?');
 export function touchUser(u) {
-  upsert.run(u.id, String(u.first_name || '').slice(0, 64), String(u.last_name || '').slice(0, 64), String(u.username || '').slice(0, 64), nowSec());
+  upsert.run(u.id, String(u.first_name || '').slice(0, 64), String(u.last_name || '').slice(0, 64), String(u.username || '').slice(0, 64), nowSec(), String(u.language_code || '').startsWith('ru') ? 'ru' : 'uz');
 }
 export const isAdmin = (id) => config.adminIds.has(id);
 

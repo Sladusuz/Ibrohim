@@ -14,6 +14,26 @@ Bot + Mini App + API bitta Node.js serverda ishlaydi (SQLite, tashqi servis shar
 
 **Admin** (`ADMIN_IDS`): statistika, biznes/foydalanuvchini bloklash, qo'lda reklama berish.
 
+## v2.0 yangiliklari
+| Imkoniyat | Qisqacha |
+|---|---|
+| 👤 **Ustalar** | Har bir ustaning o'z jadvali va reytingi; mijoz ustani yoki «istalgan usta»ni tanlaydi |
+| 📷 **Rasmlar** | Muqova va galereya; rasm brauzerda kichraytiriladi (EXIF/GPS o'chadi), serverda format tekshiriladi |
+| 🇷🇺 **Rus tili** | Interfeys, kategoriyalar va bot xabarlari; Telegram tilidan avtomatik, Profilda almashtiriladi |
+| 🎁 **Referral** | `ref_<id>` havola: taklif qilingan biznes xizmat qo'shsa, taklif qilgan +7 kun reklama oladi |
+| 🔥 **Aksiya / sodiqlik** | «−20%», «faqat birinchi tashrif», «har 5-tashrif bepul» (Pro) |
+| 📍 **Yaqin atrofda** | Biznes joylashuvi, masofa (km) va «Yaqin» saralash |
+| 🔔 **Kutish ro'yxati** | Band kunda «bo'sh joy chiqsa xabar bering» — bekor qilinsa bot yozadi |
+| 💳 **Depozit** | Bron uchun avans (Click/Payme, Telegram Payments) — `PAYMENT_PROVIDER_TOKEN` kerak; 10 daqiqa joy ushlab turiladi |
+| 👑 **Pro obuna** | Telegram Stars: ko'p biznes/usta/rasm + aksiya, sodiqlik, depozit |
+| 🚩 **Shikoyat** | Biznes va sharhlarga; admin ko'rib chiqadi, sharhni yashiradi (reyting qayta hisoblanadi) |
+| ✅ **Tasdiqlash** | Egasi so'raydi, admin «✓» belgisini beradi |
+| 🗄 **Zaxira va monitoring** | Kunlik SQLite zaxira (7 ta), server xatolari adminga Telegramda keladi, `/api/health` |
+
+**Bepul va Pro:** bepul — 1 biznes, 2 usta, 4 rasm. Pro — 10 biznes, 30 usta, 20 rasm, aksiya, sodiqlik, depozit. Limitlar `src/config.js` da.
+
+**Eslatma:** rasmlar serverning `data/uploads` papkasida saqlanadi — doimiy diskka ulang (yoki keyinroq S3/R2 ga o'tkazing). Depozit qaytarish to'lov provayderi (Click/Payme) kabineti orqali qo'lda amalga oshiriladi.
+
 ## Xavfsizlik
 - Telegram `initData` HMAC-SHA256 bilan tekshiriladi (soxta/eskirgan so'rovlar rad etiladi), `auth_date` ≤ 24 soat.
 - Barcha SQL parametrli; kirish ma'lumotlari validatsiya qilinadi; chiqishda HTML escape qilinadi (XSS yo'q); qat'iy CSP (helmet).
