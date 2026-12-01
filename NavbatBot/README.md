@@ -4,7 +4,7 @@ Biznes egalari xizmat, narx va ish vaqtini kiritadi — mijozlar kategoriya bo'y
 Bot + Mini App + API bitta Node.js serverda ishlaydi (SQLite, tashqi servis shart emas).
 
 ## Imkoniyatlar
-**Dizayn:** iOS uslubi — shisha tab bar, katta sarlavhalar, gradient muqovalar, iOS switch/segment, skeleton yuklanish, animatsiyali sheet, avtomatik qorong'u/yorug' rejim (Telegram mavzusiga mos).
+**Dizayn (v3):** premium «aurora» uslub — Inter shrifti, harakatlanuvchi fon, shisha kartalar, suzuvchi tab bar (siljuvchi indikator), bosqichma-bosqich paydo bo'lish animatsiyasi, parallax muqova, sanash animatsiyasi, konfeti, ripple, sheet'ni surib yopish, qorong'u/yorug' rejim.
 
 **Mijoz:** 17 kategoriya · «hozir ochiq» va 4+ reyting filtri · bronni boshqa vaqtga **ko'chirish** · Google Kalendarga qo'shish · qidiruv · saralash (reyting / sharhlar / yangi) · xizmat → sana → bo'sh vaqt → bron · sevimlilar · bronni bekor qilish · ulashish havolasi · eslatma (1 soat oldin) · bordimi/yo'qmi so'rovi · 1–5 baho + izoh.
 

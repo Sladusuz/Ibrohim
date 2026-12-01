@@ -101,8 +101,68 @@ const ICON = {
   o_biz: '<path d="M4 20V6a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v14M14 10h5a1 1 0 0 1 1 1v9M2.5 20h19M8 9h2M8 13h2M8 17h2"/>',
   o_stats: '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
 };
+/* ---------- Animatsiyalar va mikro-interaksiyalar ---------- */
+function reveal(root = app) {
+  let i = 0;
+  root.querySelectorAll(':scope > *:not(.blist):not(.cats):not(.car):not(.car2):not(.grid2), .blist > *, .cats > *, .car > *, .car2 > *, .grid2 > .kpi').forEach((el) => {
+    if (el.classList.contains('rv') || el.classList.contains('sk')) return;
+    el.classList.add('rv'); el.style.setProperty('--i', Math.min(i++, 14));
+  });
+  countUps(root);
+}
+function countUps(root) {
+  root.querySelectorAll('.kpi b, .stat3 b').forEach((el) => {
+    const t = el.textContent;
+    if (/\d\.\d/.test(t)) return;
+    const m = t.match(/^(\D*?)(\d[\d\s]*)(\D*)$/); if (!m) return;
+    const to = parseInt(m[2].replace(/\s/g, ''), 10); if (!to || to > 1e9) return;
+    let t0 = null;
+    const step = (ts) => {
+      if (t0 === null) t0 = ts;
+      const p = Math.min(1, (ts - t0) / 900), e = 1 - Math.pow(1 - p, 3);
+      el.textContent = m[1] + (p < 1 ? Math.round(to * e).toLocaleString('ru-RU') : m[2]) + m[3];
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+}
+function confetti(n = 56) {
+  const w = document.createElement('div'); w.className = 'cfw';
+  const cols = ['#7a5cff', '#3d8bff', '#14cfc0', '#ffc53d', '#ff5fa2', '#22c55e'];
+  for (let i = 0; i < n; i++) {
+    const p = document.createElement('i'); p.className = 'cf';
+    p.style.cssText = `--x:${Math.random() * 100}%;--dx:${(Math.random() - 0.5) * 180}px;--r:${Math.random() * 720 - 360}deg;--d:${1.5 + Math.random() * 1.2}s;--c:${cols[i % cols.length]};animation-delay:${Math.random() * 0.25}s`;
+    w.appendChild(p);
+  }
+  document.body.appendChild(w); setTimeout(() => w.remove(), 3200);
+}
+function burst(el) {
+  const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+  for (let i = 0; i < 8; i++) {
+    const h = document.createElement('i'); h.className = 'hb'; h.textContent = '❤️'; const a = (i / 8) * Math.PI * 2;
+    h.style.cssText = `left:${cx - 8}px;top:${cy - 8}px;--dx:${Math.cos(a) * 46}px;--dy:${Math.sin(a) * 46}px`;
+    document.body.appendChild(h); setTimeout(() => h.remove(), 850);
+  }
+}
+document.addEventListener('pointerdown', (e) => {
+  const el = e.target.closest('.btn,.chip,.slot,.act'); if (!el || el.disabled) return;
+  const r = el.getBoundingClientRect(), s = Math.max(r.width, r.height) * 2, i = document.createElement('i'); i.className = 'rip';
+  i.style.cssText = `width:${s}px;height:${s}px;left:${e.clientX - r.left - s / 2}px;top:${e.clientY - r.top - s / 2}px`;
+  el.appendChild(i); setTimeout(() => i.remove(), 700);
+});
+let _tick = false;
+addEventListener('scroll', () => {
+  if (_tick) return; _tick = true;
+  requestAnimationFrame(() => { const bg = document.querySelector('.cvbg'); if (bg) { const y = Math.min(scrollY, 420); bg.style.transform = `translate3d(0,${y * 0.35}px,0) scale(${1 + y * 0.0004})`; } _tick = false; });
+}, { passive: true });
+let _drag = null;
+sheetEl.addEventListener('touchstart', (e) => { const sh = e.target.closest('.sheet'); if (!sh || (sh.scrollTop > 0 && !e.target.closest('.grab'))) return; _drag = { y: e.touches[0].clientY, sh, dy: 0 }; }, { passive: true });
+sheetEl.addEventListener('touchmove', (e) => { if (!_drag) return; const dy = e.touches[0].clientY - _drag.y; if (dy <= 0) { _drag.dy = 0; _drag.sh.style.transform = ''; return; } _drag.dy = dy; _drag.sh.classList.add('drag'); _drag.sh.style.transform = `translateY(${dy}px)`; }, { passive: true });
+sheetEl.addEventListener('touchend', () => { if (!_drag) return; const { sh, dy } = _drag; _drag = null; sh.classList.remove('drag'); if (dy > 120) closeSheet(); else sh.style.transform = ''; });
+
 /* ---------- Sheet ---------- */
-function openSheet(html) { sheetEl.innerHTML = `<div class="sheet"><div class="grab"></div>${html}</div>`; sheetEl.hidden = false; }
+function openSheet(html) { sheetEl.innerHTML = `<div class="sheet"><div class="grab"></div>${html}</div>`; sheetEl.hidden = false; reveal(sheetEl.firstChild); }
 function closeSheet() { sheetEl.hidden = true; sheetEl.innerHTML = ''; }
 sheetEl.addEventListener('click', (e) => { if (e.target === sheetEl) closeSheet(); });
 function ask(text) { return new Promise((res) => { if (tg && tg.showConfirm) tg.showConfirm(text, res); else res(confirm(text)); }); }
@@ -114,7 +174,18 @@ const TABS = {
 };
 function drawTabs() {
   tabsEl.hidden = S.stack.length > 0;
-  tabsEl.innerHTML = TABS[S.mode].map(([id, t]) => `<button data-a="tab" data-id="${id}" class="${S.tab === id ? 'on' : ''}"><svg viewBox="0 0 24 24">${ICON[id]}</svg>${t}${id === 'o_today' && S.pending ? `<span class="dot">${S.pending}</span>` : ''}</button>`).join('');
+  const list = TABS[S.mode];
+  if (tabsEl.dataset.mode !== S.mode) {
+    tabsEl.dataset.mode = S.mode;
+    tabsEl.innerHTML = '<i class="ind"></i>' + list.map(([id, t]) => `<button data-a="tab" data-id="${id}"><svg viewBox="0 0 24 24">${ICON[id]}</svg>${t}<span class="dot" hidden></span></button>`).join('');
+  }
+  const idx = Math.max(0, list.findIndex((x) => x[0] === S.tab));
+  tabsEl.style.setProperty('--idx', idx);
+  tabsEl.querySelectorAll('button').forEach((b, i) => {
+    b.classList.toggle('on', i === idx);
+    const d = b.querySelector('.dot'), on = list[i][0] === 'o_today' && S.pending;
+    d.hidden = !on; d.textContent = on ? S.pending : '';
+  });
   if (tg) { if (S.stack.length) tg.BackButton.show(); else tg.BackButton.hide(); }
 }
 async function show(view, params = {}, push = false) {
@@ -122,7 +193,7 @@ async function show(view, params = {}, push = false) {
   S.cur = { view, params };
   drawTabs(); loading(); window.scrollTo(0, 0);
   try { await V[view](params); } catch (e) { app.innerHTML = `<div class="empty"><span class="e">😕</span>${esc(e.message)}<br><br><button class="btn" data-a="reload">Qayta urinish</button></div>`; }
-  drawTabs();
+  drawTabs(); reveal();
 }
 const push = (view, params) => show(view, params, true);
 function back() {
@@ -135,12 +206,16 @@ if (tg) tg.BackButton.onClick(back);
 const openPill = (b) => (b.open_now ? '<span class="pill open">● Hozir ochiq</span>' : '<span class="pill closed">Yopiq</span>');
 const vf = (b) => (b.verified ? ' <span class="vf" title="Tasdiqlangan">✓</span>' : '');
 const bizAv = (b, cls = '') => (b.cover ? `<div class="avatar img ${cls}" style="background-image:url(${photoUrl(b.cover)})"></div>` : `<div class="avatar ${cls}" ${gs(b.category_id)}>${esc(b.emoji || b.cat_emoji)}</div>`);
+const blist = (rows, id = '') => `<div class="blist" ${id ? `id="${id}"` : ''}>${rows}</div>`;
 function bizCard(b) {
-  return `<div class="item clickable" data-a="biz" data-id="${b.id}"><div class="row">
-    ${bizAv(b)}
-    <div class="grow"><div class="row between"><h3>${esc(b.name)}${vf(b)}</h3><button class="fav" data-a="fav" data-id="${b.id}" aria-label="Sevimli">${b.is_fav ? '❤️' : '🤍'}</button></div>
-    <div class="small muted">${esc(b.cat_name)}${b.city ? ' · ' + esc(b.city) : ''}${b.distance_km != null ? ` · 📍 ${b.distance_km} km` : ''}</div>
-    <div class="row small wrap" style="gap:6px;margin-top:4px">${stars(b.rating)}${b.rating_count ? `<span class="muted">(${b.rating_count})</span>` : ''}${b.min_price !== null ? `<span class="muted">· ${money(b.min_price)} dan</span>` : ''}${openPill(b)}${b.promo_percent ? `<span class="pill sale">−${b.promo_percent}%</span>` : ''}${b.promoted ? '<span class="badge">Reklama</span>' : ''}</div></div></div></div>`;
+  return `<div class="bcard clickable" data-a="biz" data-id="${b.id}">
+    <div class="bc-cover" ${b.cover ? `style="background-image:url(${photoUrl(b.cover)})"` : gs(b.category_id)}>${b.cover ? '' : `<span class="big">${esc(b.emoji || b.cat_emoji)}</span>`}
+      <div class="bc-tags">${b.promoted ? '<span class="badge">Reklama</span>' : ''}${b.promo_percent ? `<span class="pill sale">−${b.promo_percent}%</span>` : ''}</div>
+      <button class="fav glassb" data-a="fav" data-id="${b.id}" aria-label="Sevimli">${b.is_fav ? '❤️' : '🤍'}</button>
+      <span class="bc-rate">${b.rating ? '★ ' + b.rating.toFixed(1) + (b.rating_count ? ` · ${b.rating_count}` : '') : '✨ Yangi'}</span></div>
+    <div class="bc-body"><div class="row between"><h3>${esc(b.name)}${vf(b)}</h3>${openPill(b)}</div>
+      <div class="small muted" style="margin-top:3px">${esc(b.cat_name)}${b.city ? ' · ' + esc(b.city) : ''}${b.distance_km != null ? ` · 📍 ${b.distance_km} km` : ''}</div>
+      ${b.min_price !== null ? `<div class="small muted" style="margin-top:6px">${money(b.min_price)} dan</div>` : ''}</div></div>`;
 }
 const promoCard = (b) => `<div class="promo" data-a="biz" data-id="${b.id}" ${b.cover ? `style="background-image:linear-gradient(180deg,rgba(0,0,0,.05),rgba(0,0,0,.6)),url(${photoUrl(b.cover)});background-size:cover;background-position:center"` : gs(b.category_id)}><span class="big">${b.cover ? '' : esc(b.emoji || b.cat_emoji)}</span><span class="badge">Reklama</span><b>${esc(b.name)}${vf(b)}</b><span>${b.rating ? '★ ' + b.rating.toFixed(1) + ' · ' : ''}${b.min_price !== null ? money(b.min_price) + ' dan' : esc(b.cat_name)}</span></div>`;
 const grp = (rows, id = '') => `<div class="group" ${id ? `id="${id}"` : ''}>${rows}</div>`;
@@ -155,11 +230,11 @@ V.home = async () => {
   const ads = top.filter((b) => b.promoted), rest = top.filter((b) => !b.promoted);
   const hr = (((new Date().getUTCHours() + S.tz / 60) % 24) + 24) % 24;
   const greet = hr < 5 ? 'Xayrli tun' : hr < 12 ? 'Xayrli tong' : hr < 18 ? 'Xayrli kun' : 'Xayrli kech';
-  app.innerHTML = `<div class="hero"><p>${greet}</p><h1>${esc(S.me.user.first_name)} 👋</h1><p>Qaysi xizmat kerak? Bir necha soniyada bron qiling.</p>
-  <form class="search" data-form="search" style="margin:0"><input name="q" placeholder="Xizmat yoki biznes qidirish" maxlength="60" autocomplete="off" enterkeyhint="search"></form></div>
+  app.innerHTML = `<div class="hero"><i class="orb o1"></i><i class="orb o2"></i><i class="orb o3"></i><div class="fl"><span>💈</span><span>🩺</span></div><div class="hero-in"><p>${greet}</p><h1>${esc(S.me.user.first_name)} 👋</h1><p>Qaysi xizmat kerak? Bir necha soniyada bron qiling.</p>
+  <form class="search" data-form="search"><input name="q" placeholder="Xizmat yoki biznes qidirish" maxlength="60" autocomplete="off" enterkeyhint="search"></form></div></div>
   <h2>Kategoriyalar</h2><div class="cats" id="cats">${cats.map((c, i) => `<div class="cat" data-a="cat" data-id="${esc(c.id)}" ${i > 6 ? 'data-more hidden' : ''}><div class="e" ${gs(c.id)}>${c.emoji}</div>${esc(c.name.split(' / ')[0])}</div>`).join('')}<div class="cat" data-a="allcats"><div class="e" style="--g:var(--card2);box-shadow:var(--shadow)">⋯</div>Barchasi</div></div>
   ${ads.length ? `<h2>🚀 Tavsiya etiladi</h2><div class="car">${ads.map(promoCard).join('')}</div>` : ''}
-  <h2>🏆 Reytingda yetakchilar</h2>${rest.length ? grp(rest.map(bizCard).join('')) : empty('🏪', "Hozircha bizneslar yo'q.<br>Birinchi bo'lib o'z biznesingizni qo'shing:<br>Profil → Biznes rejimi")}`;
+  <h2>🏆 Reytingda yetakchilar</h2>${rest.length ? blist(rest.map(bizCard).join('')) : empty('🏪', "Hozircha bizneslar yo'q.<br>Birinchi bo'lib o'z biznesingizni qo'shing:<br>Profil → Biznes rejimi")}`;
 };
 const listQS = (l, offset) => { const p = new URLSearchParams({ sort: l.sort, offset, limit: 20 }); if (l.category) p.set('category', l.category); if (l.q) p.set('q', l.q); if (l.fav) p.set('fav', '1'); if (l.open) p.set('open', '1'); if (l.minrating) p.set('minrating', l.minrating); if (S.pos) { p.set('lat', S.pos.lat); p.set('lng', S.pos.lng); } return p; };
 V.list = async (l) => {
@@ -169,7 +244,7 @@ V.list = async (l) => {
   const title = l.fav ? 'Sevimlilar' : l.q ? `«${esc(l.q)}»` : cat ? esc(cat.name) : 'Bizneslar';
   app.innerHTML = `${l.fav ? '' : backBtn()}<h1>${cat ? cat.emoji + ' ' : ''}${title}</h1>
   <div class="chips">${[['open', '🟢 Hozir ochiq', l.open], ['rate', '⭐ 4+', l.minrating], ['sort:near', '📍 Yaqin', l.sort === 'near'], ...SORTS.map(([k, t]) => ['sort:' + k, t, l.sort === k])].map(([k, t, on]) => `<span class="chip ${on ? 'on' : ''}" data-a="filt" data-k="${k}">${t}</span>`).join('')}</div>
-  ${rows.length ? grp(rows.map(bizCard).join(''), 'glist') : empty(l.fav ? '💔' : '🔎', l.fav ? "Sevimli bizneslar yo'q" : 'Hech narsa topilmadi')}
+  ${rows.length ? blist(rows.map(bizCard).join(''), 'glist') : empty(l.fav ? '💔' : '🔎', l.fav ? "Sevimli bizneslar yo'q" : 'Hech narsa topilmadi')}
   ${rows.length === 20 ? `<button class="btn ghost block" data-a="more">Yana ko'rsatish</button>` : ''}`;
   S.list = l;
 };
@@ -194,11 +269,12 @@ V.biz = async ({ id, tab = 'svc' }) => {
         <p class="small muted">${b.auto_confirm ? '⚡ Bron darhol tasdiqlanadi' : '⏳ Bron biznes tasdiqlagandan keyin kuchga kiradi'}<br>↩️ Boshlanishiga ${b.cancel_before_min} daqiqa qolguncha bekor qilish yoki ko'chirish mumkin</p>
         <button class="btn danger sm" data-a="report" data-t="business" data-id="${b.id}">🚩 Shikoyat qilish</button></div>`;
   const hasPh = b.photos.length;
-  app.innerHTML = `${backBtn()}<div class="cover" ${hasPh ? `style="background-image:linear-gradient(180deg,rgba(0,0,0,.05),rgba(0,0,0,.62)),url(${photoUrl(b.photos[0].file)});background-size:cover;background-position:center"` : gs(b.category_id)}>${hasPh ? '' : `<span class="big">${esc(b.emoji || b.cat_emoji)}</span>`}<button class="fav favb" data-a="fav" data-id="${b.id}" aria-label="Sevimli">${b.is_fav ? '❤️' : '🤍'}</button>
-    <div><span class="glass">★ ${b.rating ? b.rating.toFixed(1) : 'Yangi'}${total ? ` · ${total}` : ''}</span><span class="glass">${b.open_now ? '🟢 Hozir ochiq' : '⚪ Yopiq'}</span>${b.verified ? '<span class="glass">✓ Tasdiqlangan</span>' : ''}${b.promoted ? '<span class="glass">🚀 Reklama</span>' : ''}${b.distance_km != null ? `<span class="glass">📍 ${b.distance_km} km</span>` : ''}</div>
+  app.innerHTML = `${backBtn()}<div class="cover" ${gs(b.category_id)}><div class="cvbg" ${hasPh ? `style="background-image:url(${photoUrl(b.photos[0].file)})"` : ''}></div>${hasPh ? '' : `<span class="big">${esc(b.emoji || b.cat_emoji)}</span>`}<button class="fav favb" data-a="fav" data-id="${b.id}" aria-label="Sevimli">${b.is_fav ? '❤️' : '🤍'}</button>
+    <div>${b.verified ? '<span class="glass">✓ Tasdiqlangan</span>' : ''}${b.promoted ? '<span class="glass">🚀 Reklama</span>' : ''}${b.distance_km != null ? `<span class="glass">📍 ${b.distance_km} km</span>` : ''}</div>
     <h1>${esc(b.name)}</h1><div class="sub">${esc(b.cat_name)}${b.city ? ' · ' + esc(b.city) : ''}</div></div>
+  <div class="pull"><div class="stat3"><div><b>${b.rating ? b.rating.toFixed(1) : '—'}</b><span>Reyting</span></div><div><b>${total}</b><span>Sharhlar</span></div><div><b>${b.open_now ? '🟢' : '⚪'}</b><span>${b.open_now ? 'Ochiq' : 'Yopiq'}</span></div></div>
+  <div class="actions"><button class="act" data-a="share" data-id="${b.id}"><i>📤</i>Ulashish</button>${tel ? `<a class="act" href="tel:${tel}"><i>📞</i>Qo'ng'iroq</a>` : ''}${b.address ? `<a class="act" target="_blank" rel="noopener" href="${b.lat != null ? `https://yandex.com/maps/?pt=${b.lng},${b.lat}&z=16&l=map` : `https://yandex.com/maps/?text=${encodeURIComponent(b.address + ' ' + b.city)}`}"><i>📍</i>Xarita</a>` : ''}</div></div>
   ${b.photos.length > 1 ? `<div class="gal">${b.photos.map((p, i) => `<img src="${photoUrl(p.file)}" loading="lazy" alt="" data-a="photo" data-i="${i}">`).join('')}</div>` : ''}
-  <div class="actions"><button class="act" data-a="share" data-id="${b.id}"><i>📤</i>Ulashish</button>${tel ? `<a class="act" href="tel:${tel}"><i>📞</i>Qo'ng'iroq</a>` : ''}${b.address ? `<a class="act" target="_blank" rel="noopener" href="${b.lat != null ? `https://yandex.com/maps/?pt=${b.lng},${b.lat}&z=16&l=map` : `https://yandex.com/maps/?text=${encodeURIComponent(b.address + ' ' + b.city)}`}"><i>📍</i>Xarita</a>` : ''}</div>
   <div class="tabs2">${[['svc', 'Xizmatlar'], ['rev', `Sharhlar${total ? ' (' + total + ')' : ''}`], ['info', "Ma'lumot"]].map(([k, t]) => `<button class="${tab === k ? 'on' : ''}" data-a="bizTab" data-k="${k}">${t}</button>`).join('')}</div>${body}`;
   S.cur.params = { id, tab };
 };
@@ -254,7 +330,7 @@ V.bookings = async ({ tab = 'up' } = {}) => {
     return `<div class="card ticket"><div class="bar2 ${r.status}"></div><div class="in"><div class="row between"><b class="clickable" data-a="biz" data-id="${r.business_id}">${esc(r.biz_emoji)} ${esc(r.biz_name)}</b><span class="st ${r.status}">${ST[r.status] || r.status}</span></div>
     <div class="bigtime" style="margin-top:8px">${hhmm(r.start_ts)} <span class="small muted" style="font-weight:500">· ${dmy(r.start_ts)}</span></div>${when && live ? `<div class="small" style="color:var(--acc);font-weight:600">⏰ ${when}</div>` : ''}
     <div style="margin-top:4px">✂️ ${esc(r.service_name)} · <b>${r.price ? money(r.price) : '🎁 Bepul'}</b>${r.price_orig > r.price ? ` <span class="old">${money(r.price_orig)}</span>` : ''}</div>${r.staff_name ? `<div class="small">👤 ${esc(r.staff_name)}</div>` : ''}${r.address ? `<div class="small muted">📍 ${esc(r.address)}</div>` : ''}${r.deposit && !awaiting ? `<div class="small muted">💳 Depozit to'langan: ${money(r.deposit)}</div>` : ''}
-    <div class="row wrap" style="margin-top:12px;gap:8px">
+    <div class="tk-div"></div><div class="row wrap" style="margin-top:14px;gap:8px">
     ${awaiting ? `<button class="btn sm" data-a="payDep" data-id="${r.id}">💳 Depozitni to'lash (${money(r.deposit)})</button><button class="btn danger sm" data-a="cancelB" data-id="${r.id}">Bekor</button>` : ''}
     ${over ? `<span class="small">Bordingizmi?</span><button class="btn ok sm" data-a="attend" data-id="${r.id}" data-v="1">✅ Ha</button><button class="btn danger sm" data-a="attend" data-id="${r.id}" data-v="0">❌ Yo'q</button>` : ''}
     ${live ? `<button class="btn ghost sm" data-a="resch" data-id="${r.id}">🔄 Ko'chirish</button><button class="btn ghost sm" data-a="cal" data-id="${r.id}">📆 Kalendar</button><button class="btn danger sm" data-a="cancelB" data-id="${r.id}">Bekor</button>` : ''}
@@ -277,7 +353,7 @@ V.profile = async () => {
   S.me = await api('GET', '/me');
   const u = S.me.user;
   const refLink = `https://t.me/${S.me.bot}?start=ref_${u.id}`;
-  app.innerHTML = `<div class="card row"><div class="avatar lg" style="--g:linear-gradient(135deg,#5e5ce6,#0a84ff);color:#fff;font-weight:800">${initials(u)}</div><div><h1 style="margin:0;font-size:24px">${esc([u.first_name, u.last_name].filter(Boolean).join(' '))}${S.me.pro ? ' <span class="badge">PRO</span>' : ''}</h1><div class="muted">${u.username ? '@' + esc(u.username) : ''}</div></div></div>
+  app.innerHTML = `<div class="card row"><div class="avatar lg ring" style="--g:linear-gradient(135deg,#7a5cff,#3d8bff);color:#fff;font-weight:800">${initials(u)}</div><div><h1 style="margin:0;font-size:24px">${esc([u.first_name, u.last_name].filter(Boolean).join(' '))}${S.me.pro ? ' <span class="badge">PRO</span>' : ''}</h1><div class="muted">${u.username ? '@' + esc(u.username) : ''}</div></div></div>
   <div class="card"><h3>${S.mode === 'owner' ? '🏢 Biznes rejimi' : '👤 Mijoz rejimi'}</h3><p class="small muted">${S.mode === 'owner' ? 'Hozir biznesingizni boshqaryapsiz.' : "Biznesingiz bormi? Bronlarni qabul qilish uchun biznes rejimiga o'ting."}</p>
   <button class="btn block" data-a="mode" data-m="${S.mode === 'owner' ? 'client' : 'owner'}">${S.mode === 'owner' ? '👤 Mijoz rejimiga qaytish' : "🏢 Biznes rejimiga o'tish"}</button></div>
   ${S.mode === 'owner' ? proCard() : ''}
@@ -287,7 +363,7 @@ V.profile = async () => {
   <div class="row small" style="margin-bottom:10px"><span>👥 Taklif qilinganlar: <b>${S.me.referrals}</b></span><span>🎁 Bonus kunlar: <b>${u.bonus_days}</b></span></div>
   <button class="btn ghost block" data-a="shareRef">📤 Havolani ulashish</button></div>
   ${u.is_admin ? '<button class="btn ghost block" data-a="admin" style="margin-bottom:10px">🛡 Admin panel</button>' : ''}
-  <div class="card small muted">🔒 Ma'lumotlaringiz faqat bron qilgan biznesga ko'rinadi. Navbat v2.0 · <a href="#" data-a="copyRef" data-l="${esc(refLink)}">taklif havolasini nusxalash</a></div>`;
+  <div class="card small muted">🔒 Ma'lumotlaringiz faqat bron qilgan biznesga ko'rinadi. Navbat v3.0 · <a href="#" data-a="copyRef" data-l="${esc(refLink)}">taklif havolasini nusxalash</a></div>`;
 };
 function proCard() {
   if (S.me.pro) return `<div class="card pro"><h3>👑 Navbat Pro</h3><p class="small" style="margin:4px 0 10px">Faol: <b>${proUntil()}</b> gacha</p><button class="btn ghost sm" data-a="proSheet">Uzaytirish</button></div>`;
@@ -424,7 +500,7 @@ const A = {
   lang: guard(async ({ l }) => {
     const u = S.me.user;
     await api('PUT', '/me', { phone: u.phone || '', city: u.city || '', lang: l });
-    setLang(l); u.lang = l;
+    setLang(l); u.lang = l; tabsEl.dataset.mode = '';
     S.cats = await api('GET', '/categories');
     haptic(); show('profile');
   }),
@@ -465,7 +541,7 @@ const A = {
   more: guard(async () => { const l = S.list; l.offset += 20; const rows = await api('GET', '/businesses?' + listQS(l, l.offset)); const btn = $('[data-a=more]'); $('#glist').insertAdjacentHTML('beforeend', rows.map(bizCard).join('')); if (rows.length < 20) btn.remove(); }),
   biz: ({ id }) => push('biz', { id: Number(id) }),
   bizTab: ({ k }) => show('biz', { id: S.biz.id, tab: k }),
-  fav: guard(async ({ id }, el, ev) => { ev.stopPropagation(); const r = await api('POST', '/favorites/' + id); haptic(); document.querySelectorAll(`[data-a=fav][data-id="${id}"]`).forEach((b) => { b.textContent = r.fav ? '❤️' : '🤍'; }); if (S.cur.view === 'favs' && !r.fav) A.reload(); }),
+  fav: guard(async ({ id }, el, ev) => { ev.stopPropagation(); const r = await api('POST', '/favorites/' + id); haptic(); document.querySelectorAll(`[data-a=fav][data-id="${id}"]`).forEach((b) => { b.textContent = r.fav ? '❤️' : '🤍'; }); if (r.fav) burst(el); if (S.cur.view === 'favs' && !r.fav) A.reload(); }),
   share: ({ id }) => { const url = `https://t.me/${S.me.bot}?start=biz_${id}`; if (tg) tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(S.biz.name + ' — onlayn bron')}`); else navigator.clipboard?.writeText(url).then(() => toast('Havola nusxalandi')); },
   book: ({ id }) => bookSheet(S.biz.services.find((s) => s.id === Number(id))),
   pickDate: ({ d }) => { S.bk.date = d; document.querySelectorAll('.day').forEach((x) => x.classList.toggle('on', x.dataset.d === d)); loadSlots(); },
@@ -481,6 +557,7 @@ const A = {
         openSheet(`<div class="empty" style="padding-bottom:14px"><span class="e">💳</span><h2 style="justify-content:center;margin:0 0 6px">Depozitni to'lang</h2><b style="color:var(--text)">${esc(S.biz.name)}</b><div class="bigtime" style="color:var(--text);margin-top:6px">${hhmm(r.start_ts)} · ${dmy(r.start_ts)}</div><div class="small" style="margin-top:6px">Joy 10 daqiqa ushlab turiladi. Depozit: <b>${money(r.deposit)}</b></div></div><button class="btn hero block" data-a="payNow">💳 To'lash</button>`);
         return;
       }
+      confetti();
       openSheet(`<div class="empty" style="padding-bottom:14px"><svg class="check" viewBox="0 0 52 52"><circle cx="26" cy="26" r="25"/><path d="M14 27l8 8 16-17"/></svg><h2 style="justify-content:center;margin:0 0 6px">${r.status === 'confirmed' ? (bk.res ? "Vaqt o'zgartirildi!" : 'Bron tasdiqlandi!') : "So'rov yuborildi"}</h2><b style="color:var(--text)">${esc(S.biz.name)}</b><div class="bigtime" style="color:var(--text);margin-top:6px">${hhmm(r.start_ts)} · ${dmy(r.start_ts)}</div><div class="small" style="margin-top:6px">${r.status === 'confirmed' ? '1 soat oldin eslatma yuboramiz ⏰' : 'Biznes tasdiqlagach xabar beramiz'}</div></div><button class="btn hero block" data-a="goBookings">📅 Bronlarim</button>`);
     } catch (e) { el.disabled = false; throw e; }
   }),

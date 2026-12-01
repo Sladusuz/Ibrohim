@@ -11,7 +11,7 @@ var RU = (function () {
     'Ulashish': 'Поделиться', 'Muqova': 'Обложка', 'Tasdiqlangan': 'Подтверждён', 'Kutilmoqda': 'Ожидает', 'Kelmadi': 'Не пришёл', 'Yakunlandi': 'Завершено',
     'Bloklash': 'Заблокировать', 'Ishlatish': 'Использовать', 'Kategoriya': 'Категория', 'Lavozim': 'Должность', 'Xizmatlar': 'Услуги', 'Ma\'lumot': 'Информация',
     'PRO': 'PRO', 'Statistika': 'Статистика', 'Biznesim': 'Мой бизнес', 'Bronlarim': 'Мои записи', 'Sevimlilar': 'Избранное', 'Bizneslar': 'Бизнесы',
-    'Barchasi': 'Все', 'Toshkent': 'Ташкент', 'Admin': 'Админ', 'Boshqa': 'Другое', 'Xatolik': 'Ошибка', 'Topilmadi': 'Не найдено', 'Faol:': 'Активен:', 'Har': 'Каждое',
+    'Barchasi': 'Все', 'Ochiq': 'Открыто', 'Reyting': 'Рейтинг', 'Toshkent': 'Ташкент', 'Admin': 'Админ', 'Boshqa': 'Другое', 'Xatolik': 'Ошибка', 'Topilmadi': 'Не найдено', 'Faol:': 'Активен:', 'Har': 'Каждое',
     'Dushanba': 'Понедельник', 'Seshanba': 'Вторник', 'Chorshanba': 'Среда', 'Payshanba': 'Четверг', 'Juma': 'Пятница', 'Shanba': 'Суббота', 'Yakshanba': 'Воскресенье'
   };
   // Iboralar (uzunlari birinchi almashtiriladi)
