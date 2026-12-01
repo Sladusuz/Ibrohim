@@ -13,7 +13,7 @@ const dd = (ts) => (ts ? dt(ts).slice(0, 10) : '—');
 const S = { tab: 'home', q: '', filter: '', off: 0 };
 let TOKEN = ''; try { TOKEN = sessionStorage.getItem('navbat_pt') || ''; } catch {}
 const saveToken = (t) => { TOKEN = t || ''; try { t ? sessionStorage.setItem('navbat_pt', t) : sessionStorage.removeItem('navbat_pt'); } catch {} };
-const STL = { trial: 'Bepul davr', active: "To'langan", expired: 'Tugagan', free: 'Admin: bepul' };
+const STL = { trial: 'Bepul davr', active: "To'laydi", expired: 'Muddati tugagan', free: 'Doim bepul' };
 const BST = { pending: 'Kutilmoqda', confirmed: 'Tasdiqlangan', completed: 'Yakunlandi', no_show: 'Kelmadi', cancelled: 'Bekor', expired: "Muddati o'tdi", awaiting_payment: "To'lov kutmoqda" };
 
 class LoginErr extends Error {}
@@ -72,8 +72,8 @@ function login(msg) {
   setTimeout(() => f.password && f.password.focus(), 50);
 }
 
-const TABS = [['home', '📊', 'Umumiy'], ['biz', '🏢', 'Bizneslar'], ['users', '👥', 'Foydalanuvchilar'], ['book', '📅', 'Bronlar'], ['pay', '💳', "To'lovlar"], ['rep', '🚩', 'Shikoyatlar'], ['set', '⚙️', 'Sozlamalar']];
-const BOT = ['home', 'biz', 'book', 'pay']; // telefondagi pastki menyu
+const TABS = [['home', '🏠', 'Bosh sahifa'], ['biz', '🏢', 'Bizneslar'], ['pay', '💳', "To'lovlar"], ['users', '👥', 'Foydalanuvchilar'], ['book', '📅', 'Bronlar'], ['rep', '🚩', 'Shikoyatlar'], ['set', '⚙️', 'Sozlamalar']];
+const BOT = ['home', 'biz', 'pay', 'users']; // telefondagi pastki menyu
 let badges = {};
 const titleOf = () => (TABS.find((t) => t[0] === S.tab) || [])[2] || '';
 function shell(inner) {
@@ -82,7 +82,7 @@ function shell(inner) {
   const moreOn = !BOT.includes(S.tab);
   root.innerHTML = `<div class="layout"><aside class="side"><div class="brand">Navbat<small>Admin panel</small></div>
   ${TABS.map(([k, i, t]) => `<button class="ni ${S.tab === k ? 'on' : ''}" data-t="${k}"><i>${i}</i>${t}${nb(k)}</button>`).join('')}<div class="sp"></div><button class="ni" id="lo"><i>🚪</i>Chiqish</button></aside>
-  <main><div class="mh"><h1>${titleOf()}</h1><div style="display:flex;gap:8px"><button class="btn ghost sm" id="rf" aria-label="Yangilash">↻ Yangilash</button><button class="btn ghost sm mobonly" id="lo2">🚪</button></div></div><div id="v">${inner}</div></main></div>
+  <main><div class="mh"><h1>${titleOf()}</h1><div style="display:flex;gap:8px"><button class="btn ghost sm" id="rf" aria-label="Yangilash">↻ Yangilash</button><button class="btn ghost sm mobonly" id="lo2" aria-label="Chiqish">🚪</button></div></div><div id="v">${inner}</div></main></div>
   <nav class="bnav">${TABS.filter((t) => BOT.includes(t[0])).map(([k, i, t]) => `<button class="bn ${S.tab === k ? 'on' : ''}" data-t="${k}"><i>${i}</i>${t}${nb(k)}</button>`).join('')}<button class="bn ${moreOn ? 'on' : ''}" id="mo"><i>☰</i>Yana${(badges.rep || 0) ? `<b>${badges.rep}</b>` : ''}</button></nav>`;
   root.querySelectorAll('[data-t]').forEach((b) => { b.onclick = () => go(b.dataset.t); });
   root.querySelector('#rf').onclick = () => { toast('Yangilanmoqda…'); render(); };
@@ -90,7 +90,7 @@ function shell(inner) {
   root.querySelector('#lo').onclick = out; root.querySelector('#lo2').onclick = out;
   root.querySelector('#mo').onclick = () => {
     const bg = document.createElement('div'); bg.className = 'mbg';
-    bg.innerHTML = `<div class="modal"><div class="mhd"><h2>Menyu</h2><button class="btn ghost sm" id="x">✕</button></div><div class="sheetmenu">${more.map(([k, i, t]) => `<button data-k="${k}"><span style="font-size:22px">${i}</span>${t}${badges[k] ? `<b class="tag expired" style="margin-left:auto">${badges[k]}</b>` : ''}</button>`).join('')}</div></div>`;
+    bg.innerHTML = `<div class="modal"><div class="mhd"><h2>Menyu</h2><button class="xb" id="x">✕</button></div><div class="sheetmenu">${more.map(([k, i, t]) => `<button data-k="${k}"><span style="font-size:22px">${i}</span>${t}${badges[k] ? `<b class="tag expired" style="margin-left:auto">${badges[k]}</b>` : ''}</button>`).join('')}</div></div>`;
     document.body.appendChild(bg); bg.onclick = (e) => { if (e.target === bg) bg.remove(); }; bg.querySelector('#x').onclick = () => bg.remove();
     bg.querySelectorAll('[data-k]').forEach((b) => { b.onclick = () => { bg.remove(); go(b.dataset.k); }; });
   };
@@ -110,23 +110,38 @@ async function render() {
   try { await VIEW[S.tab](my); } catch (e) { if (my !== seq) return; if (e instanceof LoginErr) return login(); const v = document.getElementById('v'); const msg = `<div class="card warn"><b>Xatolik:</b> ${esc(e.message)}<div class="acts"><button class="btn sm" id="rt">Qayta urinish</button></div></div>`; if (v) { v.innerHTML = msg; v.querySelector('#rt').onclick = render; } else { root.innerHTML = msg; } }
 }
 
-/* ---- Umumiy ---- */
+/* ---- Bosh sahifa ---- */
 async function home(my) {
   const [d, s] = await Promise.all([req('GET', '/api/overview'), req('GET', '/api/subs')]);
   if (my !== seq) return;
   const t = d.totals; badges = { biz: s.requests || '', rep: t.open_reports || '' };
-  const alerts = [s.requests ? `<a href="#" data-go="biz|request">${s.requests} ta to'lov so'rovi</a>` : '', s.expiring7 ? `<a href="#" data-go="biz|expiring">${s.expiring7} ta obuna 7 kun ichida tugaydi</a>` : '', t.open_reports ? `<a href="#" data-go="rep|">${t.open_reports} ta shikoyat</a>` : ''].filter(Boolean);
-  shell(`${alerts.length ? `<div class="card warn"><b>Diqqat:</b> ${alerts.join(' · ')}</div>` : ''}
-  <div class="sec"><h2>💳 Obunalar</h2><span>${som(s.price)} / oy · bepul davr ${s.trial_days} kun</span></div>
-  <div class="pgrid">${kp(fmt(s.trial), 'Bepul davrda', 'b')}${kp(fmt(s.active), "To'lovchi bizneslar", 'g')}${kp(fmt(s.expired), 'Muddati tugagan')}${kp(fmt(s.free), 'Admin: bepul')}${kp(som(s.mrr), 'Oylik tushum (MRR)')}${kp(som(s.revenue_30d), 'Tushum (30 kun)')}${kp(som(s.revenue_total), 'Jami tushum')}</div>
-  <div class="sec"><h2>📈 Platforma</h2></div>
-  <div class="pgrid">${kp(fmt(t.users), 'Foydalanuvchilar', 'b')}${kp(fmt(t.businesses), 'Faol bizneslar')}${kp(fmt(t.bookings), 'Jami bronlar')}${kp(fmt(t.completed), 'Yakunlangan')}${kp(som(t.gmv30), 'Aylanma (30 kun)', 'g')}${kp(fmt(t.active_users_30d), 'Faol mijozlar (30 k.)')}${kp(fmt(t.active_biz_30d), 'Faol bizneslar (30 k.)')}${kp(som(t.fees), 'Komissiya')}${kp(som(t.owed), "Bizneslarga to'lanadi")}${kp(fmt(t.stars) + ' ⭐', 'Reklama (Stars)')}${kp(`${t.cat_images} / ${t.cat_images_total}`, 'Kategoriya rasmlari')}</div>
-  <div class="p2">${chart('Yangi foydalanuvchilar (30 kun)', d.users, 'line')}${chart('Yangi bronlar (30 kun)', d.bookings, 'bar')}${chart("Aylanma, so'm (30 kun)", d.gmv, 'line')}${chart("Obuna tushumi, so'm (30 kun)", s.series, 'bar')}
-  <div class="card"><h3>Kategoriyalar bo'yicha bizneslar</h3><table class="t">${d.categories.map((c) => `<tr><td>${esc(c.emoji)} ${esc(c.name)}</td><td><b>${c.n}</b></td></tr>`).join('') || '<tr><td class="muted">Yo\'q</td></tr>'}</table></div>
-  <div class="card"><h3>Top bizneslar (30 kun)</h3><table class="t"><tr><th>Biznes</th><th>Bron</th><th>Summa</th></tr>${d.top.map((b) => `<tr><td>${esc(b.name)}</td><td>${b.n}</td><td>${fmt(b.s)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">Ma\'lumot yo\'q</td></tr>'}</table></div>
-  <div class="card"><h3>Bron holatlari</h3><table class="t">${d.status.map((x) => `<tr><td>${esc(BST[x.status] || x.status)}</td><td><b>${x.n}</b></td></tr>`).join('')}</table></div>
-  <div class="card"><h3>Yangi foydalanuvchilar</h3><table class="t">${d.recent.map((u) => `<tr><td>${esc(u.first_name)} ${u.username ? '@' + esc(u.username) : ''}</td><td class="muted small">${dd(u.created_at)}</td></tr>`).join('')}</table></div></div>`);
-  root.querySelectorAll('[data-go]').forEach((a) => { a.onclick = (e) => { e.preventDefault(); const [t2, f] = a.dataset.go.split('|'); go(t2, f); }; });
+  const newUsers = (d.users || []).reduce((n, x) => n + x.v, 0);
+  const paying = s.active, total = s.trial + s.active + s.expired + s.free || 1;
+  const todo = [
+    s.requests ? ['💳', `${s.requests} ta biznes to'lov qildim dedi`, "Tekshirib, obunani uzaytiring", 'biz|request'] : null,
+    s.expiring7 ? ['⏰', `${s.expiring7} ta obuna 7 kun ichida tugaydi`, 'Egalariga eslatib qo\'ying', 'biz|expiring'] : null,
+    s.expired ? ['⛔', `${s.expired} ta biznesning muddati tugagan`, "Mijozlarga ko'rinmaydi", 'biz|expired'] : null,
+    t.open_reports ? ['🚩', `${t.open_reports} ta shikoyat ko'rib chiqilmagan`, 'Ko\'rib chiqing', 'rep|'] : null,
+  ].filter(Boolean);
+  const seg = (n, c) => `<i style="width:${(n / total) * 100}%;background:${c}"></i>`;
+  shell(`<div class="sec" style="margin-top:0"><h2>Diqqat talab qiladi</h2></div>
+  <div class="todo">${todo.map(([i, a, b, g]) => `<div class="td" data-go="${g}"><div class="ic">${i}</div><div><b>${a}</b><span>${b}</span></div><div class="go">›</div></div>`).join('') || '<div class="td okk"><div class="ic">✅</div><div><b>Hammasi joyida</b><span>Hozircha e\'tibor talab qiladigan narsa yo\'q</span></div></div>'}</div>
+  <div class="stats">
+    <div class="st big"><span>Oxirgi 30 kun tushum</span><b>${som(s.revenue_30d)}</b><small>Obuna to'lovlaridan</small></div>
+    <div class="st"><span>To'lovchi bizneslar</span><b>${fmt(paying)}</b><small>Oyiga ${som(s.mrr)}</small></div>
+    <div class="st"><span>Bizneslar</span><b>${fmt(t.businesses)}</b><small>Platformada faol</small></div>
+    <div class="st"><span>Foydalanuvchilar</span><b>${fmt(t.users)}</b><small>+${fmt(newUsers)} oxirgi 30 kunda</small></div>
+  </div>
+  <div class="card"><h3>Bizneslar obuna holati</h3><div class="seg">${seg(s.trial, '#3d8bff')}${seg(s.active, '#12a150')}${seg(s.free, '#f5a524')}${seg(s.expired, '#e5344a')}</div>
+  <div class="leg"><div><i style="background:#3d8bff"></i>Bepul davrda<b>${s.trial}</b></div><div><i style="background:#12a150"></i>To'laydi<b>${s.active}</b></div><div><i style="background:#f5a524"></i>Doim bepul<b>${s.free}</b></div><div><i style="background:#e5344a"></i>Muddati tugagan<b>${s.expired}</b></div></div>
+  <p class="muted small" style="margin:12px 0 0">Obuna narxi: <b>${som(s.price)}</b> / oy · Bepul davr: <b>${s.trial_days} kun</b> (Sozlamalarda o'zgartiriladi)</p></div>
+  <div class="sec"><h2>So'nggi 30 kun</h2></div>
+  <div class="p2">${chart('Yangi foydalanuvchilar', d.users, 'line')}${chart('Bronlar', d.bookings, 'bar')}${chart("Obuna tushumi, so'm", s.series, 'bar')}${chart("Platforma aylanmasi, so'm", d.gmv, 'line')}</div>
+  <details class="more"><summary>Batafsil ma'lumotlar</summary><div class="body">
+    <div class="kv2"><div><span>Jami bronlar</span><b>${fmt(t.bookings)}</b></div><div><span>Yakunlangan bronlar</span><b>${fmt(t.completed)}</b></div><div><span>Faol mijozlar (30 kun)</span><b>${fmt(t.active_users_30d)}</b></div><div><span>Faol bizneslar (30 kun)</span><b>${fmt(t.active_biz_30d)}</b></div><div><span>Jami obuna tushumi</span><b>${som(s.revenue_total)}</b></div><div><span>Komissiya</span><b>${som(t.fees)}</b></div><div><span>Bizneslarga to'lanadigan</span><b>${som(t.owed)}</b></div><div><span>Reklama (Stars)</span><b>${fmt(t.stars)} ⭐</b></div></div>
+    <div class="p2" style="margin-top:14px"><div class="card"><h3>Kategoriyalar</h3><table class="t mini">${d.categories.map((c) => `<tr><td>${esc(c.emoji)} ${esc(c.name)}</td><td><b>${c.n}</b></td></tr>`).join('') || '<tr><td class="muted">Yo\'q</td></tr>'}</table></div>
+    <div class="card"><h3>Eng faol bizneslar</h3><table class="t mini">${d.top.map((b) => `<tr><td>${esc(b.name)}</td><td>${b.n} ta bron</td></tr>`).join('') || '<tr><td class="muted">Ma\'lumot yo\'q</td></tr>'}</table></div></div></div></details>`);
+  root.querySelectorAll('[data-go]').forEach((a) => { a.onclick = () => { const [t2, f] = a.dataset.go.split('|'); go(t2, f); }; });
 }
 
 /* ---- umumiy yordamchilar ---- */
@@ -147,40 +162,43 @@ const wireCsv = () => root.querySelectorAll('[data-csv]').forEach((b) => { b.onc
 const lg = (k, v) => `<div><small>${k}</small>${v}</div>`;
 
 /* ---- Bizneslar ---- */
+const leftTxt = (b) => (b.sub_free ? 'Cheksiz' : b.days_left > 0 ? `${b.days_left} kun qoldi` : 'Muddati tugagan');
 async function biz(my) {
   const d = await req('GET', `/api/businesses?q=${encodeURIComponent(S.q)}&status=${S.filter}&offset=${S.off}&limit=30`);
   if (my !== seq) return;
-  const subTag = (b) => `${tag(b.state, STL[b.state])}${b.sub_request ? ' ' + tag('pending', "💳 so'rov") : ''}`;
-  const table = `<table class="t"><tr><th>#</th><th>Biznes</th><th>Egasi</th><th>Obuna</th><th>Tugaydi</th><th>Bronlar</th><th>Daromad</th><th>Reyting</th><th>Yaratilgan</th></tr>${d.rows.map((b) => `<tr class="rw" data-id="${b.id}"><td>${b.id}</td><td><b>${esc(b.emoji)} ${esc(b.name)}</b>${b.verified ? ' ✓' : ''}${b.is_blocked ? ' 🚫' : ''}<small>${esc(b.category)} · ${esc(b.city)} · ${b.services} xizmat · ${b.staff} usta</small></td><td>${esc(b.o_name)}<small>${tgl(b.o_user, b.owner_id)}${b.o_phone ? ' · ' + esc(b.o_phone) : ''}</small></td><td>${subTag(b)}</td><td>${b.sub_free ? '∞' : dd(b.sub_until)}<small>${b.sub_free ? '' : b.days_left > 0 ? b.days_left + ' kun qoldi' : 'tugagan'}</small></td><td>${b.bookings}<small>${b.completed} yakunlangan</small></td><td>${som(b.revenue)}</td><td>${b.rating ? '★ ' + b.rating + ' (' + b.rating_count + ')' : '—'}</td><td>${dd(b.created_at)}</td></tr>`).join('')}</table>`;
-  const cards = d.rows.map((b) => `<div class="lc rw" data-id="${b.id}"><div class="lc-h"><b>${esc(b.emoji)} ${esc(b.name)}${b.verified ? ' ✓' : ''}${b.is_blocked ? ' 🚫' : ''}</b><span>${subTag(b)}</span></div><div class="lc-s">${esc(b.category)} · ${esc(b.city)} · #${b.id}</div><div class="lc-g">${lg('Egasi', `${esc(b.o_name)} ${b.o_user ? '@' + esc(b.o_user) : ''}`)}${lg('Tugaydi', b.sub_free ? '∞' : `${dd(b.sub_until)} · ${b.days_left > 0 ? b.days_left + ' kun' : 'tugagan'}`)}${lg('Bronlar', `${b.bookings} (${b.completed} yak.)`)}${lg('Reyting', b.rating ? '★ ' + b.rating + ' (' + b.rating_count + ')' : '—')}</div></div>`).join('');
-  shell(`<div class="bar2"><input id="q" type="search" enterkeyhint="search">${csvBtn('businesses')}</div>${chips([['', 'Hammasi'], ['trial', 'Bepul davr'], ['active', "To'langan"], ['expiring', 'Tez tugaydi'], ['expired', 'Tugagan'], ['request', "To'lov so'rovi"], ['free', 'Admin: bepul'], ['blocked', 'Bloklangan']])}
+  const st = (b) => `${tag(b.state, STL[b.state])}${b.sub_request ? ' ' + tag('pending', "💳 To'lov so'rovi") : ''}`;
+  const table = `<table class="t"><tr><th>Biznes</th><th>Egasi</th><th>Obuna</th><th>Qolgan muddat</th><th>Bronlar</th><th></th></tr>${d.rows.map((b) => `<tr class="rw" data-id="${b.id}"><td><b>${esc(b.emoji)} ${esc(b.name)}</b>${b.verified ? ' ✓' : ''}${b.is_blocked ? ' 🚫' : ''}<small>${esc(b.category)} · ${esc(b.city)}</small></td><td>${esc(b.o_name)}<small>${tgl(b.o_user, b.owner_id)}</small></td><td>${st(b)}</td><td>${leftTxt(b)}<small>${b.sub_free ? '' : dd(b.sub_until)}</small></td><td>${b.bookings}</td><td class="muted">›</td></tr>`).join('')}</table>`;
+  const cards = d.rows.map((b) => `<div class="lc rw" data-id="${b.id}"><div class="lc-h"><b>${esc(b.emoji)} ${esc(b.name)}${b.verified ? ' ✓' : ''}${b.is_blocked ? ' 🚫' : ''}</b></div><div class="lc-s">${esc(b.category)} · ${esc(b.city)}</div><div style="margin-bottom:12px">${st(b)}</div><div class="lc-g">${lg('Qolgan muddat', leftTxt(b))}${lg('Bronlar', b.bookings)}${lg('Egasi', esc(b.o_name))}${lg('Reyting', b.rating ? '★ ' + b.rating : '—')}</div></div>`).join('');
+  shell(`<div class="bar2"><input id="q" type="search" enterkeyhint="search">${csvBtn('businesses')}</div>${chips([['', 'Hammasi'], ['request', "To'lov so'rovi"], ['expiring', 'Tez tugaydi'], ['expired', 'Tugagan'], ['trial', 'Bepul davr'], ['active', "To'laydi"], ['free', 'Doim bepul'], ['blocked', 'Bloklangan']])}
   ${dual(table, cards, d.rows.length ? '' : 'Hech narsa topilmadi')}${pager(d.total, 30)}`);
-  wireSearch('Biznes, egasi, telefon, ID…'); wireChips(); wirePager(30); wireCsv();
+  wireSearch('Biznes nomi, egasi yoki telefon…'); wireChips(); wirePager(30); wireCsv();
   root.querySelectorAll('.rw[data-id]').forEach((r) => { r.onclick = (e) => { if (e.target.closest('a')) return; bizModal(Number(r.dataset.id)).catch(fail); }; });
 }
 async function bizModal(id) {
   const [d, st] = await Promise.all([req('GET', '/api/businesses/' + id), req('GET', '/api/settings')]);
   const b = d.business, sub = b.sub;
+  const head = { trial: 'Bepul davrda', active: "Obuna to'langan", expired: 'Obuna muddati tugagan', free: 'Doim bepul (admin berdi)' }[sub.state];
+  const until = sub.state === 'free' ? 'Cheksiz' : `${dt(b.sub_until)} gacha${sub.days_left > 0 ? ` · ${sub.days_left} kun qoldi` : ''}`;
   const bg = document.createElement('div'); bg.className = 'mbg';
-  bg.innerHTML = `<div class="modal"><div class="mhd"><h2>${esc(b.emoji)} ${esc(b.name)} <span class="muted small">#${b.id}</span></h2><button class="btn ghost sm" id="x" aria-label="Yopish">✕</button></div>
-  <div class="g2"><div class="card"><div class="kv"><span>Kategoriya</span><b>${esc(b.category)}</b><span>Manzil</span><b>${esc(b.address || '—')}, ${esc(b.city)}</b><span>Telefon</span><b>${esc(b.phone || '—')}</b><span>Egasi</span><b>${esc(b.o_name)} ${b.o_user ? '@' + esc(b.o_user) : ''} (ID ${b.owner_id})</b><span>Egasi tel.</span><b>${esc(b.o_phone || '—')}</b><span>Yaratilgan</span><b>${dt(b.created_at)}</b><span>Holat</span><b>${b.is_blocked ? '🚫 Bloklangan' : b.is_active ? 'Faol' : "O'chirilgan"}${b.verified ? ' · ✓ Tasdiqlangan' : ''}</b></div></div>
-  <div class="card"><div class="kv"><span>Bronlar</span><b>${d.stats.total || 0} (yakunlangan ${d.stats.done || 0}, kelmagan ${d.stats.noshow || 0}, bekor ${d.stats.cancelled || 0})</b><span>Daromad</span><b>${som(d.stats.revenue)}</b><span>Xizmatlar</span><b>${d.services.length}: ${esc(d.services.map((x) => x.name).join(', ') || '—')}</b><span>Ustalar</span><b>${d.staff.length}: ${esc(d.staff.map((x) => x.name).join(', ') || '—')}</b></div></div></div>
-  <div class="card ${sub.state === 'expired' ? 'warn' : ''}"><h3>💳 Obuna: ${tag(sub.state, STL[sub.state])} ${sub.state === 'free' ? '' : `· ${dt(b.sub_until)} gacha${sub.days_left > 0 ? ` (${sub.days_left} kun)` : ''}`} ${b.sub_request ? tag('pending', "💳 egasi to'lov qildim dedi") : ''}</h3>
-  <div class="acts"><button class="btn sm" data-ext="30" data-pay="1">✅ To'lov qabul qilindi (${som(st.sub_price)}) +30 kun</button><button class="btn ghost sm" data-ext="30">🎁 +30 kun (bepul)</button><button class="btn ghost sm" data-ext="90">+90 kun</button><button class="btn ghost sm" data-ext="365">+365 kun</button><button class="btn ghost sm" id="cust">Maxsus…</button><button class="btn ghost sm" id="free">${b.sub_free ? 'Bepullikni olib tashlash' : '♾ Doim bepul'}</button><button class="btn danger sm" id="exp">Hozir tugatish</button></div></div>
-  <div class="acts"><button class="btn ghost sm" id="blk">${b.is_blocked ? 'Blokdan chiqarish' : '🚫 Bloklash'}</button><button class="btn ghost sm" id="ver">${b.verified ? '✓ Belgini olib tashlash' : '✓ Tasdiqlash'}</button><button class="btn ghost sm" id="pro">🚀 Reklama +7 kun</button><button class="btn ghost sm" id="msg">📢 Egasiga xabar</button>${b.o_user ? `<a class="btn ghost sm" target="_blank" rel="noopener" href="https://t.me/${esc(b.o_user)}">Telegramda ochish</a>` : ''}</div>
-  <div class="g2"><div class="card"><h3>Obuna tarixi</h3><table class="t">${d.history.map((h) => `<tr><td>${dd(h.created_at)}</td><td>${esc(h.method)}</td><td>+${h.days} kun</td><td>${h.amount ? som(h.amount) : '—'}</td></tr>`).join('') || '<tr><td class="muted">Yo\'q</td></tr>'}</table></div>
-  <div class="card"><h3>So'nggi bronlar</h3><table class="t">${d.bookings.map((k) => `<tr><td>${dt(k.start_ts)}</td><td>${esc(k.first_name)}</td><td>${esc(k.service_name)}</td><td>${tag(k.status, BST[k.status] || k.status)}</td></tr>`).join('') || '<tr><td class="muted">Yo\'q</td></tr>'}</table></div></div></div>`;
+  bg.innerHTML = `<div class="modal"><div class="mhd"><h2>${esc(b.emoji)} ${esc(b.name)}</h2><button class="xb" id="x" aria-label="Yopish">✕</button></div>
+  <div class="sbox ${sub.state}"><div class="big">${head}</div><p>${until}</p>${b.sub_request ? `<div class="req">💳 Egasi to'lov qildim dedi — tekshirib tasdiqlang</div>` : ''}</div>
+  <button class="btn block cta" data-ext="30" data-pay="1">✅ To'lov qabul qilindi<small>${som(st.sub_price)} yoziladi · obuna +30 kun</small></button>
+  <div class="g3"><button class="btn ghost sm" data-ext="30">🎁 +30 kun sovg'a</button><button class="btn ghost sm" data-ext="90">+90 kun</button><button class="btn ghost sm" id="cust">Boshqa…</button></div>
+  <div class="card" style="margin-bottom:14px"><h3>Biznes ma'lumoti</h3><div class="kv"><span>Soha</span><b>${esc(b.category)}</b><span>Manzil</span><b>${esc(b.address || '—')}, ${esc(b.city)}</b><span>Telefon</span><b>${esc(b.phone || '—')}</b><span>Egasi</span><b>${esc(b.o_name)} ${b.o_user ? '@' + esc(b.o_user) : ''}</b><span>Egasi tel.</span><b>${esc(b.o_phone || '—')}</b><span>Bronlar</span><b>${d.stats.total || 0} ta (yakunlangan ${d.stats.done || 0})</b><span>Daromad</span><b>${som(d.stats.revenue)}</b><span>Xizmatlar</span><b>${d.services.length} ta</b><span>Ustalar</span><b>${d.staff.length} ta</b><span>Qo'shilgan</span><b>${dd(b.created_at)}</b></div>
+  ${b.o_user ? `<div class="acts" style="margin-top:14px"><a class="btn ghost sm" target="_blank" rel="noopener" href="https://t.me/${esc(b.o_user)}">✈️ Telegramda yozish</a></div>` : ''}</div>
+  <details class="more"><summary>Boshqa amallar</summary><div class="body"><div class="acts"><button class="btn ghost sm" id="msg">📢 Egasiga xabar</button><button class="btn ghost sm" id="ver">${b.verified ? '✓ Belgini olib tashlash' : '✓ Tasdiqlangan deb belgilash'}</button><button class="btn ghost sm" id="pro">🚀 Reklama +7 kun</button><button class="btn ghost sm" id="free">${b.sub_free ? 'Bepullikni olib tashlash' : '♾ Doim bepul qilish'}</button><button class="btn danger sm" id="exp">Obunani hozir tugatish</button><button class="btn danger sm" id="blk">${b.is_blocked ? 'Blokdan chiqarish' : '🚫 Bloklash'}</button></div></div></details>
+  <details class="more"><summary>Obuna va bronlar tarixi</summary><div class="body"><div class="card"><h3>To'lovlar</h3><table class="t mini">${d.history.map((h) => `<tr><td>${dd(h.created_at)}</td><td>+${h.days} kun</td><td>${h.amount ? som(h.amount) : 'bepul'}</td></tr>`).join('') || '<tr><td class="muted">Hali yo\'q</td></tr>'}</table></div><div class="card" style="margin-top:12px"><h3>So'nggi bronlar</h3><table class="t mini">${d.bookings.map((k) => `<tr><td>${dt(k.start_ts)}</td><td>${esc(k.first_name)}</td><td>${tag(k.status, BST[k.status] || k.status)}</td></tr>`).join('') || '<tr><td class="muted">Hali yo\'q</td></tr>'}</table></div></div></details></div>`;
   document.body.appendChild(bg);
   const close = () => bg.remove(); bg.onclick = (e) => { if (e.target === bg) close(); }; bg.querySelector('#x').onclick = close;
   const act = async (name, body, okMsg = 'Bajarildi ✅') => { try { await req('POST', `/api/businesses/${id}/${name}`, body); close(); toast(okMsg); await render(); } catch (e) { fail(e); } };
-  bg.querySelectorAll('[data-ext]').forEach((x) => { x.onclick = async () => { const pay = x.dataset.pay; if (await ask({ title: `${x.dataset.ext} kunga uzaytirish`, text: pay ? `To'lov ${som(st.sub_price)} sifatida yoziladi.` : 'Bepul uzaytiriladi.', ok: 'Ha, uzaytirish' })) act('extend', { days: Number(x.dataset.ext), amount: pay ? st.sub_price : 0 }); }; });
-  bg.querySelector('#cust').onclick = async () => { const days = await ask({ title: 'Necha kunga?', input: 'Kunlar soni', value: '30', type: 'number' }); if (!days || !(Number(days) > 0)) return; const amount = await ask({ title: "To'lov summasi", text: "So'mda (bepul bo'lsa 0).", input: 'Summa', value: '0', type: 'number' }); if (amount === null) return; act('extend', { days: Number(days), amount: Number(amount || 0) }); };
+  bg.querySelectorAll('[data-ext]').forEach((x) => { x.onclick = async () => { const pay = x.dataset.pay; if (await ask({ title: `Obuna ${x.dataset.ext} kunga uzaytirilsinmi?`, text: pay ? `${som(st.sub_price)} to'lov sifatida yoziladi.` : "Bepul uzaytiriladi (to'lov yozilmaydi).", ok: 'Ha, uzaytirish' })) act('extend', { days: Number(x.dataset.ext), amount: pay ? st.sub_price : 0 }); }; });
+  bg.querySelector('#cust').onclick = async () => { const days = await ask({ title: 'Necha kunga uzaytirasiz?', input: 'Kunlar soni', value: '30', type: 'number' }); if (!days || !(Number(days) > 0)) return; const amount = await ask({ title: "To'lov summasi", text: "So'mda yozing. Bepul bo'lsa 0.", input: 'Summa', value: '0', type: 'number' }); if (amount === null) return; act('extend', { days: Number(days), amount: Number(amount || 0) }); };
   bg.querySelector('#free').onclick = () => act('free', { on: !b.sub_free });
   bg.querySelector('#exp').onclick = async () => { if (await ask({ title: 'Obuna tugatilsinmi?', text: "Biznes mijozlarga ko'rinmay qoladi.", ok: 'Tugatish', danger: true })) act('expire'); };
   bg.querySelector('#blk').onclick = async () => { if (b.is_blocked || await ask({ title: 'Biznes bloklansinmi?', ok: 'Bloklash', danger: true })) act('block', { blocked: !b.is_blocked }); };
   bg.querySelector('#ver').onclick = () => act('verify', { verified: !b.verified });
   bg.querySelector('#pro').onclick = () => act('promo', { days: 7 });
-  bg.querySelector('#msg').onclick = async () => { const text = await ask({ title: 'Egasiga xabar', input: 'Telegram xabari…', multiline: true, ok: 'Yuborish' }); if (text) act('message', { text }, 'Xabar yuborildi ✅'); };
+  bg.querySelector('#msg').onclick = async () => { const text = await ask({ title: 'Egasiga xabar', input: 'Xabar matni…', multiline: true, ok: 'Yuborish' }); if (text) act('message', { text }, 'Xabar yuborildi ✅'); };
 }
 
 /* ---- Foydalanuvchilar ---- */
@@ -230,10 +248,10 @@ async function rep(my) {
 async function set(my) {
   const s = await req('GET', '/api/settings');
   if (my !== seq) return;
-  shell(`<form class="card" id="sf" style="max-width:680px"><h3>💳 Obuna sozlamalari</h3><p class="muted small">Mijozlar uchun platforma bepul. Faqat bizneslar to'laydi: birinchi biznesga bepul davr beriladi, keyin oylik obuna.</p>
-  <label>Oylik obuna narxi (so'm)</label><input type="number" inputmode="numeric" name="sub_price" min="1000" value="${s.sub_price}" required>
-  <label>Bepul davr (kun) — egasining birinchi biznesi uchun</label><input type="number" inputmode="numeric" name="trial_days" min="0" max="365" value="${s.trial_days}" required>
-  <label>To'lov ko'rsatmasi (karta raqami, Click/Payme havolasi…)</label><textarea class="big" name="pay_instructions" maxlength="600" placeholder="Masalan: Karta 8600 **** **** 1234 (Ism Familiya). To'lovdan keyin «To'lov qildim» tugmasini bosing.">${esc(s.pay_instructions)}</textarea>
+  shell(`<form class="card" id="sf" style="max-width:680px"><h3>💳 Obuna narxi va shartlari</h3><p class="muted small">Mijozlar platformadan bepul foydalanadi. Faqat biznes egalari to'laydi.</p>
+  <label>Oylik obuna narxi (so'm)</label><div class="hint">Yangi narx keyingi to'lovlardan boshlab amal qiladi.</div><input type="number" inputmode="numeric" name="sub_price" min="1000" value="${s.sub_price}" required>
+  <label>Bepul davr (kun)</label><div class="hint">Yangi egaga birinchi biznesi uchun beriladi.</div><input type="number" inputmode="numeric" name="trial_days" min="0" max="365" value="${s.trial_days}" required>
+  <label>To'lov ko'rsatmasi</label><div class="hint">Egalar ko'radi: karta raqami, Click/Payme havolasi va h.k.</div><textarea class="big" name="pay_instructions" maxlength="600" placeholder="Masalan: Karta 8600 **** **** 1234 (Ism Familiya). To'lovdan keyin «To'lov qildim» tugmasini bosing.">${esc(s.pay_instructions)}</textarea>
   <button class="btn block" style="margin-top:14px">💾 Saqlash</button></form>`);
   document.getElementById('sf').onsubmit = async (e) => { e.preventDefault(); const f = e.target, b = f.querySelector('button'); b.disabled = true; try { await req('PUT', '/api/settings', { sub_price: Number(f.sub_price.value), trial_days: Number(f.trial_days.value), pay_instructions: f.pay_instructions.value }); toast('Saqlandi ✅'); } catch (er) { fail(er); } b.disabled = false; };
 }
