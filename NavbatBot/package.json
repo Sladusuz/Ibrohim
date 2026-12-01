@@ -10,7 +10,10 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "build:i18n": "node tools/build-i18n.mjs",
+    "cf:dev": "node tools/build-i18n.mjs && node tools/build-static.mjs && wrangler dev",
+    "cf:deploy": "node tools/build-i18n.mjs && node tools/build-static.mjs && wrangler deploy"
   },
   "dependencies": {
     "@sentry/node": "^11.21.0",
@@ -18,5 +21,18 @@
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.0.0",
     "leaflet": "^1.9.4"
+  },
+  "devDependencies": {
+    "wrangler": "^4.170.0"
+  },
+  "imports": {
+    "#db-driver": {
+      "workerd": "./src/db-driver-cf.js",
+      "default": "./src/db-driver.js"
+    },
+    "#monitor": {
+      "workerd": "./src/monitor-cf.js",
+      "default": "./src/monitor.js"
+    }
   }
 }

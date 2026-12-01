@@ -34,6 +34,25 @@ Bot + Mini App + API bitta Node.js serverda ishlaydi (SQLite, tashqi servis shar
 
 **Eslatma:** rasmlar serverning `data/uploads` papkasida saqlanadi — doimiy diskka ulang (yoki keyinroq S3/R2 ga o'tkazing). Depozit qaytarish to'lov provayderi (Click/Payme) kabineti orqali qo'lda amalga oshiriladi.
 
+## ☁️ Cloudflare Workers'ga joylash (serversiz)
+Butun ilova (API + bot webhook + Mini App + SQLite baza + rasmlar) bitta **Worker + Durable Object (SQLite)** ichida ishlaydi — alohida server, domen sertifikati yoki baza kerak emas.
+
+```bash
+cd NavbatBot && npm install
+export CLOUDFLARE_API_TOKEN=...  CLOUDFLARE_ACCOUNT_ID=...
+npm run cf:deploy                                  # i18n + statik fayllar + wrangler deploy
+echo -n "BOT_TOKEN" | npx wrangler secret put BOT_TOKEN
+echo -n "parol"     | npx wrangler secret put ADMIN_PANEL_PASSWORD
+# Telegram webhook va menyu tugmasini o'rnatish (bir marta):
+curl -X POST https://<worker>.workers.dev/tg-setup/<maxfiy-kalit>   # kalit = sha256("wh:"+BOT_TOKEN) ning dastlabki 32 belgisi
+```
+- `wrangler.toml` → `WEBAPP_URL`, `ADMIN_IDS` (vergul bilan) va boshqa oddiy sozlamalar `[vars]` da.
+- Har daqiqalik ishlar (eslatma, «bordingizmi?», takroriy eslatma) Durable Object **alarm**i orqali bajariladi.
+- Rasmlar Durable Object bazasida saqlanadi (≤1.5 MB, brauzer o'zi kichraytiradi). Ko'proq hajm uchun R2/S3 ni yoqib `S3_*` sozlamalarini bering.
+- Baza nusxasi: Cloudflare Durable Object **PITR** (30 kun gacha orqaga qaytarish) beradi.
+- Lokal sinov: `.dev.vars` yarating (`BOT_TOKEN=`, `DEV_AUTH=1`) va `npm run cf:dev`.
+- Oddiy server (VPS/Docker) uchun avvalgidek `npm start` yoki `Dockerfile`.
+
 ## Xavfsizlik
 - Telegram `initData` HMAC-SHA256 bilan tekshiriladi (soxta/eskirgan so'rovlar rad etiladi), `auth_date` ≤ 24 soat.
 - Barcha SQL parametrli; kirish ma'lumotlari validatsiya qilinadi; chiqishda HTML escape qilinadi (XSS yo'q); qat'iy CSP (helmet).

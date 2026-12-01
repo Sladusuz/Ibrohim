@@ -1,7 +1,8 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import crypto from 'node:crypto';
 import { config } from './config.js';
+import { IS_CF } from './runtime.js';
+import { db } from './db.js';
+import { nowSec } from './time.js';
 
 const sha = (d) => crypto.createHash('sha256').update(d).digest('hex');
 const hmac = (k, d) => crypto.createHmac('sha256', k).update(d).digest();
@@ -34,13 +35,20 @@ async function s3Request(method, key, body, contentType) {
   if (!r.ok) throw new Error(`S3 ${method} ${r.status}`);
 }
 
-/** Faylni saqlaydi. S3 sozlangan bo'lsa to'liq URL, aks holda mahalliy fayl nomini qaytaradi. */
+const MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+/** Faylni saqlaydi. Cloudflare: DB ichida; S3 sozlangan bo'lsa: to'liq URL; aks holda mahalliy fayl nomi. */
 export async function putImage(buf, ext) {
   const name = `${crypto.randomBytes(16).toString('hex')}.${ext}`;
   if (s3Enabled()) {
-    await s3Request('PUT', `img/${name}`, buf, ext === 'jpg' ? 'image/jpeg' : `image/${ext}`);
+    await s3Request('PUT', `img/${name}`, buf, MIME[ext] || 'application/octet-stream');
     return `${config.s3.publicUrl}/img/${name}`;
   }
+  if (IS_CF) {
+    if (buf.length > 1_500_000) throw Object.assign(new Error('Rasm hajmi 1.5 MB dan oshmasin'), { status: 400 });
+    db.prepare('INSERT INTO files(name,mime,data,created_at) VALUES(?,?,?,?)').run(name, MIME[ext], buf, nowSec());
+    return name;
+  }
+  const fs = await import('node:fs'), path = await import('node:path');
   fs.writeFileSync(path.join(config.uploadDir, name), buf, { flag: 'wx' });
   return name;
 }
@@ -48,11 +56,17 @@ export async function removeImage(ref) {
   if (!ref) return;
   try {
     if (/^https?:\/\//.test(ref)) { if (s3Enabled() && ref.startsWith(config.s3.publicUrl + '/')) await s3Request('DELETE', ref.slice(config.s3.publicUrl.length + 1)); }
-    else fs.rmSync(path.join(config.uploadDir, path.basename(ref)), { force: true });
-  } catch (e) { console.warn('[storage] o\'chirishda xato:', e.message); }
+    else if (IS_CF) db.prepare('DELETE FROM files WHERE name=?').run(String(ref).replace(/[^A-Za-z0-9._-]/g, ''));
+    else { const fs = await import('node:fs'), path = await import('node:path'); fs.rmSync(path.join(config.uploadDir, path.basename(ref)), { force: true }); }
+  } catch (e) { console.warn("[storage] o'chirishda xato:", e.message); }
+}
+/** Cloudflare'da /uploads/:name shu yerdan beriladi */
+export function readStoredFile(name) {
+  return db.prepare('SELECT mime,data FROM files WHERE name=?').get(String(name).replace(/[^A-Za-z0-9._-]/g, ''));
 }
 export async function uploadBackup(file, name) {
-  if (!s3Enabled()) return false;
+  if (!s3Enabled() || IS_CF) return false;
+  const fs = await import('node:fs');
   await s3Request('PUT', `backups/${name}`, fs.readFileSync(file), 'application/octet-stream');
   return true;
 }

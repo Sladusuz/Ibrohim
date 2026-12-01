@@ -1,9 +1,10 @@
-import fs from 'node:fs';
+import { IS_CF } from './runtime.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-try { process.loadEnvFile(path.join(root, '.env')); } catch { /* .env ixtiyoriy */ }
+let root = '/';
+try { root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'); } catch { /* Workers */ }
+if (!IS_CF) { try { process.loadEnvFile(path.join(root, '.env')); } catch { /* .env ixtiyoriy */ } }
 
 const env = process.env;
 const plans = (env.PROMO_PLANS || '7:150,30:500,90:1200')
@@ -43,4 +44,4 @@ export const config = {
   maxActiveBookings: 5,
   noShowLimit: 3,
 };
-for (const d of [path.dirname(config.dbPath), config.uploadDir, config.backupDir]) fs.mkdirSync(d, { recursive: true });
+

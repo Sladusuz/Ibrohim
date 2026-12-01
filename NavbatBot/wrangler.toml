@@ -1,0 +1,22 @@
+name = "navbat-bot"
+main = "src/worker.js"
+compatibility_date = "2025-10-01"
+compatibility_flags = ["nodejs_compat", "enable_nodejs_http_server_modules", "nodejs_compat_populate_process_env"]
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "NAVBAT"
+class_name = "NavbatDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["NavbatDO"]
+
+[vars]
+NODE_ENV = "production"
+DEV_AUTH = "0"
+TZ_OFFSET_MIN = "300"
+WEBAPP_URL = "https://navbat-bot.impro-6c9a2d.workers.dev"
+
+[alias]
+"body-parser" = "./src/shims/body-parser.cjs"

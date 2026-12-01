@@ -1,15 +1,18 @@
-import { DatabaseSync } from 'node:sqlite';
 import { config } from './config.js';
+import { IS_CF } from './runtime.js';
+import { makeDriver } from '#db-driver';
 
-export const db = new DatabaseSync(config.dbPath);
-db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
+let drv = null;
+const need = () => { if (!drv) throw new Error('DB hali ishga tushirilmagan'); return drv; };
+/** Barcha modullar shu `db` orqali ishlaydi (drayver Node yoki Cloudflare bo'lishi mumkin). */
+export const db = {
+  prepare: (sql) => ({ get: (...a) => need().get(sql, a), all: (...a) => need().all(sql, a), run: (...a) => need().run(sql, a) }),
+  exec: (sql) => need().exec(sql),
+};
+export const tx = (fn) => need().tx(fn);
+export function initDb(driver) { drv = driver; migrate(); }
 
-export function tx(fn) {
-  db.exec('BEGIN IMMEDIATE');
-  try { const r = fn(); db.exec('COMMIT'); return r; }
-  catch (e) { db.exec('ROLLBACK'); throw e; }
-}
-
+function migrate() {
 db.exec(`
 CREATE TABLE IF NOT EXISTS users(
   id INTEGER PRIMARY KEY,
@@ -177,6 +180,9 @@ CREATE TABLE IF NOT EXISTS waitlist(
   customer_id INTEGER NOT NULL, date TEXT NOT NULL, created_at INTEGER NOT NULL,
   UNIQUE(business_id, customer_id, date)
 );
+CREATE TABLE IF NOT EXISTS files(
+  name TEXT PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL, created_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS reports(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   reporter_id INTEGER NOT NULL, target_type TEXT NOT NULL, target_id INTEGER NOT NULL,
@@ -210,3 +216,6 @@ CATS.forEach(([id, name, emoji], i) => ins.run(id, name, emoji, i));
 const EN = { sartarosh: 'Barbershop', guzallik: 'Beauty salon', spa: 'Spa & massage', klinika: 'Clinic / Doctor', stomatolog: 'Dentistry', veterinar: 'Veterinary', avto: 'Car service', avtoyuvish: 'Car wash', fitnes: 'Fitness / Sports', talim: 'Education / Courses', yurist: 'Lawyer / Notary', restoran: 'Restaurant / Cafe', foto: 'Photo / Video studio', tikuv: 'Tailor / Atelier', psixolog: 'Psychologist / Counseling', xizmat: 'Home services', boshqa: 'Other' };
 for (const [id, n] of Object.entries(EN)) db.prepare('UPDATE categories SET name_en=? WHERE id=?').run(n, id);
 for (const [id, n] of Object.entries(RU)) db.prepare('UPDATE categories SET name_ru=? WHERE id=?').run(n, id);
+
+}
+if (!IS_CF) initDb(makeDriver());

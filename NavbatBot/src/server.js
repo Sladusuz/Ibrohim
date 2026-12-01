@@ -1,16 +1,13 @@
-import express from 'express';
-import helmet from 'helmet';
+// Node.js kirish nuqtasi (lokal / VPS / Docker). Cloudflare uchun src/worker.js ga qarang.
 import path from 'node:path';
+import fs from 'node:fs';
 import { config } from './config.js';
-import './db.js';
-import api from './api.js';
+import { db } from './db.js';
+import { createApp } from './app.js';
 import { startBot } from './bot.js';
 import { runScheduler } from './booking.js';
-import { panel } from './panel.js';
-import { s3PublicOrigin, uploadBackup } from './storage.js';
-import { captureError } from './monitor.js';
-import { db } from './db.js';
-import fs from 'node:fs';
+import { uploadBackup } from './storage.js';
+import { captureError } from '#monitor';
 import { notifyAdmins } from './tg.js';
 import { todayStr } from './time.js';
 
@@ -30,36 +27,14 @@ function backup() {
 let lastAlert = 0;
 function alertAdmins(kind, e) {
   console.error(`[${kind}]`, e); captureError(e);
-  if (Date.now() - lastAlert > 600_000) { lastAlert = Date.now(); notifyAdmins(`🚨 <b>Server xatosi</b> (${kind})\n<code>${String(e && e.message || e).slice(0, 300).replace(/[<>&]/g, '')}</code>`); }
+  if (Date.now() - lastAlert > 600_000) { lastAlert = Date.now(); notifyAdmins(`🚨 <b>Server xatosi</b> (${kind})\n<code>${String((e && e.message) || e).slice(0, 300).replace(/[<>&]/g, '')}</code>`); }
 }
 process.on('uncaughtException', (e) => alertAdmins('uncaughtException', e));
 process.on('unhandledRejection', (e) => alertAdmins('unhandledRejection', e));
 
-const app = express();
-app.set('trust proxy', 1);
-app.disable('x-powered-by');
-app.use(helmet({
-  frameguard: false, // Telegram ilovani iframe ichida ochadi
-  contentSecurityPolicy: {
-    directives: {
-      defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", 'https://telegram.org'],
-      styleSrc: ["'self'", "'unsafe-inline'"],
-      imgSrc: ["'self'", 'data:', 'https://t.me', 'https://*.telegram.org', 'https://tile.openstreetmap.org', 'https://*.tile.openstreetmap.org', ...(s3PublicOrigin() ? [s3PublicOrigin()] : [])],
-      connectSrc: ["'self'"],
-      frameAncestors: ["'self'", 'https://web.telegram.org', 'https://*.telegram.org', 'https://telegram.org'],
-      objectSrc: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"],
-    },
-  },
-}));
-app.use('/uploads', express.static(config.uploadDir, { maxAge: '30d', immutable: true, index: false, dotfiles: 'deny' }));
-app.use('/api', api);
-app.use('/panel', panel);
-app.get('/panel', (_q, res) => (config.panelPassword ? res.sendFile(path.join(config.root, 'public', 'panel.html')) : res.status(404).end()));
-app.use(express.static(path.join(config.root, 'public'), { maxAge: '5m', extensions: ['html'] }));
-
+const app = await createApp();
 app.listen(config.port, () => {
-  console.log(`[server] http://localhost:${config.port}  (dev auth: ${config.devAuth ? 'YOQIQ' : 'o\'chiq'})`);
+  console.log(`[server] http://localhost:${config.port}  (dev auth: ${config.devAuth ? 'YOQIQ' : "o'chiq"})`);
   if (!config.botToken) console.warn('[server] BOT_TOKEN topilmadi (.env ni tekshiring)');
 });
 startBot();

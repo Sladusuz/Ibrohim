@@ -24,6 +24,8 @@ var ${name} = (function () {
   return { tr: tr };
 })();
 `;
+const esm = (code) => code.replace(/^var (RU|EN) =/m, 'export const $1 =');
+fs.writeFileSync(new URL('../src/dicts.js', import.meta.url), esm(ENGINE('RU', 'ru')) + '\n' + esm(ENGINE('EN', 'en')).replace(/^\/\*.*\*\/\n/, ''));
 fs.writeFileSync(new URL('../public/ru.js', import.meta.url), ENGINE('RU', 'ru'));
 fs.writeFileSync(new URL('../public/en.js', import.meta.url), ENGINE('EN', 'en'));
 console.log(`ru.js, en.js: ${data.entries.length} ta yozuv`);

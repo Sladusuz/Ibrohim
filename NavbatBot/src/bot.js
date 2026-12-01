@@ -32,8 +32,11 @@ async function onMessage(m) {
     const q = biz ? `?biz=${biz[1]}` : '';
     return send(m.chat.id,
       `👋 Salom, <b>${esc(m.from.first_name)}</b>!\n\n<b>Navbat</b> — barcha xizmatlarga onlayn bron qiling: sartaroshxona, klinika, avto servis va boshqalar.\n\n📅 Vaqtni tanlang · ⭐ Baholang · 🏢 O'z biznesingizni qo'shing`,
-      { reply_markup: appButton('🚀 Navbat ilovasini ochish', q) || undefined });
+      { reply_markup: appButton('🚀 Navbat ilovasini ochish', q) || undefined }).then(() => config.webappUrl && send(m.chat.id, '👇 Ilova menyusi pastda doim turadi', {
+        reply_markup: { keyboard: [[{ text: '📅 Navbat', web_app: { url: config.webappUrl } }]], resize_keyboard: true, is_persistent: true },
+      }));
   }
+  if (text === '/myid') return send(m.chat.id, `🆔 Sizning Telegram ID: <code>${m.from.id}</code>`);
   if (text === '/help') {
     return send(m.chat.id, "ℹ️ <b>Yordam</b>\n\n• Ilovani ochish uchun /start\n• Bronlaringiz: ilova → «Bronlarim»\n• Biznes qo'shish: ilova → Profil → «Biznes rejimi»\n• Reklama: Biznes → Reklama (Telegram Stars)\n\nMuammo bo'lsa, ilovadagi Profil bo'limidan yozing.");
   }
@@ -146,32 +149,53 @@ async function onPreCheckout(q) {
   await api('answerPreCheckoutQuery', ok ? { pre_checkout_query_id: q.id, ok: true } : { pre_checkout_query_id: q.id, ok: false, error_message: "To'lov ma'lumotlari noto'g'ri yoki muddati tugagan" });
 }
 
-export async function startBot() {
-  if (!config.botToken) { console.warn('[bot] BOT_TOKEN yo\'q — bot o\'chiq (faqat API ishlaydi)'); return; }
+import crypto from 'node:crypto';
+
+export const webhookSecret = () => crypto.createHash('sha256').update(`wh:${config.botToken}`).digest('hex').slice(0, 32);
+const ALLOWED = ['message', 'callback_query', 'pre_checkout_query', 'inline_query'];
+
+/** Bitta yangilanishni qayta ishlaydi (webhook va polling uchun umumiy) */
+export async function handleUpdate(u) {
+  try {
+    if (u.message) await onMessage(u.message);
+    else if (u.callback_query) await onCallback(u.callback_query);
+    else if (u.pre_checkout_query) await onPreCheckout(u.pre_checkout_query);
+    else if (u.inline_query) await onInline(u.inline_query);
+  } catch (e) { console.error('[bot] handler xato:', e); }
+}
+
+/** Bot ma'lumotlari, buyruqlar va menyu tugmasi. webhookUrl berilsa webhook, aks holda polling uchun tayyorlanadi. */
+export async function initBot({ webhookUrl = '' } = {}) {
+  if (!config.botToken) { console.warn("[bot] BOT_TOKEN yo'q — bot o'chiq (faqat API ishlaydi)"); return false; }
   try {
     const me = await api('getMe');
     botUsername = me.username;
     console.log(`[bot] @${botUsername} ulandi`);
-    await api('deleteWebhook', { drop_pending_updates: false });
-    await api('setMyCommands', { commands: [{ command: 'start', description: 'Ilovani ochish' }, { command: 'help', description: 'Yordam' }] });
+    const cmds = {
+      uz: [{ command: 'start', description: 'Ilovani ochish' }, { command: 'help', description: 'Yordam' }],
+      ru: [{ command: 'start', description: 'Открыть приложение' }, { command: 'help', description: 'Помощь' }],
+      en: [{ command: 'start', description: 'Open the app' }, { command: 'help', description: 'Help' }],
+    };
+    await api('setMyCommands', { commands: cmds.uz });
+    await api('setMyCommands', { commands: cmds.ru, language_code: 'ru' });
+    await api('setMyCommands', { commands: cmds.en, language_code: 'en' });
     if (config.webappUrl) await api('setChatMenuButton', { menu_button: { type: 'web_app', text: '📅 Navbat', web_app: { url: config.webappUrl } } });
-    else console.warn('[bot] WEBAPP_URL berilmagan — Mini App tugmasi qo\'yilmadi');
-  } catch (e) { console.error('[bot] ishga tushmadi:', e.message); return; }
+    else console.warn("[bot] WEBAPP_URL berilmagan — Mini App tugmasi qo'yilmadi");
+    if (webhookUrl) await api('setWebhook', { url: webhookUrl, secret_token: webhookSecret(), allowed_updates: ALLOWED, max_connections: 20 });
+    else await api('deleteWebhook', { drop_pending_updates: false });
+    return true;
+  } catch (e) { console.error('[bot] ishga tushmadi:', e.message); return false; }
+}
 
+/** Node.js: long polling */
+export async function startBot() {
+  if (!(await initBot())) return;
   let offset = 0;
   (async function poll() {
     for (;;) {
       try {
-        const updates = await api('getUpdates', { offset, timeout: 30, allowed_updates: ['message', 'callback_query', 'pre_checkout_query', 'inline_query'] });
-        for (const u of updates) {
-          offset = u.update_id + 1;
-          try {
-            if (u.message) await onMessage(u.message);
-            else if (u.callback_query) await onCallback(u.callback_query);
-            else if (u.pre_checkout_query) await onPreCheckout(u.pre_checkout_query);
-            else if (u.inline_query) await onInline(u.inline_query);
-          } catch (e) { console.error('[bot] handler xato:', e); }
-        }
+        const updates = await api('getUpdates', { offset, timeout: 30, allowed_updates: ALLOWED });
+        for (const u of updates) { offset = u.update_id + 1; await handleUpdate(u); }
       } catch (e) {
         console.warn('[bot] polling xato:', e.message);
         await new Promise((r) => setTimeout(r, 5000));

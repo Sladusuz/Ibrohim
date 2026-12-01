@@ -1,14 +1,13 @@
 import express from 'express';
-import fs from 'node:fs';
-import path from 'node:path';
+import { json, raw } from './body.js';
 import crypto from 'node:crypto';
-import rateLimit from 'express-rate-limit';
+import { lazyLimit } from './ratelimit.js';
 import { config } from './config.js';
 import { db } from './db.js';
 import { authMiddleware } from './auth.js';
 import { api as tgApi, notifyAdmins, send, esc, appButton } from './tg.js';
 import { putImage, removeImage } from './storage.js';
-import { captureError } from './monitor.js';
+import { captureError } from '#monitor';
 import { botUsername, applyPromotion } from './bot.js';
 import { nowSec, todayStr, addDays, dayStart, validDate, validHHMM, toMin } from './time.js';
 import {
@@ -91,15 +90,13 @@ const like = (s) => `%${s.replace(/[\\%_]/g, (m) => '\\' + m)}%`;
 const catCol = (lang) => (lang === 'ru' ? "CASE WHEN c.name_ru<>'' THEN c.name_ru ELSE c.name END" : lang === 'en' ? "CASE WHEN c.name_en<>'' THEN c.name_en ELSE c.name END" : 'c.name');
 const LANGS = ['uz', 'ru', 'en'];
 const router = express.Router();
-router.use(express.json({ limit: '20kb' }));
+router.use(json(20_000));
 router.get('/health', (_q, res) => { try { db.prepare('SELECT 1').get(); res.json({ ok: true }); } catch { res.status(500).json({ ok: false }); } });
-router.use(rateLimit({ windowMs: 60_000, limit: 240, standardHeaders: true, legacyHeaders: false }));
+router.use(lazyLimit({ windowMs: 60_000, limit: 240, standardHeaders: true, legacyHeaders: false, validate: false }));
 router.use(authMiddleware);
 router.use((req, _res, next) => { const h = req.get('x-lang'); req.lang = LANGS.includes(h) ? h : req.user.lang; next(); });
-router.use((req, res, next) => (req.method === 'GET' ? next() : rateLimit({
-  windowMs: 60_000, limit: 40, keyGenerator: () => `u${req.user.id}`, validate: false,
-  message: { error: "Juda ko'p so'rov. Biroz kuting." },
-})(req, res, next)));
+const writeLimit = lazyLimit({ windowMs: 60_000, limit: 40, keyGenerator: (req) => `u${req.user.id}`, validate: false, message: { error: "Juda ko'p so'rov. Biroz kuting." } });
+router.use((req, res, next) => (req.method === 'GET' ? next() : writeLimit(req, res, next)));
 
 // ---------- Profil ----------
 router.get('/me', wrap((req) => ({
@@ -470,7 +467,7 @@ function sniff(buf) {
   if (buf.length > 12 && buf.subarray(0, 4).toString() === 'RIFF' && buf.subarray(8, 12).toString() === 'WEBP') return 'webp';
   return null;
 }
-router.post('/owner/businesses/:id/photos', express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '4mb' }), wrap(async (req) => {
+router.post('/owner/businesses/:id/photos', raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: 4_000_000 }), wrap(async (req) => {
   const b = owned(req);
   if (!Buffer.isBuffer(req.body) || !req.body.length) fail(400, 'Rasm yuborilmadi');
   const ext = sniff(req.body);
@@ -577,7 +574,7 @@ router.post('/admin/users/:id/pro', adminOnly, wrap((req) => {
 
 
 // ---------- Sharhga rasm ----------
-router.post('/bookings/:id/review-photo', express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '4mb' }), wrap(async (req) => {
+router.post('/bookings/:id/review-photo', raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: 4_000_000 }), wrap(async (req) => {
   const r = db.prepare('SELECT r.*, k.customer_id AS cid FROM reviews r JOIN bookings k ON k.id=r.booking_id WHERE r.booking_id=?').get(id(req.params.id));
   if (!r || r.cid !== req.user.id) fail(404, 'Sharh topilmadi');
   if (!Buffer.isBuffer(req.body) || !req.body.length) fail(400, 'Rasm yuborilmadi');
@@ -674,7 +671,7 @@ router.post('/admin/businesses/:id/payout', adminOnly, wrap((req) => {
 router.post('/admin/payments/:pid/refund', adminOnly, wrap((req) => { db.prepare('UPDATE payments SET refunded=? WHERE id=?').run(req.body.refunded ? 1 : 0, id(req.params.pid)); return { ok: true }; }));
 
 // ---------- Mijoz xatolari ----------
-router.post('/client-error', rateLimit({ windowMs: 60_000, limit: 10, keyGenerator: (req) => `ce${req.user.id}`, validate: false }), wrap((req) => {
+router.post('/client-error', lazyLimit({ windowMs: 60_000, limit: 10, keyGenerator: (req) => `ce${req.user.id}`, validate: false }), wrap((req) => {
   const e = new Error(String(req.body.message || 'client error').slice(0, 300)); e.stack = String(req.body.stack || '').slice(0, 2000);
   console.warn('[client-error]', e.message, String(req.body.url || '').slice(0, 120));
   captureError(e, { url: req.body.url, user: req.user.id });
@@ -685,6 +682,7 @@ router.use((_req, res) => res.status(404).json({ error: 'Topilmadi' }));
 router.use((err, _req, res, _next) => {
   if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
   if (err.type === 'entity.parse.failed') return res.status(400).json({ error: "JSON noto'g'ri" });
+  if (err.status === 413) return res.status(413).json({ error: 'Hajm juda katta' });
   console.error('[api]', err); captureError(err);
   res.status(500).json({ error: 'Server xatosi' });
 });

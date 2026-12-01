@@ -1,6 +1,7 @@
 import express from 'express';
+import { json, raw } from './body.js';
 import crypto from 'node:crypto';
-import rateLimit from 'express-rate-limit';
+import { lazyLimit } from './ratelimit.js';
 import { config } from './config.js';
 import { db } from './db.js';
 import { nowSec, todayStr, addDays, dayStart } from './time.js';
@@ -16,10 +17,10 @@ function authed(req) {
 }
 
 export const panel = express.Router();
-panel.use(express.json({ limit: '2kb' }));
+panel.use(json(2_000));
 panel.use((req, res, next) => { res.set('Cache-Control', 'no-store'); if (!config.panelPassword) return res.status(404).end(); next(); });
 
-panel.post('/login', rateLimit({ windowMs: 15 * 60_000, limit: 10, validate: false, message: { error: "Juda ko'p urinish. 15 daqiqadan keyin qayta urining." } }), (req, res) => {
+panel.post('/login', lazyLimit({ windowMs: 15 * 60_000, limit: 10, validate: false, message: { error: "Juda ko'p urinish. 15 daqiqadan keyin qayta urining." } }), (req, res) => {
   const pw = String(req.body.password || '');
   const ok = safeEq(crypto.createHash('sha256').update(pw).digest('hex'), crypto.createHash('sha256').update(config.panelPassword).digest('hex'));
   if (!ok) return res.status(401).json({ error: "Parol noto'g'ri" });
