@@ -117,6 +117,48 @@ test('ustalar: bir vaqtga bir nechta usta, band usta rad etiladi; narx: aksiya v
 
 test('rus tili lug\'ati: bot xabarlari tarjima qilinadi', async () => {
   const { translate } = await import('../src/i18n.js');
-  assert.match(translate('🔔 <b>Yangi bron</b>\n🏢 X'), /Новая запись/);
-  assert.equal(translate('Bron'), 'Запись');
+  assert.match(translate('🔔 <b>Yangi bron</b>\n🏢 X', 'ru'), /Новая запись/);
+  assert.equal(translate('Bron', 'ru'), 'Запись');
+});
+
+test('S3 SigV4 imzosi AWS rasmiy namunasiga mos', async () => {
+  const { signV4 } = await import('../src/storage.js');
+  const r = signV4({ method: 'GET', host: 'examplebucket.s3.amazonaws.com', pathname: '/test.txt', headers: { range: 'bytes=0-9' },
+    payloadHash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', region: 'us-east-1',
+    accessKey: 'AKIAIOSFODNN7EXAMPLE', secretKey: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY', amzDate: '20130524T000000Z' });
+  assert.match(r.authorization, /Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41$/);
+});
+
+test('eng yaqin bo\'sh vaqt, ko\'p xizmat, abonement va takroriy eslatma', async () => {
+  const { nextSlot, bustNext, runRebook } = await import('../src/booking.js');
+  bustNext(1);
+  const ns = nextSlot(biz());
+  assert.ok(ns && ns > nowSec());
+  // ko'p xizmat: davomiylik va narx yig'indisi
+  db.prepare("INSERT INTO services(id,business_id,name,price,duration_min) VALUES(2,1,'Soqol',30000,30)").run();
+  db.prepare('UPDATE businesses SET promo_percent=0, loyalty_every=0 WHERE id=1').run();
+  touchUser({ id: 20, first_name: 'M' });
+  const d6 = addDays(todayStr(), 6);
+  const sl = computeSlots(biz(), { duration_min: 60 }, d6).find((s) => s.time === '09:00');
+  const bk = createBooking(getUser.get(20), { business_id: 1, service_ids: [1, 2], ts: sl.ts, staff_id: 1 });
+  assert.equal(bk.end_ts - bk.start_ts, 3600);
+  assert.equal(bk.price, 80000);
+  assert.equal(bk.service_name, 'Soch + Soqol'.replace('Soch', 'Soch'));
+  // abonement: bron bepul, bekor qilinsa kredit qaytadi
+  db.prepare("INSERT INTO packages(id,business_id,name,visits,price,valid_days) VALUES(1,1,'P5',5,150000,90)").run();
+  db.prepare("INSERT INTO customer_packages(package_id,business_id,customer_id,buyer_id,name,remaining,visits,price,status,expires_at,created_at) VALUES(1,1,20,20,'P5',5,5,150000,'active',?,1)").run(nowSec() + 86400 * 30);
+  const d7 = addDays(todayStr(), 7);
+  const s7 = computeSlots(biz(), { duration_min: 30 }, d7, 0, 2).find((s) => s.time === '10:00');
+  const bp = createBooking(getUser.get(20), { business_id: 1, service_id: 1, ts: s7.ts, staff_id: 2, package_cp_id: 1 });
+  assert.equal(bp.price, 0);
+  assert.equal(db.prepare('SELECT remaining FROM customer_packages WHERE id=1').get().remaining, 4);
+  customerCancel(getUser.get(20), bp.id);
+  assert.equal(db.prepare('SELECT remaining FROM customer_packages WHERE id=1').get().remaining, 5);
+  // boshqa odamning abonementi ishlamaydi
+  assert.throws(() => createBooking(getUser.get(3), { business_id: 1, service_id: 1, ts: s7.ts, staff_id: 2, package_cp_id: 1 }), HttpError);
+  // takroriy eslatma: 30 kun oldingi yakunlangan tashrif
+  db.prepare("INSERT INTO bookings(business_id,service_id,customer_id,service_name,price,start_ts,end_ts,status,created_at) VALUES(1,1,20,'x',0,?,?, 'completed',1)").run(nowSec() - 31 * 86400, nowSec() - 31 * 86400 + 1800);
+  db.prepare('UPDATE bookings SET status=\'cancelled\' WHERE customer_id=20 AND status IN (\'confirmed\',\'pending\')').run();
+  assert.equal(runRebook(), 1);
+  assert.equal(runRebook(), 0); // ikkinchi marta yuborilmaydi
 });

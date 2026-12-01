@@ -31,26 +31,28 @@ const haptic = (t = 'light') => { try { tg && tg.HapticFeedback.impactOccurred(t
 let LANG = 'uz';
 const NAMES = {
   uz: { days: ['Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba', 'Yakshanba'], ds: ['Du', 'Se', 'Chor', 'Pay', 'Ju', 'Sha', 'Yak'], mon: ['Yan', 'Fev', 'Mar', 'Apr', 'May', 'Iyn', 'Iyl', 'Avg', 'Sen', 'Okt', 'Noy', 'Dek'] },
+  en: { days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ds: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], mon: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] },
   ru: { days: ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'], ds: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'], mon: ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'] },
 };
 let DAYS = NAMES.uz.days, DS = NAMES.uz.ds, MON = NAMES.uz.mon;
-const tr = (s) => (LANG === 'ru' && window.RU ? RU.tr(s) : s);
-function setLang(l) { LANG = l === 'ru' ? 'ru' : 'uz'; document.documentElement.lang = LANG; ({ days: DAYS, ds: DS, mon: MON } = NAMES[LANG]); }
+const dict = () => (LANG === 'ru' ? window.RU : LANG === 'en' ? window.EN : null);
+const tr = (s) => { const d = dict(); return d ? d.tr(s) : s; };
+function setLang(l) { LANG = l === 'ru' || l === 'en' ? l : 'uz'; document.documentElement.lang = LANG; ({ days: DAYS, ds: DS, mon: MON } = NAMES[LANG]); }
 function trTree(root) {
-  if (LANG !== 'ru' || !window.RU) return;
-  const attrs = (el) => { for (const a of ['placeholder', 'aria-label', 'title']) { const v = el.getAttribute && el.getAttribute(a); if (v) { const t = RU.tr(v); if (t !== v) el.setAttribute(a, t); } } };
+  const D = dict(); if (!D) return;
+  const attrs = (el) => { for (const a of ['placeholder', 'aria-label', 'title']) { const v = el.getAttribute && el.getAttribute(a); if (v) { const t = D.tr(v); if (t !== v) el.setAttribute(a, t); } } };
   if (root.nodeType === 1) attrs(root);
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
   let n;
   while ((n = w.nextNode())) {
-    if (n.nodeType === 3) { if (n.parentElement && n.parentElement.closest('[translate=no]')) continue; const v = n.nodeValue; if (v.trim()) { const t = RU.tr(v); if (t !== v) n.nodeValue = t; } } else attrs(n);
+    if (n.nodeType === 3) { if (n.parentElement && n.parentElement.closest('[translate=no]')) continue; const v = n.nodeValue; if (v.trim()) { const t = D.tr(v); if (t !== v) n.nodeValue = t; } } else attrs(n);
   }
 }
 new MutationObserver((recs) => {
-  if (LANG !== 'ru') return;
+  const D = dict(); if (!D) return;
   for (const r of recs) {
-    if (r.type === 'characterData') { if (r.target.parentElement && r.target.parentElement.closest('[translate=no]')) continue; const t = RU.tr(r.target.nodeValue); if (t !== r.target.nodeValue) r.target.nodeValue = t; }
-    else r.addedNodes.forEach((n) => { if (n.nodeType === 1) { if (!n.closest('[translate=no]')) trTree(n); } else if (n.nodeType === 3 && n.nodeValue.trim()) { const t = RU.tr(n.nodeValue); if (t !== n.nodeValue) n.nodeValue = t; } });
+    if (r.type === 'characterData') { if (r.target.parentElement && r.target.parentElement.closest('[translate=no]')) continue; const t = D.tr(r.target.nodeValue); if (t !== r.target.nodeValue) r.target.nodeValue = t; }
+    else r.addedNodes.forEach((n) => { if (n.nodeType === 1) { if (!n.closest('[translate=no]')) trTree(n); } else if (n.nodeType === 3 && n.nodeValue.trim()) { const t = D.tr(n.nodeValue); if (t !== n.nodeValue) n.nodeValue = t; } });
   }
 }).observe(document.body, { childList: true, subtree: true, characterData: true });
 
@@ -61,20 +63,35 @@ function getPos() {
     navigator.geolocation.getCurrentPosition((p) => res({ lat: p.coords.latitude, lng: p.coords.longitude }), () => rej(new Error('Joylashuvga ruxsat berilmadi')), { timeout: 9000, maximumAge: 60000 });
   });
 }
-async function uploadPhoto(bizId, file) {
+async function resizeJpeg(file) {
   const bmp = await createImageBitmap(file);
   const sc = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas'); c.width = Math.round(bmp.width * sc); c.height = Math.round(bmp.height * sc);
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); // qayta chizish EXIF/GPS ma'lumotlarini olib tashlaydi
-  const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
+  return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
+}
+async function uploadBlob(path, blob) {
   const headers = { 'content-type': 'image/jpeg', 'x-lang': LANG };
   if (tg && tg.initData) headers.authorization = 'tma ' + tg.initData; else if (QS.get('dev')) headers['x-dev-user'] = QS.get('dev');
-  const r = await fetch(`/api/owner/businesses/${bizId}/photos`, { method: 'POST', headers, body: blob });
+  const r = await fetch('/api' + path, { method: 'POST', headers, body: blob });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'Xatolik');
   return j;
 }
-const photoUrl = (f) => `/uploads/${encodeURIComponent(f)}`;
+const uploadPhoto = async (bizId, file) => uploadBlob(`/owner/businesses/${bizId}/photos`, await resizeJpeg(file));
+const photoUrl = (f) => (/^https?:\/\//.test(f) ? f : `/uploads/${encodeURIComponent(f)}`);
+function reportErr(message, stack) { if (reportErr.n++ > 5) return; api('POST', '/client-error', { message, stack, url: location.pathname }).catch(() => {}); }
+reportErr.n = 0;
+addEventListener('error', (e) => reportErr(e.message, e.error && e.error.stack));
+addEventListener('unhandledrejection', (e) => reportErr(String((e.reason && e.reason.message) || e.reason), e.reason && e.reason.stack));
+function fmtNext(ts) { const d = ymd(ts), t = hhmm(ts); if (d === S.today) return `Bugun ${t}`; if (d === addDay(S.today, 1)) return `Ertaga ${t}`; return `${DS[(new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7]} ${t}`; }
+function loadLeaflet() {
+  if (window.L) return Promise.resolve();
+  return new Promise((res, rej) => {
+    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/vendor/leaflet/leaflet.css'; document.head.appendChild(l);
+    const s = document.createElement('script'); s.src = '/vendor/leaflet/leaflet.js'; s.onload = res; s.onerror = () => rej(new Error('Xarita yuklanmadi')); document.head.appendChild(s);
+  });
+}
 
 async function api(method, path, body) {
   const headers = { 'content-type': 'application/json' };
@@ -215,7 +232,7 @@ function bizCard(b) {
       <span class="bc-rate">${b.rating ? '★ ' + b.rating.toFixed(1) + (b.rating_count ? ` · ${b.rating_count}` : '') : '✨ Yangi'}</span></div>
     <div class="bc-body"><div class="row between"><h3>${esc(b.name)}${vf(b)}</h3>${openPill(b)}</div>
       <div class="small muted" style="margin-top:3px">${esc(b.cat_name)}${b.city ? ' · ' + esc(b.city) : ''}${b.distance_km != null ? ` · 📍 ${b.distance_km} km` : ''}</div>
-      ${b.min_price !== null ? `<div class="small muted" style="margin-top:6px">${money(b.min_price)} dan</div>` : ''}</div></div>`;
+      <div class="row small wrap" style="margin-top:8px;gap:8px">${b.min_price !== null ? `<span class="muted">${money(b.min_price)} dan</span>` : ''}${b.next_ts ? `<span class="pill soon">⚡ ${fmtNext(b.next_ts)}</span>` : ''}</div></div></div>`;
 }
 const promoCard = (b) => `<div class="promo" data-a="biz" data-id="${b.id}" ${b.cover ? `style="background-image:linear-gradient(180deg,rgba(0,0,0,.05),rgba(0,0,0,.6)),url(${photoUrl(b.cover)});background-size:cover;background-position:center"` : gs(b.category_id)}><span class="big">${b.cover ? '' : esc(b.emoji || b.cat_emoji)}</span><span class="badge">Reklama</span><b>${esc(b.name)}${vf(b)}</b><span>${b.rating ? '★ ' + b.rating.toFixed(1) + ' · ' : ''}${b.min_price !== null ? money(b.min_price) + ' dan' : esc(b.cat_name)}</span></div>`;
 const grp = (rows, id = '') => `<div class="group" ${id ? `id="${id}"` : ''}>${rows}</div>`;
@@ -232,6 +249,7 @@ V.home = async () => {
   const greet = hr < 5 ? 'Xayrli tun' : hr < 12 ? 'Xayrli tong' : hr < 18 ? 'Xayrli kun' : 'Xayrli kech';
   app.innerHTML = `<div class="hero"><i class="orb o1"></i><i class="orb o2"></i><i class="orb o3"></i><div class="fl"><span>💈</span><span>🩺</span></div><div class="hero-in"><p>${greet}</p><h1>${esc(S.me.user.first_name)} 👋</h1><p>Qaysi xizmat kerak? Bir necha soniyada bron qiling.</p>
   <form class="search" data-form="search"><input name="q" placeholder="Xizmat yoki biznes qidirish" maxlength="60" autocomplete="off" enterkeyhint="search"></form></div></div>
+  <div class="chips" style="margin-top:12px"><span class="chip" data-a="openMap">🗺 Xaritada ko'rish</span><span class="chip" data-a="nearHome">📍 Yaqin atrofda</span><span class="chip" data-a="myPkgs">🎟 Abonementlarim</span></div>
   <h2>Kategoriyalar</h2><div class="cats" id="cats">${cats.map((c, i) => `<div class="cat" data-a="cat" data-id="${esc(c.id)}" ${i > 6 ? 'data-more hidden' : ''}><div class="e" ${gs(c.id)}>${c.emoji}</div>${esc(c.name.split(' / ')[0])}</div>`).join('')}<div class="cat" data-a="allcats"><div class="e" style="--g:var(--card2);box-shadow:var(--shadow)">⋯</div>Barchasi</div></div>
   ${ads.length ? `<h2>🚀 Tavsiya etiladi</h2><div class="car">${ads.map(promoCard).join('')}</div>` : ''}
   <h2>🏆 Reytingda yetakchilar</h2>${rest.length ? blist(rest.map(bizCard).join('')) : empty('🏪', "Hozircha bizneslar yo'q.<br>Birinchi bo'lib o'z biznesingizni qo'shing:<br>Profil → Biznes rejimi")}`;
@@ -257,13 +275,16 @@ V.biz = async ({ id, tab = 'svc' }) => {
   const tel = b.phone ? esc(b.phone.replace(/[^\d+]/g, '')) : '';
   const priceHtml = (s) => (s.discount === 'loyalty' ? '<span class="price" style="color:var(--ok)">🎁 Bepul</span>' : s.final_price !== s.price ? `<div style="text-align:right"><div class="old">${money(s.price)}</div><div class="price" style="color:var(--bad)">${money(s.final_price)}</div></div>` : `<div class="price">${money(s.price)}</div>`);
   const banner = `${b.promo_percent ? `<div class="deal"><b>🔥 ${esc(b.promo_title || 'Aksiya')} · −${b.promo_percent}%</b><div class="small">${b.promo_first_only ? 'Birinchi tashrif uchun' : 'Barcha xizmatlarga'}${b.promo_until ? ` · ${dmy(b.promo_until - 1)} gacha` : ''}</div></div>` : ''}
-    ${b.loyalty ? `<div class="card"><b>🎁 Sodiqlik dasturi</b><div class="small muted">Har ${b.loyalty.every}-tashrif bepul</div><div class="dots">${Array.from({ length: b.loyalty.every }, (_, i) => `<i class="${i < b.loyalty.done ? 'on' : ''}"></i>`).join('')}</div></div>` : ''}`;
+    ${b.loyalty ? `<div class="card"><b>🎁 Sodiqlik dasturi</b><div class="small muted">Har ${b.loyalty.every}-tashrif bepul</div><div class="dots">${Array.from({ length: b.loyalty.every }, (_, i) => `<i class="${i < b.loyalty.done ? 'on' : ''}"></i>`).join('')}</div></div>` : ''}
+    ${b.my_packages.length ? `<div class="card" style="border-color:var(--acc)"><b>🎟 Sizda abonement bor</b><div class="small muted">${esc(b.my_packages[0].name)} — ${b.my_packages[0].remaining} ta tashrif qoldi</div></div>` : ''}`;
   const staffRow = b.staff.length ? `<h2>👤 Ustalar</h2><div class="car2">${b.staff.map((s) => `<div class="stf"><div class="avatar" style="--g:linear-gradient(135deg,#5e5ce6,#0a84ff);color:#fff;font-weight:800">${esc(s.emoji || (s.name[0] || '?').toUpperCase())}</div><b>${esc(s.name)}</b><span class="small muted">${esc(s.role)}</span>${s.rating_count ? `<span class="rating small">★ ${(s.rating).toFixed(1)}</span>` : '<span class="small muted">Yangi</span>'}</div>`).join('')}</div>` : '';
+  const pkgRow = b.packages.length ? `<h2>🎟 Abonementlar</h2>${grp(b.packages.map((p) => `<div class="item"><div class="row"><div class="grow"><b>${esc(p.name)}</b><div class="small muted">${p.visits} ta tashrif · ${p.valid_days} kun amal qiladi · ${money(Math.round(p.price / p.visits))} / tashrif</div></div><div class="price">${money(p.price)}</div></div>
+    <div class="row" style="margin-top:10px;gap:8px"><button class="btn sm" data-a="buyPkg" data-id="${p.id}">Sotib olish</button><button class="btn ghost sm" data-a="buyPkg" data-id="${p.id}" data-gift="1">🎁 Sovg'a qilish</button></div></div>`).join(''))}` : '';
   const body = tab === 'svc'
-    ? `${banner}${staffRow}<h2>✂️ Xizmatlar</h2>${b.services.length ? grp(b.services.map((s) => `<div class="item svc"><div class="grow"><b>${esc(s.name)}</b><div class="small muted">⏱ ${s.duration_min} daqiqa</div></div>${priceHtml(s)}<button class="btn sm" data-a="book" data-id="${s.id}">Bron</button></div>`).join('')) : '<div class="card muted">Xizmatlar hali qo\'shilmagan</div>'}${b.deposit_percent ? `<p class="small muted">💳 Bron uchun ${b.deposit_percent}% depozit olinadi</p>` : ''}`
+    ? `${banner}${staffRow}<h2>✂️ Xizmatlar</h2>${b.services.length ? grp(b.services.map((s) => `<div class="item svc"><div class="grow"><b>${esc(s.name)}</b><div class="small muted">⏱ ${s.duration_min} daqiqa</div></div>${priceHtml(s)}<button class="btn sm" data-a="book" data-id="${s.id}">Bron</button></div>`).join('')) : '<div class="card muted">Xizmatlar hali qo\'shilmagan</div>'}${pkgRow}${b.deposit_percent ? `<p class="small muted">💳 Bron uchun ${b.deposit_percent}% depozit olinadi</p>` : ''}`
     : tab === 'rev'
       ? `<div class="card">${total ? `<div class="row" style="gap:18px;margin-bottom:10px"><div style="text-align:center"><div style="font-size:44px;font-weight:800;line-height:1">${b.rating.toFixed(1)}</div><div class="rating">${'★'.repeat(Math.round(b.rating))}</div><div class="small muted">${total} baho</div></div><div class="grow">${[5, 4, 3, 2, 1].map((n) => { const c = (b.dist.find((d) => d.rating === n) || { c: 0 }).c; return `<div class="row small" style="margin-bottom:3px;gap:6px"><span style="width:12px">${n}</span><div class="bar"><i style="width:${(c / total) * 100}%"></i></div></div>`; }).join('')}</div></div>` : ''}
-        ${b.reviews.map((r) => `<div style="padding:12px 0;border-top:.5px solid var(--sep)"><div class="row between"><b>${esc(r.first_name)}</b><span class="rating">${'★'.repeat(r.rating)}<span style="opacity:.25">${'★'.repeat(5 - r.rating)}</span></span></div>${r.staff_name ? `<div class="small muted">👤 ${esc(r.staff_name)}</div>` : ''}${r.comment ? `<div style="margin-top:2px">${esc(r.comment)}</div>` : ''}${r.reply ? `<div class="small" style="margin:8px 0 0;padding:8px 10px;border-radius:12px;background:var(--card2)"><b>Biznes javobi</b><br>${esc(r.reply)}</div>` : ''}<div class="row between small muted" style="margin-top:2px"><span>${dmy(r.created_at)}</span><button class="fav" style="font-size:14px" data-a="report" data-t="review" data-id="${r.id}" aria-label="Shikoyat">🚩</button></div></div>`).join('') || empty('💬', "Hali sharhlar yo'q. Birinchi bo'ling!")}</div>`
+        ${b.reviews.map((r) => `<div style="padding:12px 0;border-top:.5px solid var(--sep)"><div class="row between"><b>${esc(r.first_name)}</b><span class="rating">${'★'.repeat(r.rating)}<span style="opacity:.25">${'★'.repeat(5 - r.rating)}</span></span></div>${r.staff_name ? `<div class="small muted">👤 ${esc(r.staff_name)}</div>` : ''}${r.comment ? `<div style="margin-top:2px">${esc(r.comment)}</div>` : ''}${r.photo ? `<img class="rvph" src="${photoUrl(r.photo)}" loading="lazy" alt="" data-a="rphoto" data-f="${esc(r.photo)}">` : ''}${r.reply ? `<div class="small" style="margin:8px 0 0;padding:8px 10px;border-radius:12px;background:var(--card2)"><b>Biznes javobi</b><br>${esc(r.reply)}</div>` : ''}<div class="row between small muted" style="margin-top:2px"><span>${dmy(r.created_at)}</span><button class="fav" style="font-size:14px" data-a="report" data-t="review" data-id="${r.id}" aria-label="Shikoyat">🚩</button></div></div>`).join('') || empty('💬', "Hali sharhlar yo'q. Birinchi bo'ling!")}</div>`
       : `<div class="card">${b.description ? `<p style="margin-top:0">${esc(b.description)}</p>` : ''}${b.address ? `<div>📍 ${esc(b.address)}</div>` : ''}${tel ? `<div style="margin-top:6px">📞 <a href="tel:${tel}">${esc(b.phone)}</a></div>` : ''}
         <h2 style="margin-top:18px">🕒 Ish vaqti</h2><table class="hours">${b.hours.map((h) => `<tr><td>${DAYS[h.weekday]}</td><td>${h.is_off ? 'Dam olish' : `<b>${h.open} – ${h.close}</b>${h.break_start ? ` <span class="muted">· tanaffus ${h.break_start}–${h.break_end}</span>` : ''}`}</td></tr>`).join('')}</table>
         <p class="small muted">${b.auto_confirm ? '⚡ Bron darhol tasdiqlanadi' : '⏳ Bron biznes tasdiqlagandan keyin kuchga kiradi'}<br>↩️ Boshlanishiga ${b.cancel_before_min} daqiqa qolguncha bekor qilish yoki ko'chirish mumkin</p>
@@ -274,27 +295,40 @@ V.biz = async ({ id, tab = 'svc' }) => {
     <h1>${esc(b.name)}</h1><div class="sub">${esc(b.cat_name)}${b.city ? ' · ' + esc(b.city) : ''}</div></div>
   <div class="pull"><div class="stat3"><div><b>${b.rating ? b.rating.toFixed(1) : '—'}</b><span>Reyting</span></div><div><b>${total}</b><span>Sharhlar</span></div><div><b>${b.open_now ? '🟢' : '⚪'}</b><span>${b.open_now ? 'Ochiq' : 'Yopiq'}</span></div></div>
   <div class="actions"><button class="act" data-a="share" data-id="${b.id}"><i>📤</i>Ulashish</button>${tel ? `<a class="act" href="tel:${tel}"><i>📞</i>Qo'ng'iroq</a>` : ''}${b.address ? `<a class="act" target="_blank" rel="noopener" href="${b.lat != null ? `https://yandex.com/maps/?pt=${b.lng},${b.lat}&z=16&l=map` : `https://yandex.com/maps/?text=${encodeURIComponent(b.address + ' ' + b.city)}`}"><i>📍</i>Xarita</a>` : ''}</div></div>
+  ${b.next_ts ? `<div class="nextc clickable" data-a="bookNext"><div><div class="small muted">⚡ Eng yaqin bo'sh vaqt</div><b style="font-size:18px">${fmtNext(b.next_ts)}</b></div><span class="btn sm">Bron</span></div>` : ''}
   ${b.photos.length > 1 ? `<div class="gal">${b.photos.map((p, i) => `<img src="${photoUrl(p.file)}" loading="lazy" alt="" data-a="photo" data-i="${i}">`).join('')}</div>` : ''}
   <div class="tabs2">${[['svc', 'Xizmatlar'], ['rev', `Sharhlar${total ? ' (' + total + ')' : ''}`], ['info', "Ma'lumot"]].map(([k, t]) => `<button class="${tab === k ? 'on' : ''}" data-a="bizTab" data-k="${k}">${t}</button>`).join('')}</div>${body}`;
   S.cur.params = { id, tab };
 };
 
 /* --- Bron qilish --- */
+function bkTotals() {
+  const bk = S.bk, dur = bk.svcs.reduce((n, s) => n + s.duration_min, 0);
+  const price = bk.pkg ? 0 : bk.svcs[0].discount === 'loyalty' ? 0 : bk.svcs.reduce((n, s) => n + (s.final_price !== undefined ? s.final_price : s.price), 0);
+  return { dur, price };
+}
+function updSum() {
+  const t = bkTotals(), el = $('#bkSum'); if (!el) return;
+  el.textContent = `${S.bk.svcs.map((s) => s.name).join(' + ')} · ⏱ ${t.dur} daq · ${t.price ? money(t.price) : '🎁 Bepul'}`;
+}
 function bookSheet(svc, date, resId = 0, staff0 = 0) {
   const b = S.biz;
-  const bk = (S.bk = { svc, date: date || S.today, ts: null, slots: [], res: resId, staff: staff0 });
+  const bk = (S.bk = { svc, svcs: [svc], date: date || S.today, ts: null, slots: [], res: resId, staff: staff0, pkg: 0 });
   const dates = Array.from({ length: Math.min(b.max_days_ahead, 30) + 1 }, (_, i) => addDay(S.today, i));
   const wd = (d) => (new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7;
   const isOff = (d) => (b.hours.find((h) => h.weekday === wd(d)) || {}).is_off || (b.closed || []).includes(d);
   if (isOff(bk.date)) bk.date = dates.find((d) => !isOff(d)) || bk.date;
-  const fp = svc.final_price !== undefined ? svc.final_price : svc.price;
-  openSheet(`<h2>${resId ? "🔄 Vaqtni o'zgartirish" : esc(svc.name)}</h2><div class="small muted">${esc(b.name)} · ⏱ ${svc.duration_min} daq · ${svc.discount === 'loyalty' ? '🎁 Bepul' : money(fp)}</div>
+  const pk = b.my_packages && b.my_packages[0];
+  openSheet(`<h2>${resId ? "🔄 Vaqtni o'zgartirish" : 'Bron qilish'}</h2><div class="small muted"><b>${esc(b.name)}</b></div><div class="small muted" id="bkSum"></div>
+  ${!resId && b.services.length > 1 ? `<label>Yana xizmat qo'shish</label><div class="chips" id="extraChips">${b.services.filter((s) => s.id !== svc.id).map((s) => `<span class="chip" data-a="toggleSvc" data-id="${s.id}">➕ ${esc(s.name)}</span>`).join('')}</div>` : ''}
+  ${!resId && pk ? `<label class="switch"><span>🎟 Abonementdan foydalanish (${pk.remaining} ta qoldi)</span><input type="checkbox" data-a="togglePkg"></label>` : ''}
   ${b.staff.length && !resId ? `<label>Usta</label><div class="chips" id="staffChips"><span class="chip on" data-a="pickStaff" data-id="0">Istalgan usta</span>${b.staff.map((s) => `<span class="chip" data-a="pickStaff" data-id="${s.id}">${esc(s.emoji || '👤')} ${esc(s.name)}</span>`).join('')}</div>` : ''}
   <label>Sana</label><div class="days">${dates.map((d) => { const p = dayParts(d); return `<div class="day ${d === bk.date ? 'on' : ''} ${isOff(d) ? 'off' : ''}" data-a="pickDate" data-d="${d}"><span>${DS[(new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7]}</span><b>${p.n}</b><span>${MON[p.m - 1]}</span></div>`; }).join('')}</div>
   <label>Bo'sh vaqtlar</label><div id="slots" class="muted">Yuklanmoqda…</div>
   ${resId ? '' : `<label>Izoh (ixtiyoriy)</label><input id="note" maxlength="300" placeholder="Masalan: 2 kishi bo'lamiz">`}
-  ${!resId && b.deposit_percent && fp > 0 ? `<p class="small muted">💳 Tasdiqlash uchun ${b.deposit_percent}% depozit (${money(Math.round((fp * b.deposit_percent) / 100))}) to'lanadi</p>` : ''}
+  ${!resId && b.deposit_percent ? `<p class="small muted" id="depNote">💳 Tasdiqlash uchun ${b.deposit_percent}% depozit to'lanadi</p>` : ''}
   <button class="btn hero block" id="confirmBtn" data-a="confirmBook" disabled style="margin-top:16px">Vaqtni tanlang</button>`);
+  updSum();
   document.querySelector('.day.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
   loadSlots();
 }
@@ -302,7 +336,7 @@ const loadSlots = guard(async () => {
   const bk = S.bk;
   const box = $('#slots'); if (!box) return;
   box.innerHTML = '<div class="sk" style="height:48px"></div>';
-  const slots = await api('GET', `/businesses/${S.biz.id}/slots?service=${bk.svc.id}&date=${bk.date}${bk.res ? '&exclude=' + bk.res : ''}${bk.staff ? '&staff=' + bk.staff : ''}`);
+  const slots = await api('GET', `/businesses/${S.biz.id}/slots?services=${bk.svcs.map((s) => s.id).join(',')}&date=${bk.date}${bk.res ? '&exclude=' + bk.res : ''}${bk.staff ? '&staff=' + bk.staff : ''}`);
   if (S.bk !== bk || !$('#slots')) return;
   bk.slots = slots; bk.ts = null;
   const free = slots.some((s) => s.available);
@@ -342,12 +376,74 @@ V.bookings = async ({ tab = 'up' } = {}) => {
   S.cur.params = { tab };
 };
 function reviewSheet(id, rating = 0) {
-  S.rv = { id, rating };
+  S.rv = { id, rating }; S.rvFile = null;
   openSheet(`<h2 style="margin-top:0;text-align:center">Xizmatni baholang</h2><div class="stars">${[1, 2, 3, 4, 5].map((n) => `<button data-a="star" data-n="${n}" class="${n <= rating ? 'on' : ''}">⭐</button>`).join('')}</div>
-  <textarea id="comment" maxlength="500" placeholder="Fikringizni yozing (ixtiyoriy)"></textarea><button class="btn block" style="margin-top:12px" data-a="sendReview">Yuborish</button>`);
+  <textarea id="comment" maxlength="500" placeholder="Fikringizni yozing (ixtiyoriy)"></textarea>
+  <label class="btn ghost block" style="margin-top:10px">📷 Rasm qo'shish<input type="file" accept="image/*" hidden data-a="rvph"></label><div class="small muted" id="rvPhName" style="text-align:center;margin-top:4px"></div>
+  <button class="btn block" style="margin-top:12px" data-a="sendReview">Yuborish</button>`);
 }
 
 /* ---------- Profil ---------- */
+V.map = async () => {
+  const qs = S.pos ? `&lat=${S.pos.lat}&lng=${S.pos.lng}` : '';
+  const rows = await api('GET', '/businesses?geo=1&limit=150' + qs);
+  app.innerHTML = `${backBtn()}<h1>🗺 Xarita</h1><div class="row" style="margin-bottom:12px"><span class="chip" data-a="mapNear">📍 Mening joylashuvim</span><span class="muted small">${rows.length} ta biznes</span></div><div id="map" class="mapbox"></div><div id="mapcard"></div>`;
+  if (!rows.length) { $('#map').outerHTML = empty('🗺', "Hali hech bir biznes joylashuvini belgilamagan"); return; }
+  await loadLeaflet();
+  const m = L.map('map', { zoomControl: false }).setView(S.pos ? [S.pos.lat, S.pos.lng] : [rows[0].lat, rows[0].lng], 12);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(m);
+  const pts = [];
+  rows.forEach((b) => {
+    L.marker([b.lat, b.lng], { icon: L.divIcon({ className: 'pin', html: `<span class="${b.promoted ? 'pr' : ''}"><i>${esc(b.emoji || b.cat_emoji)}</i></span>`, iconSize: [44, 52], iconAnchor: [22, 52] }) }).addTo(m)
+      .on('click', () => { $('#mapcard').innerHTML = blist(bizCard(b)); reveal($('#mapcard')); haptic(); });
+    pts.push([b.lat, b.lng]);
+  });
+  if (S.pos) L.circleMarker([S.pos.lat, S.pos.lng], { radius: 9, color: '#fff', weight: 3, fillColor: '#3d8bff', fillOpacity: 1 }).addTo(m);
+  else if (pts.length > 1) m.fitBounds(pts, { padding: [36, 36], maxZoom: 15 });
+  setTimeout(() => m.invalidateSize(), 350);
+};
+
+const pkgCard = (r) => {
+  const left = r.expires_at ? Math.max(0, Math.ceil((r.expires_at - Math.floor(Date.now() / 1000)) / 86400)) : null;
+  return `<div class="card"><div class="row between"><b class="clickable" data-a="biz" data-id="${r.business_id}">${esc(r.emoji)} ${esc(r.biz_name)}</b>${r.status === 'pending' ? `<span class="st pending">To'lov kutilmoqda</span>` : r.gift && !r.redeemed ? '<span class="badge">Sovg\'a</span>' : `<span class="st confirmed">${r.remaining}/${r.visits}</span>`}</div>
+    <div style="margin-top:4px">🎟 ${esc(r.name)}</div>
+    <div class="dots">${Array.from({ length: Math.min(r.visits, 12) }, (_, i) => `<i class="${i < r.visits - r.remaining ? 'on' : ''}"></i>`).join('')}</div>
+    <div class="small muted" style="margin-top:6px">${r.status === 'active' ? `${r.remaining} ta tashrif qoldi${left !== null ? ` · ${left} kun amal qiladi` : ''}` : "Biznes to'lovni tasdiqlashini kuting"}</div>
+    ${r.code ? `<div class="codebox"><div class="small muted">🎁 Sovg'a kodi — do'stingizga yuboring</div><b>${esc(r.code)}</b><div class="row" style="gap:8px;margin-top:8px"><button class="btn sm" data-a="shareCode" data-c="${esc(r.code)}" data-n="${esc(r.name)}">📤 Yuborish</button><button class="btn ghost sm" data-a="copyRef" data-l="${esc(r.code)}">Nusxalash</button></div></div>` : ''}
+    ${r.status === 'active' && (!r.gift || r.redeemed) ? `<button class="btn ghost sm" style="margin-top:10px" data-a="biz" data-id="${r.business_id}">📅 Bron qilish</button>` : ''}</div>`;
+};
+V.packages = async () => {
+  const rows = await api('GET', '/my/packages');
+  app.innerHTML = `${backBtn()}<h1>🎟 Abonementlarim</h1>
+  <form class="card" data-form="redeem"><b>🎁 Sovg'a kodini kiritish</b><div class="row" style="margin-top:10px"><input name="code" placeholder="8 belgili kod" maxlength="12" autocomplete="off" style="text-transform:uppercase;letter-spacing:2px;font-weight:700"><button class="btn sm">Kiritish</button></div></form>
+  ${rows.map(pkgCard).join('') || empty('🎟', "Abonementlaringiz yo'q.<br>Bizneslar sahifasida «Abonementlar» bo'limidan sotib oling")}`;
+};
+
+const FAQ = [
+  ['Bron qanday qilinadi?', 'Biznesni tanlang → xizmat (kerak bo\'lsa bir nechta) → sana va vaqt → «Bron qilish». Tasdiqlangach bot sizga xabar yuboradi va 1 soat oldin eslatadi.'],
+  ['Bronni bekor qilish yoki ko\'chirish mumkinmi?', 'Ha. «Bronlarim» bo\'limida «Ko\'chirish» yoki «Bekor» tugmasini bosing. Biznes belgilagan muddatdan keyin (masalan, boshlanishiga 60 daqiqa qolganda) bekor qilib bo\'lmaydi.'],
+  ['Kerakli vaqt band bo\'lsa nima qilaman?', '«Bo\'sh joy chiqsa xabar bering» tugmasini bosing. Kimdir bronni bekor qilsa, bot sizga darhol yozadi.'],
+  ['Depozit nima?', 'Ba\'zi bizneslar bron uchun avans oladi. U xizmat narxidan ushlab qolinadi. To\'lov 10 daqiqa ichida qilinishi kerak, aks holda bron bekor bo\'ladi. Bekor qilinganda qaytarish biznes bilan kelishiladi.'],
+  ['Abonement va sovg\'a sertifikati nima?', 'Abonement — bir necha tashrifni oldindan, arzonroq narxda sotib olish. «Sovg\'a qilish» ni tanlasangiz, kod olasiz — uni do\'stingizga yuboring, u Profil → Abonementlarim bo\'limida kiritadi.'],
+  ['Biznesimni qanday qo\'shaman?', 'Profil → «Biznes rejimiga o\'tish» → «Yangi biznes». Ma\'lumot, xizmat va ish vaqtini kiriting — shundan so\'ng mijozlarga ko\'rinadi.'],
+  ['Pro obuna nima beradi?', 'Ko\'proq biznes, usta va rasm, hamda aksiya, sodiqlik dasturi va depozit imkoniyatlari. To\'lov Telegram Stars orqali.'],
+  ['Reklama qanday ishlaydi?', 'Reklama biznesingizni kategoriya va bosh sahifada eng tepada ko\'rsatadi. Biznes → Reklama bo\'limida muddatni tanlab, Telegram Stars bilan to\'laysiz. Do\'st taklif qilsangiz bonus kunlar ham olasiz.'],
+  ['Ma\'lumotlarim xavfsizmi?', 'Telefon raqamingiz faqat bron qilgan biznesga ko\'rinadi. Rasmlar tozalanadi (joylashuv ma\'lumoti o\'chiriladi). Hisobingizni o\'chirish uchun qo\'llab-quvvatlashga yozing.'],
+];
+V.help = async () => {
+  app.innerHTML = `${backBtn()}<h1>❓ Yordam</h1>${FAQ.map(([q, a]) => `<details><summary>${q}</summary><div>${a}</div></details>`).join('')}
+  ${S.me.support ? `<a class="btn block" style="margin-top:6px" target="_blank" rel="noopener" href="https://t.me/${esc(S.me.support)}">💬 Qo'llab-quvvatlashga yozish</a>` : ''}`;
+};
+
+V.o_ledger = async () => {
+  const d = await api('GET', '/owner/ledger');
+  const so = (n) => `${Number(n).toLocaleString('ru-RU')} so'm`;
+  app.innerHTML = `${backBtn()}<h1>💰 Hisob</h1><div class="grid2" style="margin-bottom:12px"><div class="kpi g"><b>${so(d.balance)}</b><span>Hisobingizda</span></div><div class="kpi"><b>${so(d.gross)}</b><span>Jami tushum</span></div><div class="kpi"><b>${so(d.fees)}</b><span>Komissiya (${d.commission}%)</span></div><div class="kpi"><b>${so(d.paid)}</b><span>O'tkazib berilgan</span></div></div>
+  <p class="small muted">Depozit va abonement to'lovlari platforma orqali qabul qilinadi. Komissiya ushlab qolingach, qoldiq sizga o'tkazib beriladi.</p>
+  <h2>Oxirgi to'lovlar</h2>${d.items.length ? grp(d.items.map((i) => `<div class="item row between"><div><b>${i.kind === 'deposit' ? '💳 Depozit' : '🎟 Abonement'}</b><div class="small muted">${esc(i.biz_name)} · ${dmy(i.created_at)}</div></div><div style="text-align:right"><b>${so(i.amount)}</b>${i.refunded ? '<div class="small" style="color:var(--bad)">Qaytarilgan</div>' : i.fee ? `<div class="small muted">−${so(i.fee)}</div>` : ''}</div></div>`).join('')) : empty('💳', "To'lovlar hali yo'q")}
+  ${d.payouts.length ? `<h2>O'tkazmalar</h2>${grp(d.payouts.map((p) => `<div class="item row between"><div><b>💸 ${so(p.amount)}</b><div class="small muted">${esc(p.biz_name)}${p.note ? ' · ' + esc(p.note) : ''}</div></div><span class="small muted">${dmy(p.created_at)}</span></div>`).join(''))}` : ''}`;
+};
+
 const proUntil = () => dmy(S.me.user.pro_until);
 V.profile = async () => {
   S.me = await api('GET', '/me');
@@ -358,10 +454,11 @@ V.profile = async () => {
   <button class="btn block" data-a="mode" data-m="${S.mode === 'owner' ? 'client' : 'owner'}">${S.mode === 'owner' ? '👤 Mijoz rejimiga qaytish' : "🏢 Biznes rejimiga o'tish"}</button></div>
   ${S.mode === 'owner' ? proCard() : ''}
   <form class="card" data-form="profile"><h3>Ma'lumotlarim</h3><label>Telefon</label><input name="phone" value="${esc(u.phone)}" maxlength="20" inputmode="tel" placeholder="+998 90 123 45 67"><label>Shahar</label><input name="city" value="${esc(u.city)}" maxlength="60" placeholder="Toshkent">
-  <label>Til / Язык</label><div class="tabs2" style="margin:0 0 12px"><button type="button" class="${LANG === 'uz' ? 'on' : ''}" data-a="lang" data-l="uz" translate="no">🇺🇿 O'zbekcha</button><button type="button" class="${LANG === 'ru' ? 'on' : ''}" data-a="lang" data-l="ru" translate="no">🇷🇺 Русский</button></div><button class="btn block">Saqlash</button></form>
+  <label>Til / Language / Язык</label><div class="tabs2" style="margin:0 0 12px" translate="no"><button type="button" class="${LANG === 'uz' ? 'on' : ''}" data-a="lang" data-l="uz">🇺🇿 O'zbek</button><button type="button" class="${LANG === 'ru' ? 'on' : ''}" data-a="lang" data-l="ru">🇷🇺 Рус</button><button type="button" class="${LANG === 'en' ? 'on' : ''}" data-a="lang" data-l="en">🇬🇧 Eng</button></div><button class="btn block">Saqlash</button></form>
   <div class="card"><h3>🎁 Do'stlarni taklif qiling</h3><p class="small muted">Taklif qilgan do'stingiz o'z biznesini qo'shsa, sizga <b>+7 kun</b> bepul reklama bonusi beriladi.</p>
   <div class="row small" style="margin-bottom:10px"><span>👥 Taklif qilinganlar: <b>${S.me.referrals}</b></span><span>🎁 Bonus kunlar: <b>${u.bonus_days}</b></span></div>
   <button class="btn ghost block" data-a="shareRef">📤 Havolani ulashish</button></div>
+  <div class="group"><div class="item clickable row between" data-a="myPkgs"><span>🎟 Abonementlarim</span><span class="muted">›</span></div><div class="item clickable row between" data-a="help"><span>❓ Yordam va savollar</span><span class="muted">›</span></div>${S.me.support ? `<a class="item row between" target="_blank" rel="noopener" href="https://t.me/${esc(S.me.support)}"><span>💬 Qo'llab-quvvatlash</span><span class="muted">›</span></a>` : ''}<label class="item switch" style="margin:0"><span>🔔 Qayta bron eslatmalari</span><input type="checkbox" data-a="mkt" ${u.notify_marketing ? 'checked' : ''}></label></div>
   ${u.is_admin ? '<button class="btn ghost block" data-a="admin" style="margin-bottom:10px">🛡 Admin panel</button>' : ''}
   <div class="card small muted">🔒 Ma'lumotlaringiz faqat bron qilgan biznesga ko'rinadi. Navbat v3.0 · <a href="#" data-a="copyRef" data-l="${esc(refLink)}">taklif havolasini nusxalash</a></div>`;
 };
@@ -400,7 +497,7 @@ V.o_today = async ({ bizId, date } = {}) => {
 
 V.o_biz = async () => {
   const list = await api('GET', '/owner/businesses');
-  app.innerHTML = `<h1>🏢 Biznesim</h1>${proCard()}${list.map((b) => `<div class="card clickable" data-a="editBiz" data-id="${b.id}"><div class="row"><div class="avatar" ${gs(b.category_id)}>${esc(b.emoji || b.cat_emoji)}</div><div class="grow"><h3>${esc(b.name)}</h3><div class="small muted">${esc(b.cat_name)} · ${b.is_active ? 'Faol' : "O'chirilgan"}${b.is_blocked ? ' · 🚫 Bloklangan' : ''}</div><div class="small">${stars(b.rating)} <span class="muted">(${b.rating_count})</span> ${b.promoted ? '<span class="badge">Reklama</span>' : ''}${b.pending_count ? ` <span class="st pending">${b.pending_count} kutmoqda</span>` : ''}</div></div>›</div></div>`).join('') || empty('🏢', "Biznes yo'q")}
+  app.innerHTML = `<h1>🏢 Biznesim</h1>${proCard()}<div class="card clickable row between" data-a="ledger"><b>💰 To'lovlar va hisob</b><span class="muted">›</span></div>${list.map((b) => `<div class="card clickable" data-a="editBiz" data-id="${b.id}"><div class="row"><div class="avatar" ${gs(b.category_id)}>${esc(b.emoji || b.cat_emoji)}</div><div class="grow"><h3>${esc(b.name)}</h3><div class="small muted">${esc(b.cat_name)} · ${b.is_active ? 'Faol' : "O'chirilgan"}${b.is_blocked ? ' · 🚫 Bloklangan' : ''}</div><div class="small">${stars(b.rating)} <span class="muted">(${b.rating_count})</span> ${b.promoted ? '<span class="badge">Reklama</span>' : ''}${b.pending_count ? ` <span class="st pending">${b.pending_count} kutmoqda</span>` : ''}</div></div>›</div></div>`).join('') || empty('🏢', "Biznes yo'q")}
   <button class="btn block" data-a="newBiz">➕ Yangi biznes qo'shish</button>`;
 };
 
@@ -425,6 +522,7 @@ function bizForm(b = {}, cats = S.cats) {
   <div><label>Ish joylari (ustasiz)</label><input type="number" name="capacity" min="1" max="50" value="${b.capacity || 1}"></div></div>
   <div class="grid2"><div><label>Eng kam oldindan (daq)</label><input type="number" name="min_notice_min" min="0" max="2880" value="${b.min_notice_min ?? 30}"></div><div><label>Necha kun oldinga</label><input type="number" name="max_days_ahead" min="1" max="90" value="${b.max_days_ahead || 30}"></div></div>
   <label>Mijoz bekor qila olish muddati (boshlanishidan necha daq oldin)</label><input type="number" name="cancel_before_min" min="0" max="2880" value="${b.cancel_before_min ?? 60}">
+  <label>Qayta bron eslatmasi (kunlar, 0 = o'chiq)</label><input type="number" name="rebook_days" min="0" max="365" value="${b.rebook_days ?? 28}">
   <label class="switch"><span>Bronlarni avtomatik tasdiqlash</span><input type="checkbox" name="auto_confirm" ${b.auto_confirm !== 0 ? 'checked' : ''}></label>
   ${b.id ? `<label class="switch"><span>Mijozlarga ko'rinsin</span><input type="checkbox" name="is_active" ${b.is_active ? 'checked' : ''}></label>` : ''}
   <h3 style="margin-top:18px">👑 Aksiya, sodiqlik, depozit ${pro ? '' : '<span class="badge">PRO</span>'}</h3>
@@ -432,7 +530,7 @@ function bizForm(b = {}, cats = S.cats) {
   <div class="grid2"><div><label>Chegirma (%)</label><input type="number" name="promo_percent" min="0" max="90" value="${b.promo_percent || 0}"></div><div><label>Tugash sanasi</label><input type="date" name="promo_until" value="${b.promo_until ? new Date((b.promo_until - 1 + S.tz * 60) * 1000).toISOString().slice(0, 10) : ''}"></div></div>
   <label class="switch"><span>Faqat birinchi tashrif uchun</span><input type="checkbox" name="promo_first_only" ${b.promo_first_only ? 'checked' : ''}></label>
   <label>Sodiqlik: har necha tashrif bepul (0 = o'chiq)</label><input type="number" name="loyalty_every" min="0" max="30" value="${b.loyalty_every || 0}">
-  <label>Depozit (%, 0 = o'chiq)${S.me.payments ? '' : ' — to\'lov tizimi sozlanmagan'}</label><input type="number" name="deposit_percent" min="0" max="100" value="${b.deposit_percent || 0}">`
+  <label>Depozit (%, 0 = o'chiq)${S.me.payments ? '' : ' — to\'lov tizimi sozlanmagan'}</label><input type="number" name="deposit_percent" min="0" max="100" value="${b.deposit_percent || 0}"><p class="small muted">100% = to'liq oldindan to'lov</p>`
   : `<p class="small muted">Chegirmalar, "har 5-tashrif bepul" dasturi va bron depoziti Pro obunada ochiladi.</p><button type="button" class="btn ghost sm" data-a="proSheet">👑 Pro'ga o'tish</button>`}
   <button class="btn block" style="margin-top:16px">💾 Saqlash</button></form>`;
 }
@@ -440,7 +538,7 @@ V.o_new = async () => { if (!S.cats.length) S.cats = await api('GET', '/categori
 
 V.o_edit = async ({ id }) => {
   if (!S.cats.length) S.cats = await api('GET', '/categories');
-  const [f, me] = await Promise.all([api('GET', `/owner/businesses/${id}/full`), api('GET', '/me')]);
+  const [f, me, pend] = await Promise.all([api('GET', `/owner/businesses/${id}/full`), api('GET', '/me'), api('GET', '/owner/cpackages')]);
   S.me = me;
   const b = f.business; S.edit = f;
   const hasSvc = f.services.length;
@@ -453,6 +551,10 @@ V.o_edit = async ({ id }) => {
   <details><summary>📷 Rasmlar (${f.photos.length})</summary><div><p class="small muted" style="margin-top:0">Birinchi rasm muqova bo'ladi. ${me.pro ? '' : `Bepul tarifda ${me.limits.freePhotos} tagacha.`}</p>
   <div class="phgrid">${f.photos.map((p, i) => `<div class="ph"><img src="${photoUrl(p.file)}" alt=""><div class="row" style="gap:4px;margin-top:4px">${i ? `<button class="btn ghost sm" style="flex:1;padding:6px" data-a="phCover" data-id="${p.id}">⭐</button>` : '<span class="small muted" style="flex:1;text-align:center">Muqova</span>'}<button class="btn danger sm" style="padding:6px" data-a="phDel" data-id="${p.id}">🗑</button></div></div>`).join('')}</div>
   <input type="file" id="phIn" accept="image/jpeg,image/png,image/webp" hidden multiple><button class="btn block" style="margin-top:10px" data-a="phAdd" data-id="${b.id}">➕ Rasm qo'shish</button></div></details>
+  <details><summary>🎟 Abonementlar (${f.packages.length})${pend.length ? ` · <span class="st pending">${pend.length} kutmoqda</span>` : ''}</summary><div><p class="small muted" style="margin-top:0">Bir necha tashrifni oldindan sotish — mijozlar doimiy qaytadi. Sovg'a sertifikati sifatida ham sotiladi.</p>
+  ${pend.map((x) => `<div class="card" style="border-color:var(--warn)"><b>${esc(x.name)}</b> — ${money(x.price)}${x.gift ? ' 🎁' : ''}<div class="small muted">${esc(x.first_name)}${x.username ? ' @' + esc(x.username) : ''} · ${esc(x.biz_name)}</div><button class="btn ok sm" style="margin-top:8px" data-a="cpAct" data-id="${x.id}">✅ To'lov olindi — faollashtirish</button></div>`).join('')}
+  ${f.packages.map((p) => `<div class="svc" style="padding:8px 0"><div class="grow"><b>${esc(p.name)}</b><div class="small muted">${p.visits} ta · ${p.valid_days} kun · ${money(p.price)}</div></div><button class="btn danger sm" data-a="pkgDel" data-id="${p.id}">🗑</button></div>`).join('')}
+  <button class="btn block" style="margin-top:10px" data-a="pkgAdd">➕ Abonement qo'shish</button></div></details>
   <details><summary>🕒 Ish vaqti</summary><div>${hoursForm(f.hours, 'biz', b.id)}</div></details>
   <details><summary>🏖 Dam olish kunlari (${f.closed.length})</summary><div><p class="small muted" style="margin-top:0">Bayram yoki ta'til kunlarini yoping — shu kuni bron qabul qilinmaydi.</p>${f.closed.map((d) => `<div class="row between" style="padding:6px 0"><b>${d.split('-').reverse().join('.')}</b><button class="btn danger sm" data-a="closedDel" data-d="${d}">Olib tashlash</button></div>`).join('')}
   <form data-form="closed" class="row" style="margin-top:8px"><input type="date" name="date" min="${S.today}" required><button class="btn sm">Yopish</button></form></div></details>
@@ -482,8 +584,11 @@ V.o_stats = async ({ bizId } = {}) => {
 
 /* ---------- Admin ---------- */
 V.admin = async ({ q = '' } = {}) => {
-  const [st, list, reps] = await Promise.all([api('GET', '/admin/stats'), api('GET', '/admin/businesses?q=' + encodeURIComponent(q)), api('GET', '/admin/reports')]);
+  const [st, list, reps, fin] = await Promise.all([api('GET', '/admin/stats'), api('GET', '/admin/businesses?q=' + encodeURIComponent(q)), api('GET', '/admin/reports'), api('GET', '/admin/finance')]);
+  const so = (n) => `${Number(n).toLocaleString('ru-RU')} so'm`;
   app.innerHTML = `${backBtn()}<h1>🛡 Admin</h1><div class="grid2" style="margin-bottom:10px">${[['👤', st.users, 'Foydalanuvchi'], ['🏢', st.businesses, 'Biznes'], ['📅', st.bookings, 'Bron'], ['🆕', st.bookings_today, 'Bugungi bron'], ['🚀', st.promoted, 'Reklamadagi'], ['⭐', st.stars, 'Stars tushum']].map(([e, n, t]) => `<div class="kpi"><b>${e} ${n}</b><span>${t}</span></div>`).join('')}</div>
+  <h2>💰 Moliya</h2><div class="grid2" style="margin-bottom:10px"><div class="kpi g"><b>${so(fin.fees)}</b><span>Komissiya (${fin.commission}%)</span></div><div class="kpi"><b>${so(fin.owed)}</b><span>Bizneslarga to'lanishi kerak</span></div></div>
+  ${fin.businesses.filter((x) => x.balance > 0).map((x) => `<div class="card row between"><div><b>${esc(x.name)}</b><div class="small muted">Qoldiq: ${so(x.balance)}</div></div><button class="btn sm" data-a="aPayout" data-id="${x.id}" data-b="${x.balance}">To'lov o'tkazildi</button></div>`).join('')}
   ${reps.length ? `<h2>🚩 Shikoyatlar (${reps.length})</h2>${reps.map((r) => `<div class="card"><b>${r.target_type === 'business' ? '🏢 ' + esc(r.target?.name || '#' + r.target_id) : '⭐ Sharh: ' + esc(r.target?.comment || (r.target ? r.target.rating + '★' : '—'))}</b><div class="small muted">${esc(r.reason)}</div>
   <div class="row wrap" style="margin-top:8px;gap:8px"><button class="btn ghost sm" data-a="aRep" data-id="${r.id}" data-x="dismiss">Rad etish</button>${r.target_type === 'review' ? `<button class="btn danger sm" data-a="aRep" data-id="${r.id}" data-x="hide_review">Sharhni yashirish</button>` : `<button class="btn danger sm" data-a="aRep" data-id="${r.id}" data-x="block_business">Bloklash</button>`}</div></div>`).join('')}` : ''}
   <h2>🏢 Bizneslar</h2><form class="search" data-form="adminSearch"><input name="q" value="${esc(q)}" placeholder="Biznes nomi"></form>
@@ -533,6 +638,32 @@ const A = {
   aRep: guard(async ({ id, x }) => { await api('POST', '/admin/reports/' + id, { action: x }); A.reload(); }),
   aVerify: guard(async ({ id, v }) => { await api('POST', `/admin/businesses/${id}/verify`, { verified: v === '1' }); A.reload(); }),
   aPro: guard(async ({ id }) => { const d = prompt('Necha kun Pro?', '30'); if (!d) return; await api('POST', `/admin/users/${id}/pro`, { days: Number(d) }); toast('Berildi'); }),
+  openMap: () => push('map'),
+  nearHome: guard(async () => { S.pos = await getPos(); push('list', { sort: 'near' }); }),
+  mapNear: guard(async () => { S.pos = await getPos(); show('map'); }),
+  bookNext: () => { const svc = [...S.biz.services].sort((a, b) => a.duration_min - b.duration_min)[0]; bookSheet(svc, ymd(S.biz.next_ts)); },
+  toggleSvc: ({ id }, el) => {
+    const bk = S.bk, s = S.biz.services.find((x) => x.id === Number(id)), i = bk.svcs.findIndex((x) => x.id === s.id);
+    if (i >= 0) { bk.svcs.splice(i, 1); el.classList.remove('on'); } else { if (bk.svcs.length >= 4) return toast("Eng ko'pi bilan 4 ta xizmat"); bk.svcs.push(s); el.classList.add('on'); }
+    haptic(); updSum(); loadSlots();
+  },
+  togglePkg: (_d, el) => { S.bk.pkg = el.checked ? S.biz.my_packages[0].id : 0; updSum(); const dn = $('#depNote'); if (dn) dn.hidden = !!S.bk.pkg; },
+  buyPkg: guard(async ({ id, gift }) => {
+    const r = await api('POST', `/packages/${id}/buy`, { gift: !!gift });
+    if (r.link) { if (tg && tg.openInvoice) tg.openInvoice(r.link, (st) => { if (st === 'paid') { confetti(); toast('✅ To\'lov qabul qilindi'); setTimeout(() => push('packages'), 1500); } }); else window.open(r.link, '_blank'); }
+    else { toast("Buyurtma biznesga yuborildi. To'lovni biznesda amalga oshiring, keyin abonement faollashadi."); setTimeout(() => push('packages'), 1800); }
+  }),
+  myPkgs: () => push('packages'),
+  help: () => push('help'),
+  ledger: () => push('o_ledger'),
+  shareCode: ({ c, n }) => { const url = `https://t.me/${S.me.bot}`; const text = `🎁 Sizga sovg'a: ${n}! Kod: ${c}\nNavbat ilovasida Profil → Abonementlarim → «Kod kiritish»`; if (tg) tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`); else navigator.clipboard?.writeText(text).then(() => toast('Nusxalandi')); },
+  rphoto: ({ f }) => openSheet(`<div class="viewer"><img src="${photoUrl(f)}" alt=""></div>`),
+  rvph: (_d, el) => { S.rvFile = el.files[0] || null; $('#rvPhName').textContent = S.rvFile ? '✓ ' + S.rvFile.name.slice(0, 24) : ''; },
+  mkt: guard(async (_d, el) => { const u = S.me.user; await api('PUT', '/me', { phone: u.phone || '', city: u.city || '', notify_marketing: el.checked }); u.notify_marketing = el.checked ? 1 : 0; toast('Saqlandi ✅'); }),
+  pkgAdd: () => openSheet(`<h2>🎟 Yangi abonement</h2><form data-form="pkg"><label>Nomi</label><input name="name" required minlength="2" maxlength="60" placeholder="5 ta soch olish"><div class="grid2"><div><label>Tashriflar soni</label><input type="number" name="visits" min="2" max="100" value="5" required></div><div><label>Amal qilish (kun)</label><input type="number" name="valid_days" min="7" max="730" value="90" required></div></div><label>Narxi (so'm)</label><input type="number" name="price" min="1000" required><button class="btn block" style="margin-top:14px">Saqlash</button></form>`),
+  pkgDel: guard(async ({ id }) => { if (!(await ask("Abonement o'chirilsinmi? Sotib olinganlar saqlanadi."))) return; await api('DELETE', '/owner/packages/' + id); A.reload(); }),
+  cpAct: guard(async ({ id }) => { await api('POST', `/owner/cpackages/${id}/activate`); toast('🎟 Abonement faollashdi'); A.reload(); }),
+  aPayout: guard(async ({ id, b }) => { const a = prompt("Qancha so'm o'tkazildi?", b); if (!a) return; await api('POST', `/admin/businesses/${id}/payout`, { amount: Number(a) }); toast('Yozildi'); A.reload(); }),
   filt: guard(async ({ k }) => { const l = { ...S.list, offset: 0 }; if (k === 'sort:near') { S.pos = await getPos(); l.sort = 'near'; } else if (k === 'open') l.open = l.open ? 0 : 1; else if (k === 'rate') l.minrating = l.minrating ? 0 : 4; else l.sort = k.slice(5); haptic(); show('list', l); }),
   filt_old: ({ k }) => { const l = { ...S.list, offset: 0 }; if (k === 'open') l.open = l.open ? 0 : 1; else if (k === 'rate') l.minrating = l.minrating ? 0 : 4; else l.sort = k.slice(5); haptic(); show('list', l); },
   resch: guard(async ({ id }) => { const r = S.bkRows.find((x) => x.id === Number(id)); S.biz = await api('GET', '/businesses/' + r.business_id); bookSheet({ id: r.service_id, name: r.service_name, price: r.price, duration_min: Math.round((r.end_ts - r.start_ts) / 60) }, null, r.id); }),
@@ -550,7 +681,7 @@ const A = {
     el.disabled = true;
     try {
       const bk = S.bk;
-      const r = bk.res ? await api('POST', `/bookings/${bk.res}/reschedule`, { ts: bk.ts }) : (await api('POST', '/bookings', { business_id: S.biz.id, service_id: bk.svc.id, ts: bk.ts, note: $('#note').value, staff_id: bk.staff || 0 })).booking;
+      const r = bk.res ? await api('POST', `/bookings/${bk.res}/reschedule`, { ts: bk.ts }) : (await api('POST', '/bookings', { business_id: S.biz.id, service_ids: bk.svcs.map((x) => x.id), ts: bk.ts, note: $('#note').value, staff_id: bk.staff || 0, package_cp_id: bk.pkg || undefined })).booking;
       haptic('medium'); try { tg && tg.HapticFeedback.notificationOccurred('success'); } catch {}
       if (r.status === 'awaiting_payment') {
         S.payBk = r.id;
@@ -571,7 +702,7 @@ const A = {
   attend: guard(async ({ id, v }) => { const r = await api('POST', `/bookings/${id}/attend`, { came: v === '1' }); await show('bookings', S.cur.params); if (r.came) reviewSheet(Number(id)); }),
   review: ({ id, r }) => reviewSheet(Number(id), Number(r || 0)),
   star: ({ n }) => { S.rv.rating = Number(n); document.querySelectorAll('.stars button').forEach((b) => b.classList.toggle('on', Number(b.dataset.n) <= S.rv.rating)); haptic(); },
-  sendReview: guard(async () => { if (!S.rv.rating) return toast('Bahoni tanlang'); await api('POST', `/bookings/${S.rv.id}/review`, { rating: S.rv.rating, comment: $('#comment').value }); closeSheet(); toast('Rahmat! Bahoyingiz qabul qilindi ⭐'); if (S.cur.view === 'bookings') A.reload(); }),
+  sendReview: guard(async () => { if (!S.rv.rating) return toast('Bahoni tanlang'); await api('POST', `/bookings/${S.rv.id}/review`, { rating: S.rv.rating, comment: $('#comment').value }); if (S.rvFile) { try { await uploadBlob(`/bookings/${S.rv.id}/review-photo`, await resizeJpeg(S.rvFile)); } catch (e) { toast(e.message); } } closeSheet(); toast('Rahmat! Bahoyingiz qabul qilindi ⭐'); if (S.cur.view === 'bookings') A.reload(); }),
   mode: ({ m }) => { S.mode = m; S.stack = []; S.tab = TABS[m][0][0]; show(S.tab); },
   admin: () => push('admin'),
   newBiz: () => push('o_new'),
@@ -599,11 +730,11 @@ const A = {
 };
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-a]');
-  if (!el || el.tagName === 'SELECT' || el.tagName === 'OPTION') return;
+  if (!el || ['SELECT', 'OPTION', 'INPUT'].includes(el.tagName)) return;
   const fn = A[el.dataset.a];
   if (fn) { if (el.dataset.a !== 'fav') e.preventDefault(); fn(el.dataset, el, e); }
 });
-document.addEventListener('change', (e) => { const el = e.target.closest('select[data-a]'); if (el) A[el.dataset.a](el.dataset, el, e); });
+document.addEventListener('change', (e) => { const el = e.target.closest('select[data-a], input[data-a]'); if (el) A[el.dataset.a](el.dataset, el, e); });
 
 const F = {
   search: ({ q }) => q.trim() && push('list', { q: q.trim() }),
@@ -621,6 +752,8 @@ const F = {
     await api('PUT', form.dataset.kind === 'staff' ? `/owner/staff/${form.dataset.id}/hours` : `/owner/businesses/${form.dataset.id}/hours`, { hours });
     toast('Ish vaqti saqlandi ✅'); if (form.dataset.kind === 'staff') { closeSheet(); A.reload(); }
   }),
+  pkg: guard(async (d) => { await api('POST', `/owner/businesses/${S.edit.business.id}/packages`, d); closeSheet(); A.reload(); }),
+  redeem: guard(async (d) => { await api('POST', '/packages/redeem', { code: d.code }); confetti(); toast("🎁 Sovg'a qabul qilindi!"); A.reload(); }),
   staff: guard(async (d, form) => { const id = form.dataset.id; const base = `/owner/businesses/${S.edit.business.id}/staff`; await api(id ? 'PUT' : 'POST', id ? `/owner/staff/${id}` : base, d); closeSheet(); A.reload(); }),
   report: guard(async (d, form) => { await api('POST', '/reports', { type: form.dataset.t, id: Number(form.dataset.id), reason: d.reason }); closeSheet(); toast("Shikoyat yuborildi. Rahmat! 🙏"); }),
   reply: guard(async (d, form) => { await api('POST', `/owner/reviews/${form.dataset.id}/reply`, { reply: d.reply }); closeSheet(); A.reload(); }),
@@ -648,4 +781,5 @@ document.addEventListener('submit', (e) => {
   if (biz && S.mode === 'client') push('biz', { id: Number(biz) });
   else if (QS.get('review')) { S.tab = 'bookings'; show('bookings').then(() => reviewSheet(Number(QS.get('review')))); }
   else if (QS.get('admin') && S.me.user.is_admin) push('admin');
+  else if (QS.get('packages')) push('packages');
 })();

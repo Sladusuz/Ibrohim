@@ -6,12 +6,14 @@ import rateLimit from 'express-rate-limit';
 import { config } from './config.js';
 import { db } from './db.js';
 import { authMiddleware } from './auth.js';
-import { api as tgApi, notifyAdmins, send, esc } from './tg.js';
+import { api as tgApi, notifyAdmins, send, esc, appButton } from './tg.js';
+import { putImage, removeImage } from './storage.js';
+import { captureError } from './monitor.js';
 import { botUsername, applyPromotion } from './bot.js';
 import { nowSec, todayStr, addDays, dayStart, validDate, validHHMM, toMin } from './time.js';
 import {
   HttpError, getBusiness, computeSlots, createBooking, ownerSetStatus,
-  customerCancel, customerAttend, addReview, reschedule, isPro, priceFor, activeStaff, joinWaitlist, hideReview,
+  customerCancel, customerAttend, addReview, reschedule, isPro, priceFor, activeStaff, joinWaitlist, hideReview, nextSlot, bustNext, activatePackage,
 } from './booking.js';
 
 const fail = (s, m) => { throw new HttpError(s, m); };
@@ -46,6 +48,7 @@ function bizInput(b, user) {
   let promo_until = 0;
   if (b.promo_until) { if (!validDate(String(b.promo_until))) fail(400, "Aksiya sanasi noto'g'ri"); promo_until = dayStart(String(b.promo_until)) + 86400; }
   return {
+    rebook_days: int(b.rebook_days === undefined || b.rebook_days === '' ? config.rebookDefaultDays : b.rebook_days, 0, 365, 'Qayta eslatma'),
     lat: num(b.lat, -90, 90, 'Kenglik'), lng: num(b.lng, -180, 180, 'Uzunlik'), promo_percent, loyalty_every, deposit_percent, promo_until,
     promo_title: str(b.promo_title, 0, 60, 'Aksiya nomi'), promo_first_only: b.promo_first_only ? 1 : 0,
     category_id, name: str(b.name, 2, 60, 'Nomi'), description: str(b.description, 0, 600, 'Tavsif'),
@@ -69,7 +72,7 @@ const openNowSql = () => {
 const LIST_SQL = (uid, now, lang = 'uz') => ({
   sql: `SELECT b.id,b.name,b.description,b.address,b.city,b.phone,b.emoji,b.category_id,b.rating_sum,b.rating_count,
   b.lat,b.lng,b.verified,
-  ${lang === 'ru' ? "CASE WHEN c.name_ru<>'' THEN c.name_ru ELSE c.name END" : 'c.name'} AS cat_name, c.emoji AS cat_emoji, ${SCORE} AS score,
+  ${catCol(lang)} AS cat_name, c.emoji AS cat_emoji, ${SCORE} AS score,
   (SELECT file FROM photos p WHERE p.business_id=b.id ORDER BY p.sort,p.id LIMIT 1) AS cover,
   (SELECT COUNT(*) FROM staff st WHERE st.business_id=b.id AND st.is_active=1) AS staff_count,
   CASE WHEN b.promo_percent>0 AND (b.promo_until=0 OR b.promo_until>${now}) AND (SELECT pro_until FROM users u WHERE u.id=b.owner_id)>${now} THEN b.promo_percent ELSE 0 END AS promo_percent,
@@ -85,12 +88,14 @@ const km = (la1, lo1, la2, lo2) => { const R = 6371, d = Math.PI / 180, a = Math
 const shape = (r, geo) => ({ ...r, verified: !!r.verified, distance_km: geo && r.lat != null ? Math.round(km(geo.lat, geo.lng, r.lat, r.lng) * 10) / 10 : null, rating: r.rating_count ? Math.round((r.rating_sum / r.rating_count) * 10) / 10 : null, promoted: !!r.promoted, open_now: !!r.open_now, is_fav: !!r.is_fav, rating_sum: undefined });
 const like = (s) => `%${s.replace(/[\\%_]/g, (m) => '\\' + m)}%`;
 
+const catCol = (lang) => (lang === 'ru' ? "CASE WHEN c.name_ru<>'' THEN c.name_ru ELSE c.name END" : lang === 'en' ? "CASE WHEN c.name_en<>'' THEN c.name_en ELSE c.name END" : 'c.name');
+const LANGS = ['uz', 'ru', 'en'];
 const router = express.Router();
 router.use(express.json({ limit: '20kb' }));
 router.get('/health', (_q, res) => { try { db.prepare('SELECT 1').get(); res.json({ ok: true }); } catch { res.status(500).json({ ok: false }); } });
 router.use(rateLimit({ windowMs: 60_000, limit: 240, standardHeaders: true, legacyHeaders: false }));
 router.use(authMiddleware);
-router.use((req, _res, next) => { const h = req.get('x-lang'); req.lang = h === 'ru' || h === 'uz' ? h : req.user.lang; next(); });
+router.use((req, _res, next) => { const h = req.get('x-lang'); req.lang = LANGS.includes(h) ? h : req.user.lang; next(); });
 router.use((req, res, next) => (req.method === 'GET' ? next() : rateLimit({
   windowMs: 60_000, limit: 40, keyGenerator: () => `u${req.user.id}`, validate: false,
   message: { error: "Juda ko'p so'rov. Biroz kuting." },
@@ -98,8 +103,9 @@ router.use((req, res, next) => (req.method === 'GET' ? next() : rateLimit({
 
 // ---------- Profil ----------
 router.get('/me', wrap((req) => ({
-  user: { id: req.user.id, first_name: req.user.first_name, last_name: req.user.last_name, username: req.user.username, phone: req.user.phone, city: req.user.city, is_admin: req.user.is_admin, lang: req.user.lang, pro_until: req.user.pro_until, bonus_days: req.user.bonus_days },
+  user: { id: req.user.id, first_name: req.user.first_name, last_name: req.user.last_name, username: req.user.username, phone: req.user.phone, city: req.user.city, is_admin: req.user.is_admin, lang: req.user.lang, notify_marketing: req.user.notify_marketing, pro_until: req.user.pro_until, bonus_days: req.user.bonus_days },
   pro: isPro(req.user.id), pro_plans: config.proPlans, limits: config.limits, payments: !!config.paymentToken,
+  support: config.supportUsername, commission: config.commissionPercent,
   referrals: db.prepare('SELECT COUNT(*) c FROM users WHERE referred_by=?').get(req.user.id).c,
   has_business: !!db.prepare('SELECT 1 FROM businesses WHERE owner_id=?').get(req.user.id),
   bot: botUsername, now: nowSec(), today: todayStr(), tz: config.tzOffsetMin, plans: config.promoPlans,
@@ -108,13 +114,14 @@ router.put('/me', wrap((req) => {
   const phone = str(req.body.phone, 0, 20, 'Telefon');
   if (phone && !phoneRe.test(phone)) fail(400, "Telefon raqami noto'g'ri");
   db.prepare('UPDATE users SET phone=?, city=? WHERE id=?').run(phone, str(req.body.city, 0, 60, 'Shahar'), req.user.id);
-  if (['uz', 'ru'].includes(req.body.lang)) db.prepare('UPDATE users SET lang=? WHERE id=?').run(req.body.lang, req.user.id);
+  if (LANGS.includes(req.body.lang)) db.prepare('UPDATE users SET lang=? WHERE id=?').run(req.body.lang, req.user.id);
+  if (req.body.notify_marketing !== undefined) db.prepare('UPDATE users SET notify_marketing=? WHERE id=?').run(req.body.notify_marketing ? 1 : 0, req.user.id);
   return { ok: true };
 }));
 
 // ---------- Katalog ----------
 router.get('/categories', wrap((req) => db.prepare(`
-  SELECT c.id,${req.lang === 'ru' ? "CASE WHEN c.name_ru<>'' THEN c.name_ru ELSE c.name END" : 'c.name'} AS name,c.emoji,(SELECT COUNT(*) FROM businesses b WHERE b.category_id=c.id AND b.is_active=1 AND b.is_blocked=0 AND EXISTS(SELECT 1 FROM services s WHERE s.business_id=b.id AND s.is_active=1)) AS count
+  SELECT c.id,${catCol(req.lang)} AS name,c.emoji,(SELECT COUNT(*) FROM businesses b WHERE b.category_id=c.id AND b.is_active=1 AND b.is_blocked=0 AND EXISTS(SELECT 1 FROM services s WHERE s.business_id=b.id AND s.is_active=1)) AS count
   FROM categories c ORDER BY c.sort`).all()));
 
 router.get('/businesses', wrap((req) => {
@@ -127,14 +134,15 @@ router.get('/businesses', wrap((req) => {
   if (req.query.q) { where.push('(b.name LIKE ? ESCAPE \'\\\' OR b.description LIKE ? ESCAPE \'\\\' OR b.address LIKE ? ESCAPE \'\\\' OR EXISTS(SELECT 1 FROM services s WHERE s.business_id=b.id AND s.is_active=1 AND s.name LIKE ? ESCAPE \'\\\'))'); const l = like(String(req.query.q).slice(0, 60)); args.push(l, l, l, l); }
   if (req.query.fav === '1') { where.push('EXISTS(SELECT 1 FROM favorites f WHERE f.business_id=b.id AND f.user_id=?)'); args.push(req.user.id); }
   if (req.query.open === '1') where.push(openNowSql());
+  if (req.query.geo === '1') where.push('b.lat IS NOT NULL');
   const mr = Number(req.query.minrating);
   if (mr >= 1 && mr <= 5) { where.push('(b.rating_count>0 AND b.rating_sum*1.0/b.rating_count>=?)'); args.push(mr); }
   const c2 = geo ? Math.cos((geo.lat * Math.PI) / 180) ** 2 : 1;
   const sort = req.query.sort === 'near' && geo ? `CASE WHEN b.lat IS NULL THEN 1 ELSE 0 END, ((b.lat-${geo.lat})*(b.lat-${geo.lat})+(b.lng-${geo.lng})*(b.lng-${geo.lng})*${c2})` : req.query.sort === 'price' ? 'min_price ASC' : req.query.sort === 'new' ? 'b.id DESC' : req.query.sort === 'reviews' ? 'b.rating_count DESC, score DESC' : 'score DESC, b.rating_count DESC, b.id DESC';
-  const limit = Math.min(Math.max(parseInt(req.query.limit) || 20, 1), 50);
+  const limit = Math.min(Math.max(parseInt(req.query.limit) || 20, 1), req.query.geo === '1' ? 150 : 50);
   const offset = Math.max(parseInt(req.query.offset) || 0, 0);
   const rows = db.prepare(`${sql}${where.length ? ' AND ' + where.join(' AND ') : ''} ORDER BY promoted DESC, ${sort} LIMIT ? OFFSET ?`).all(...args, limit, offset);
-  return rows.map((r) => shape(r, geo));
+  return rows.map((r) => ({ ...shape(r, geo), next_ts: req.query.geo === '1' ? null : nextSlot(getBusiness(r.id)) }));
 }));
 
 router.get('/businesses/:id', wrap((req) => {
@@ -153,6 +161,10 @@ router.get('/businesses/:id', wrap((req) => {
     promo_first_only: !!b.promo_first_only, promo_until: row.promo_percent ? b.promo_until : 0,
     loyalty: proOwner && b.loyalty_every ? { every: b.loyalty_every, done: done % b.loyalty_every } : null,
     deposit_percent: proOwner && config.paymentToken ? b.deposit_percent : 0,
+    next_ts: nextSlot(b),
+    rebook_days: b.rebook_days,
+    packages: db.prepare('SELECT id,name,visits,price,valid_days FROM packages WHERE business_id=? AND is_active=1 ORDER BY price').all(bid),
+    my_packages: db.prepare("SELECT id,name,remaining,expires_at FROM customer_packages WHERE business_id=? AND customer_id=? AND status='active' AND remaining>0 AND (expires_at=0 OR expires_at>?) AND (gift=0 OR redeemed=1)").all(bid, req.user.id, nowSec()),
     services: db.prepare('SELECT id,name,price,duration_min FROM services WHERE business_id=? AND is_active=1 ORDER BY price,id').all(bid)
       .map((sv) => { const pr = priceFor(b, sv, req.user.id); return { ...sv, final_price: pr.price, discount: pr.reason }; }),
     staff: db.prepare(`SELECT st.id,st.name,st.role,st.emoji,
@@ -162,7 +174,7 @@ router.get('/businesses/:id', wrap((req) => {
     photos: db.prepare('SELECT id,file FROM photos WHERE business_id=? ORDER BY sort,id').all(bid),
     hours: db.prepare('SELECT weekday,is_off,open,close,break_start,break_end FROM work_hours WHERE business_id=? ORDER BY weekday').all(bid),
     closed: db.prepare('SELECT date FROM closed_dates WHERE business_id=? AND date>=?').all(bid, todayStr()).map((r) => r.date),
-    reviews: db.prepare(`SELECT r.id,r.rating,r.comment,r.reply,r.created_at,u.first_name,k.staff_name FROM reviews r JOIN users u ON u.id=r.customer_id JOIN bookings k ON k.id=r.booking_id WHERE r.business_id=? AND r.is_hidden=0 ORDER BY r.id DESC LIMIT 30`).all(bid),
+    reviews: db.prepare(`SELECT r.id,r.rating,r.comment,r.reply,r.photo,r.created_at,u.first_name,k.staff_name FROM reviews r JOIN users u ON u.id=r.customer_id JOIN bookings k ON k.id=r.booking_id WHERE r.business_id=? AND r.is_hidden=0 ORDER BY r.id DESC LIMIT 30`).all(bid),
     dist: db.prepare('SELECT rating, COUNT(*) c FROM reviews WHERE business_id=? AND is_hidden=0 GROUP BY rating').all(bid),
   };
 }));
@@ -170,8 +182,10 @@ router.get('/businesses/:id', wrap((req) => {
 router.get('/businesses/:id/slots', wrap((req) => {
   const biz = getBusiness(id(req.params.id));
   if (!biz || !biz.is_active || biz.is_blocked) fail(404, 'Biznes topilmadi');
-  const svc = db.prepare('SELECT * FROM services WHERE id=? AND business_id=? AND is_active=1').get(id(req.query.service), biz.id);
-  if (!svc) fail(404, 'Xizmat topilmadi');
+  const sids = String(req.query.services || req.query.service || '').split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 4);
+  const found = sids.map((i) => db.prepare('SELECT * FROM services WHERE id=? AND business_id=? AND is_active=1').get(i, biz.id));
+  if (!found.length || found.some((x) => !x)) fail(404, 'Xizmat topilmadi');
+  const svc = { duration_min: found.reduce((n, x) => n + x.duration_min, 0) };
   return computeSlots(biz, svc, String(req.query.date), Number(req.query.exclude) || 0, Number(req.query.staff) || 0);
 }));
 
@@ -185,12 +199,12 @@ router.post('/favorites/:id', wrap((req) => {
 
 // ---------- Mijoz bronlari ----------
 router.post('/bookings', wrap((req) => {
-  const b = createBooking(req.user, { business_id: id(req.body.business_id), service_id: id(req.body.service_id), ts: req.body.ts, note: req.body.note, staff_id: req.body.staff_id });
+  const b = createBooking(req.user, { business_id: id(req.body.business_id), service_id: Number(req.body.service_id) || 0, service_ids: Array.isArray(req.body.service_ids) ? req.body.service_ids : undefined, ts: req.body.ts, note: req.body.note, staff_id: req.body.staff_id, package_cp_id: req.body.package_cp_id });
   return { booking: b };
 }));
 router.get('/bookings', wrap((req) => db.prepare(`
   SELECT k.id,k.business_id,k.service_id,k.service_name,k.staff_name,k.deposit,k.expires_at,k.price_orig,k.price,k.start_ts,k.end_ts,k.status,k.note,b.name AS biz_name,b.emoji AS biz_emoji,b.address,b.phone AS biz_phone,b.cancel_before_min,
-  r.rating AS my_rating, r.comment AS my_comment
+  r.rating AS my_rating, r.comment AS my_comment, r.photo AS my_photo
   FROM bookings k JOIN businesses b ON b.id=k.business_id LEFT JOIN reviews r ON r.booking_id=k.id
   WHERE k.customer_id=? ORDER BY k.start_ts DESC LIMIT 100`).all(req.user.id)));
 router.post('/bookings/:id/cancel', wrap((req) => { customerCancel(req.user, id(req.params.id)); return { ok: true }; }));
@@ -204,11 +218,11 @@ function owned(req) {
   if (!b || b.owner_id !== req.user.id) fail(404, 'Biznes topilmadi');
   return b;
 }
-const setExtra = (bid, v) => db.prepare('UPDATE businesses SET lat=?,lng=?,promo_title=?,promo_percent=?,promo_until=?,promo_first_only=?,loyalty_every=?,deposit_percent=? WHERE id=?').run(v.lat, v.lng, v.promo_title, v.promo_percent, v.promo_until, v.promo_first_only, v.loyalty_every, v.deposit_percent, bid);
+const setExtra = (bid, v) => db.prepare('UPDATE businesses SET rebook_days=?,lat=?,lng=?,promo_title=?,promo_percent=?,promo_until=?,promo_first_only=?,loyalty_every=?,deposit_percent=? WHERE id=?').run(v.rebook_days, v.lat, v.lng, v.promo_title, v.promo_percent, v.promo_until, v.promo_first_only, v.loyalty_every, v.deposit_percent, bid);
 const defaultHours = db.prepare('INSERT INTO work_hours(business_id,weekday,is_off,open,close) VALUES(?,?,?,?,?)');
 
 router.get('/owner/businesses', wrap((req) => db.prepare(`
-  SELECT b.*, ${req.lang === 'ru' ? "CASE WHEN c.name_ru<>'' THEN c.name_ru ELSE c.name END" : 'c.name'} AS cat_name, c.emoji AS cat_emoji, CASE WHEN b.promoted_until>? THEN 1 ELSE 0 END promoted,
+  SELECT b.*, ${catCol(req.lang)} AS cat_name, c.emoji AS cat_emoji, CASE WHEN b.promoted_until>? THEN 1 ELSE 0 END promoted,
   (SELECT COUNT(*) FROM bookings k WHERE k.business_id=b.id AND k.status='pending') AS pending_count
   FROM businesses b JOIN categories c ON c.id=b.category_id WHERE b.owner_id=? ORDER BY b.id`).all(nowSec(), req.user.id)
   .map((b) => ({ ...b, promoted: !!b.promoted, rating: b.rating_count ? Math.round((b.rating_sum / b.rating_count) * 10) / 10 : null }))));
@@ -249,6 +263,7 @@ router.get('/owner/businesses/:id/full', wrap((req) => {
     reviews: db.prepare('SELECT r.id,r.rating,r.comment,r.reply,r.created_at,u.first_name FROM reviews r JOIN users u ON u.id=r.customer_id WHERE r.business_id=? AND r.is_hidden=0 ORDER BY r.id DESC LIMIT 50').all(b.id),
     staff: db.prepare('SELECT * FROM staff WHERE business_id=? AND is_active=1 ORDER BY id').all(b.id).map((st) => ({ ...st, hours: db.prepare('SELECT * FROM staff_hours WHERE staff_id=? ORDER BY weekday').all(st.id) })),
     photos: db.prepare('SELECT id,file FROM photos WHERE business_id=? ORDER BY sort,id').all(b.id),
+    packages: db.prepare('SELECT * FROM packages WHERE business_id=? AND is_active=1 ORDER BY price').all(b.id),
     pro: isPro(req.user.id),
     closed: db.prepare('SELECT date FROM closed_dates WHERE business_id=? AND date>=? ORDER BY date').all(b.id, todayStr()).map((r) => r.date),
   };
@@ -455,15 +470,14 @@ function sniff(buf) {
   if (buf.length > 12 && buf.subarray(0, 4).toString() === 'RIFF' && buf.subarray(8, 12).toString() === 'WEBP') return 'webp';
   return null;
 }
-router.post('/owner/businesses/:id/photos', express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '4mb' }), wrap((req) => {
+router.post('/owner/businesses/:id/photos', express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '4mb' }), wrap(async (req) => {
   const b = owned(req);
   if (!Buffer.isBuffer(req.body) || !req.body.length) fail(400, 'Rasm yuborilmadi');
   const ext = sniff(req.body);
   if (!ext) fail(400, "Faqat JPG, PNG yoki WEBP rasm qabul qilinadi");
   const lim = isPro(req.user.id) ? config.limits.proPhotos : config.limits.freePhotos;
   if (db.prepare('SELECT COUNT(*) c FROM photos WHERE business_id=?').get(b.id).c >= lim) fail(402, isPro(req.user.id) ? `Eng ko'pi bilan ${lim} ta rasm` : `Bepul tarifda ${lim} tagacha rasm. Ko'proq uchun Pro obunaga o'ting.`);
-  const file = `${crypto.randomBytes(16).toString('hex')}.${ext}`;
-  fs.writeFileSync(path.join(config.uploadDir, file), req.body, { flag: 'wx' });
+  const file = await putImage(req.body, ext);
   const mx = db.prepare('SELECT COALESCE(MAX(sort),0) m FROM photos WHERE business_id=?').get(b.id).m;
   return { id: Number(db.prepare('INSERT INTO photos(business_id,file,sort,created_at) VALUES(?,?,?,?)').run(b.id, file, mx + 1, nowSec()).lastInsertRowid), file };
 }));
@@ -475,7 +489,7 @@ function photoOwned(req) {
 router.delete('/owner/photos/:pid', wrap((req) => {
   const ph = photoOwned(req);
   db.prepare('DELETE FROM photos WHERE id=?').run(ph.id);
-  fs.rm(path.join(config.uploadDir, path.basename(ph.file)), () => {});
+  removeImage(ph.file);
   return { ok: true };
 }));
 router.post('/owner/photos/:pid/cover', wrap((req) => {
@@ -561,11 +575,117 @@ router.post('/admin/users/:id/pro', adminOnly, wrap((req) => {
   return { ok: true };
 }));
 
+
+// ---------- Sharhga rasm ----------
+router.post('/bookings/:id/review-photo', express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '4mb' }), wrap(async (req) => {
+  const r = db.prepare('SELECT r.*, k.customer_id AS cid FROM reviews r JOIN bookings k ON k.id=r.booking_id WHERE r.booking_id=?').get(id(req.params.id));
+  if (!r || r.cid !== req.user.id) fail(404, 'Sharh topilmadi');
+  if (!Buffer.isBuffer(req.body) || !req.body.length) fail(400, 'Rasm yuborilmadi');
+  const ext = sniff(req.body);
+  if (!ext) fail(400, 'Faqat JPG, PNG yoki WEBP rasm qabul qilinadi');
+  if (r.photo) await removeImage(r.photo);
+  const file = await putImage(req.body, ext);
+  db.prepare('UPDATE reviews SET photo=? WHERE id=?').run(file, r.id);
+  return { photo: file };
+}));
+
+// ---------- Abonement va sovg'a sertifikati ----------
+const codeGen = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c = ''; const b = crypto.randomBytes(8); for (let i = 0; i < 8; i++) c += A[b[i] % A.length]; return c; };
+function pkgOwned(req) {
+  const p = db.prepare('SELECT pk.*, b.owner_id FROM packages pk JOIN businesses b ON b.id=pk.business_id WHERE pk.id=?').get(id(req.params.pid));
+  if (!p || p.owner_id !== req.user.id) fail(404, 'Abonement topilmadi');
+  return p;
+}
+router.post('/owner/businesses/:id/packages', wrap((req) => {
+  const b = owned(req);
+  if (db.prepare('SELECT COUNT(*) c FROM packages WHERE business_id=? AND is_active=1').get(b.id).c >= 10) fail(400, "Eng ko'pi bilan 10 ta abonement");
+  const r = db.prepare('INSERT INTO packages(business_id,name,visits,price,valid_days) VALUES(?,?,?,?,?)').run(b.id, str(req.body.name, 2, 60, 'Nomi'), int(req.body.visits, 2, 100, 'Tashriflar soni'), int(req.body.price, 1000, 100_000_000, 'Narx'), int(req.body.valid_days, 7, 730, 'Amal qilish muddati'));
+  return { id: Number(r.lastInsertRowid) };
+}));
+router.delete('/owner/packages/:pid', wrap((req) => { const p = pkgOwned(req); db.prepare('UPDATE packages SET is_active=0 WHERE id=?').run(p.id); return { ok: true }; }));
+router.get('/owner/cpackages', wrap((req) => db.prepare(`SELECT cp.id,cp.name,cp.price,cp.gift,cp.created_at,b.name AS biz_name,u.first_name,u.username FROM customer_packages cp JOIN businesses b ON b.id=cp.business_id JOIN users u ON u.id=cp.buyer_id
+  WHERE b.owner_id=? AND cp.status='pending' ORDER BY cp.id DESC LIMIT 50`).all(req.user.id)));
+router.post('/owner/cpackages/:cid/activate', wrap((req) => {
+  const cp = db.prepare('SELECT cp.*, b.owner_id FROM customer_packages cp JOIN businesses b ON b.id=cp.business_id WHERE cp.id=?').get(id(req.params.cid));
+  if (!cp || cp.owner_id !== req.user.id) fail(404, 'Topilmadi');
+  if (!activatePackage(cp.id)) fail(400, 'Allaqachon faollashgan');
+  return { ok: true };
+}));
+router.post('/packages/:pid/buy', wrap(async (req) => {
+  const pk = db.prepare('SELECT pk.*, b.owner_id, b.name AS biz_name, b.is_active, b.is_blocked FROM packages pk JOIN businesses b ON b.id=pk.business_id WHERE pk.id=? AND pk.is_active=1').get(id(req.params.pid));
+  if (!pk || !pk.is_active || pk.is_blocked) fail(404, 'Abonement topilmadi');
+  if (pk.owner_id === req.user.id) fail(400, "O'z abonementingizni sotib ola olmaysiz");
+  const gift = req.body.gift ? 1 : 0;
+  const pending = db.prepare("SELECT COUNT(*) c FROM customer_packages WHERE buyer_id=? AND status='pending'").get(req.user.id).c;
+  if (pending >= 5) fail(429, "Tasdiqlanmagan buyurtmalar ko'p. Avval ularni yakunlang.");
+  const cpId = Number(db.prepare('INSERT INTO customer_packages(package_id,business_id,customer_id,buyer_id,name,remaining,visits,price,valid_days,gift,code,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run(pk.id, pk.business_id, req.user.id, req.user.id, pk.name, pk.visits, pk.visits, pk.price, pk.valid_days, gift, gift ? codeGen() : null, nowSec()).lastInsertRowid);
+  if (config.paymentToken) {
+    const link = await tgApi('createInvoiceLink', { title: pk.name.slice(0, 32), description: `${pk.biz_name} — ${pk.visits} ta tashrif`.slice(0, 255), payload: `pkg:${cpId}:${req.user.id}`, provider_token: config.paymentToken, currency: 'UZS', prices: [{ label: pk.name.slice(0, 32), amount: pk.price * 100 }] });
+    return { id: cpId, link };
+  }
+  send(pk.owner_id, `🎟 <b>Abonement buyurtmasi</b>\n🏢 ${esc(pk.biz_name)}\n📦 ${esc(pk.name)} — ${pk.price.toLocaleString('ru-RU')} so'm${gift ? '\n🎁 Sovg\'a' : ''}\n👤 ${esc(req.user.first_name)}${req.user.username ? ` (@${esc(req.user.username)})` : ''}\nTo'lovni olgach ilovada faollashtiring.`, { reply_markup: appButton('📋 Ochish', '?owner=1') });
+  return { id: cpId, pending: true };
+}));
+router.get('/my/packages', wrap((req) => db.prepare(`SELECT cp.id,cp.name,cp.remaining,cp.visits,cp.status,cp.expires_at,cp.gift,cp.redeemed,cp.business_id,b.name AS biz_name,b.emoji,
+  CASE WHEN cp.buyer_id=? AND cp.gift=1 AND cp.redeemed=0 THEN cp.code ELSE NULL END AS code
+  FROM customer_packages cp JOIN businesses b ON b.id=cp.business_id
+  WHERE (cp.customer_id=? AND (cp.gift=0 OR cp.redeemed=1)) OR (cp.buyer_id=? AND cp.gift=1 AND cp.redeemed=0) ORDER BY cp.id DESC LIMIT 50`).all(req.user.id, req.user.id, req.user.id)));
+router.post('/packages/redeem', wrap((req) => {
+  const code = String(req.body.code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (code.length !== 8) fail(400, "Kod noto'g'ri");
+  const cp = db.prepare("SELECT * FROM customer_packages WHERE code=? AND gift=1 AND redeemed=0 AND status='active'").get(code);
+  if (!cp) fail(404, 'Kod topilmadi yoki ishlatilgan');
+  if (cp.buyer_id === req.user.id) fail(400, "O'zingizga sovg'a qila olmaysiz");
+  db.prepare('UPDATE customer_packages SET customer_id=?, redeemed=1 WHERE id=?').run(req.user.id, cp.id);
+  send(cp.buyer_id, `🎁 Sovg'angiz qabul qilindi: <b>${esc(cp.name)}</b> — ${esc(req.user.first_name)} uni faollashtirdi.`);
+  return { ok: true };
+}));
+
+// ---------- Hisob-kitob (komissiya va to'lovlar) ----------
+const ledgerFor = (ownerId) => {
+  const ids = db.prepare('SELECT id FROM businesses WHERE owner_id=?').all(ownerId).map((r) => r.id);
+  if (!ids.length) return { gross: 0, fees: 0, paid: 0, balance: 0, items: [], payouts: [] };
+  const ph = ids.map(() => '?').join(',');
+  const t = db.prepare(`SELECT COALESCE(SUM(amount),0) g, COALESCE(SUM(fee),0) f FROM payments WHERE refunded=0 AND business_id IN (${ph})`).get(...ids);
+  const paid = db.prepare(`SELECT COALESCE(SUM(amount),0) a FROM payouts WHERE business_id IN (${ph})`).get(...ids).a;
+  return {
+    gross: t.g, fees: t.f, paid, balance: t.g - t.f - paid,
+    items: db.prepare(`SELECT p.id,p.kind,p.amount,p.fee,p.refunded,p.created_at,b.name AS biz_name FROM payments p JOIN businesses b ON b.id=p.business_id WHERE p.business_id IN (${ph}) ORDER BY p.id DESC LIMIT 30`).all(...ids),
+    payouts: db.prepare(`SELECT po.amount,po.note,po.created_at,b.name AS biz_name FROM payouts po JOIN businesses b ON b.id=po.business_id WHERE po.business_id IN (${ph}) ORDER BY po.id DESC LIMIT 20`).all(...ids),
+  };
+};
+router.get('/owner/ledger', wrap((req) => ({ ...ledgerFor(req.user.id), commission: config.commissionPercent })));
+router.get('/admin/finance', adminOnly, wrap(() => {
+  const t = db.prepare('SELECT COALESCE(SUM(amount),0) g, COALESCE(SUM(fee),0) f FROM payments WHERE refunded=0 AND business_id IS NOT NULL').get();
+  const paid = db.prepare('SELECT COALESCE(SUM(amount),0) a FROM payouts').get().a;
+  const per = db.prepare(`SELECT b.id,b.name,b.owner_id,COALESCE(SUM(CASE WHEN p.refunded=0 THEN p.amount-p.fee ELSE 0 END),0) AS net,
+    (SELECT COALESCE(SUM(amount),0) FROM payouts po WHERE po.business_id=b.id) AS paid FROM businesses b JOIN payments p ON p.business_id=b.id GROUP BY b.id ORDER BY net DESC LIMIT 100`).all()
+    .map((r) => ({ ...r, balance: r.net - r.paid })).filter((r) => r.balance !== 0 || r.net > 0);
+  return { gross: t.g, fees: t.f, paid, owed: t.g - t.f - paid, businesses: per, commission: config.commissionPercent };
+}));
+router.post('/admin/businesses/:id/payout', adminOnly, wrap((req) => {
+  const amount = int(req.body.amount, 1, 1_000_000_000, 'Summa');
+  db.prepare('INSERT INTO payouts(business_id,amount,note,created_at) VALUES(?,?,?,?)').run(id(req.params.id), amount, str(req.body.note, 0, 120, 'Izoh'), nowSec());
+  const b = getBusiness(id(req.params.id));
+  if (b) send(b.owner_id, `💸 <b>To'lov o'tkazildi:</b> ${amount.toLocaleString('ru-RU')} so'm\n🏢 ${esc(b.name)}`);
+  return { ok: true };
+}));
+router.post('/admin/payments/:pid/refund', adminOnly, wrap((req) => { db.prepare('UPDATE payments SET refunded=? WHERE id=?').run(req.body.refunded ? 1 : 0, id(req.params.pid)); return { ok: true }; }));
+
+// ---------- Mijoz xatolari ----------
+router.post('/client-error', rateLimit({ windowMs: 60_000, limit: 10, keyGenerator: (req) => `ce${req.user.id}`, validate: false }), wrap((req) => {
+  const e = new Error(String(req.body.message || 'client error').slice(0, 300)); e.stack = String(req.body.stack || '').slice(0, 2000);
+  console.warn('[client-error]', e.message, String(req.body.url || '').slice(0, 120));
+  captureError(e, { url: req.body.url, user: req.user.id });
+  return { ok: true };
+}));
+
 router.use((_req, res) => res.status(404).json({ error: 'Topilmadi' }));
 router.use((err, _req, res, _next) => {
   if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
   if (err.type === 'entity.parse.failed') return res.status(400).json({ error: "JSON noto'g'ri" });
-  console.error('[api]', err);
+  console.error('[api]', err); captureError(err);
   res.status(500).json({ error: 'Server xatosi' });
 });
 export default router;

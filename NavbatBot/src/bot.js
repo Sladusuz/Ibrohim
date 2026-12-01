@@ -3,7 +3,7 @@ import { db } from './db.js';
 import { api, send, esc, appButton } from './tg.js';
 import { touchUser, getUser, isAdmin } from './auth.js';
 import { nowSec, fmtDateTime } from './time.js';
-import { customerAttend, addReview, askRating, getBusiness, markDepositPaid, HttpError } from './booking.js';
+import { customerAttend, addReview, askRating, getBusiness, markDepositPaid, activatePackage, HttpError } from './booking.js';
 
 export let botUsername = '';
 
@@ -50,7 +50,11 @@ async function onPayment(m) {
   const dup = db.prepare('SELECT 1 FROM payments WHERE charge_id=?').get(p.telegram_payment_charge_id) || db.prepare('SELECT 1 FROM promotions WHERE charge_id=?').get(p.telegram_payment_charge_id);
   const bad = () => { console.error("[payment] shubhali to'lov", p); return send(m.chat.id, "⚠️ To'lovni qayta ishlashda muammo. Admin bilan bog'laning, to'lovingiz saqlangan."); };
   if (dup) return bad();
-  const rec = (kind, ref) => db.prepare('INSERT INTO payments(charge_id,kind,user_id,ref_id,amount,currency,created_at) VALUES(?,?,?,?,?,?,?)').run(p.telegram_payment_charge_id, kind, m.from.id, ref, p.total_amount, p.currency, nowSec());
+  const rec = (kind, ref, bizId = null) => {
+    const amt = p.currency === 'UZS' ? Math.round(p.total_amount / 100) : p.total_amount;
+    const fee = bizId ? Math.round((amt * config.commissionPercent) / 100) : 0;
+    db.prepare('INSERT INTO payments(charge_id,kind,user_id,ref_id,amount,currency,created_at,fee,business_id) VALUES(?,?,?,?,?,?,?,?,?)').run(p.telegram_payment_charge_id, kind, m.from.id, ref, amt, p.currency, nowSec(), fee, bizId);
+  };
 
   if (parts[0] === 'promo') {
     const plan = config.promoPlans.find((x) => x.id === parts[2]);
@@ -69,10 +73,19 @@ async function onPayment(m) {
   if (parts[0] === 'dep') {
     const b = db.prepare('SELECT * FROM bookings WHERE id=?').get(Number(parts[1]));
     if (!b || p.currency !== 'UZS' || b.deposit * 100 !== p.total_amount || b.customer_id !== m.from.id) return bad();
-    rec('deposit', b.id);
+    rec('deposit', b.id, b.business_id);
     const r = markDepositPaid(b.id, m.from.id, p.total_amount);
     if (!r) return send(m.chat.id, "⚠️ Bron muddati tugagan, lekin to'lov qabul qilingan. Admin bilan bog'laning.");
     return send(m.chat.id, `✅ <b>Depozit qabul qilindi!</b>\n🏢 ${esc(r.biz.name)}\n🕒 ${fmtDateTime(r.b.start_ts)}${r.b.status === 'pending' ? '\n⏳ Biznes tasdiqlashini kuting' : ''}`, { reply_markup: appButton('📅 Bronlarim') });
+  }
+  if (parts[0] === 'pkg') {
+    const cp = db.prepare('SELECT * FROM customer_packages WHERE id=?').get(Number(parts[1]));
+    if (!cp || p.currency !== 'UZS' || cp.price * 100 !== p.total_amount || cp.buyer_id !== m.from.id) return bad();
+    rec('package', cp.id, cp.business_id);
+    const biz = getBusiness(cp.business_id);
+    send(biz.owner_id, `💰 <b>Abonement sotildi:</b> ${esc(cp.name)} — ${cp.price.toLocaleString('ru-RU')} so'm`);
+    activatePackage(cp.id);
+    return send(m.chat.id, `✅ <b>To'lov qabul qilindi!</b>\n🎟 ${esc(cp.name)} faollashtirildi.`, { reply_markup: appButton('🎟 Abonementlarim', '?packages=1') });
   }
   return bad();
 }
@@ -102,11 +115,33 @@ async function onCallback(q) {
   }
 }
 
+async function onInline(q) {
+  const term = String(q.query || '').trim().slice(0, 60);
+  const l = `%${term.replace(/[\\%_]/g, (m) => '\\' + m)}%`;
+  const rows = db.prepare(`SELECT b.id,b.name,b.city,b.address,b.emoji,b.rating_sum,b.rating_count,c.name AS cat,c.emoji AS cat_emoji,
+    (SELECT file FROM photos p WHERE p.business_id=b.id ORDER BY p.sort,p.id LIMIT 1) AS cover FROM businesses b JOIN categories c ON c.id=b.category_id
+    WHERE b.is_active=1 AND b.is_blocked=0 AND EXISTS(SELECT 1 FROM services s WHERE s.business_id=b.id AND s.is_active=1)
+    ${term ? "AND (b.name LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\' OR c.name_ru LIKE ? ESCAPE '\\' OR c.name_en LIKE ? ESCAPE '\\' OR b.city LIKE ? ESCAPE '\\' OR EXISTS(SELECT 1 FROM services s WHERE s.business_id=b.id AND s.is_active=1 AND s.name LIKE ? ESCAPE '\\'))" : ''}
+    ORDER BY (b.rating_sum+3.5*5)/(b.rating_count+5) DESC, b.rating_count DESC LIMIT 12`).all(...(term ? [l, l, l, l, l, l] : []));
+  const results = rows.map((b) => {
+    const rate = b.rating_count ? `★ ${(b.rating_sum / b.rating_count).toFixed(1)} (${b.rating_count})` : 'Yangi';
+    const thumb = b.cover ? (/^https?:/.test(b.cover) ? b.cover : (config.webappUrl ? `${config.webappUrl}/uploads/${encodeURIComponent(b.cover)}` : undefined)) : undefined;
+    return {
+      type: 'article', id: String(b.id), title: `${b.emoji || b.cat_emoji} ${b.name}`, description: `${b.cat}${b.city ? ' · ' + b.city : ''} · ${rate}`,
+      ...(thumb ? { thumbnail_url: thumb } : {}),
+      input_message_content: { message_text: `${b.emoji || b.cat_emoji} <b>${esc(b.name)}</b>\n${esc(b.cat)}${b.city ? ' · ' + esc(b.city) : ''}\n${b.address ? '📍 ' + esc(b.address) + '\n' : ''}${rate}`, parse_mode: 'HTML' },
+      reply_markup: { inline_keyboard: [[{ text: '📅 Bron qilish', url: `https://t.me/${botUsername}?start=biz_${b.id}` }]] },
+    };
+  });
+  await api('answerInlineQuery', { inline_query_id: q.id, results, cache_time: 30, is_personal: false });
+}
+
 async function onPreCheckout(q) {
   const parts = String(q.invoice_payload).split(':');
   let ok = false;
   if (parts[0] === 'promo') { const plan = config.promoPlans.find((x) => x.id === parts[2]); ok = plan && q.currency === 'XTR' && q.total_amount === plan.stars && getBusiness(Number(parts[1])) && Number(parts[3]) === q.from.id; }
   else if (parts[0] === 'pro') { const plan = config.proPlans.find((x) => x.id === parts[2]); ok = plan && q.currency === 'XTR' && q.total_amount === plan.stars && Number(parts[1]) === q.from.id; }
+  else if (parts[0] === 'pkg') { const cp = db.prepare('SELECT * FROM customer_packages WHERE id=?').get(Number(parts[1])); ok = cp && cp.status === 'pending' && q.currency === 'UZS' && cp.price * 100 === q.total_amount && cp.buyer_id === q.from.id; }
   else if (parts[0] === 'dep') { const b = db.prepare('SELECT * FROM bookings WHERE id=?').get(Number(parts[1])); ok = b && b.status === 'awaiting_payment' && b.expires_at > nowSec() && q.currency === 'UZS' && b.deposit * 100 === q.total_amount && b.customer_id === q.from.id; }
   await api('answerPreCheckoutQuery', ok ? { pre_checkout_query_id: q.id, ok: true } : { pre_checkout_query_id: q.id, ok: false, error_message: "To'lov ma'lumotlari noto'g'ri yoki muddati tugagan" });
 }
@@ -127,13 +162,14 @@ export async function startBot() {
   (async function poll() {
     for (;;) {
       try {
-        const updates = await api('getUpdates', { offset, timeout: 30, allowed_updates: ['message', 'callback_query', 'pre_checkout_query'] });
+        const updates = await api('getUpdates', { offset, timeout: 30, allowed_updates: ['message', 'callback_query', 'pre_checkout_query', 'inline_query'] });
         for (const u of updates) {
           offset = u.update_id + 1;
           try {
             if (u.message) await onMessage(u.message);
             else if (u.callback_query) await onCallback(u.callback_query);
             else if (u.pre_checkout_query) await onPreCheckout(u.pre_checkout_query);
+            else if (u.inline_query) await onInline(u.inline_query);
           } catch (e) { console.error('[bot] handler xato:', e); }
         }
       } catch (e) {

@@ -20,7 +20,7 @@ export const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '
 export async function send(chatId, text, extra = {}) {
   if (!config.botToken) return null;
   const u = db.prepare('SELECT lang FROM users WHERE id=?').get(chatId);
-  if (u && u.lang === 'ru') { text = translate(text); if (extra.reply_markup) extra = { ...extra, reply_markup: translateMarkup(extra.reply_markup) }; }
+  if (u && (u.lang === 'ru' || u.lang === 'en')) { text = translate(text, u.lang); if (extra.reply_markup) extra = { ...extra, reply_markup: translateMarkup(extra.reply_markup, u.lang) }; }
   try { return await api('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', link_preview_options: { is_disabled: true }, ...extra }); }
   catch (e) { console.warn('[tg] send xato:', e.message); return null; }
 }

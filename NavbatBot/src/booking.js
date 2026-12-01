@@ -80,13 +80,49 @@ export function computeSlots(biz, service, dateStr, excludeId = 0, staffId = 0) 
   return [...merged.values()].sort((a, b) => a.ts - b.ts);
 }
 
+/* ---------------- Eng yaqin bo'sh vaqt ---------------- */
+const nsCache = new Map();
+export const bustNext = (bizId) => nsCache.delete(bizId);
+export function nextSlot(biz) {
+  const c = nsCache.get(biz.id);
+  if (c && c.t > nowSec() - 60) return c.v;
+  const m = db.prepare('SELECT MIN(duration_min) d FROM services WHERE business_id=? AND is_active=1').get(biz.id);
+  let v = null;
+  if (m && m.d) {
+    for (let i = 0; i <= Math.min(biz.max_days_ahead, 7) && !v; i++) {
+      const sl = computeSlots(biz, { duration_min: m.d }, addDays(todayStr(), i)).find((x) => x.available);
+      if (sl) v = sl.ts;
+    }
+  }
+  nsCache.set(biz.id, { t: nowSec(), v });
+  return v;
+}
+
+/* ---------------- Abonement ---------------- */
+function releasePackage(b) {
+  if (!b.package_cp_id) return;
+  db.prepare('UPDATE customer_packages SET remaining=remaining+1 WHERE id=?').run(b.package_cp_id);
+  db.prepare('UPDATE bookings SET package_cp_id=NULL WHERE id=?').run(b.id);
+}
+
+export function activatePackage(cpId) {
+  const cp = db.prepare('SELECT * FROM customer_packages WHERE id=?').get(cpId);
+  if (!cp || cp.status === 'active') return null;
+  db.prepare("UPDATE customer_packages SET status='active', expires_at=? WHERE id=?").run(nowSec() + cp.valid_days * 86400, cp.id);
+  const biz = getBusiness(cp.business_id);
+  send(cp.buyer_id, `🎟 <b>Abonement faollashdi!</b>\n🏢 ${esc(biz.name)}\n📦 ${esc(cp.name)} — ${cp.visits} ta tashrif${cp.gift ? `\n🎁 Sovg'a kodi: <code>${cp.code}</code>\nDo'stingizga yuboring: ilova → Profil → Abonementlarim → «Kod kiritish»` : ''}`, { reply_markup: appButton('🎟 Abonementlarim', '?packages=1') });
+  return cp;
+}
+
 /* ---------------- Bron yaratish ---------------- */
-export function createBooking(user, { business_id, service_id, ts, note, staff_id }) {
+export function createBooking(user, { business_id, service_id, service_ids, ts, note, staff_id, package_cp_id }) {
   const biz = getBusiness(business_id);
   if (!biz || !biz.is_active || biz.is_blocked) fail(404, 'Biznes topilmadi');
   if (biz.owner_id === user.id) fail(400, "O'z biznesingizga bron qila olmaysiz");
-  const svc = db.prepare('SELECT * FROM services WHERE id=? AND business_id=? AND is_active=1').get(service_id, biz.id);
-  if (!svc) fail(404, 'Xizmat topilmadi');
+  const ids = Array.isArray(service_ids) && service_ids.length ? [...new Set(service_ids.map(Number))].slice(0, 4) : [Number(service_id)];
+  const list = ids.map((i) => db.prepare('SELECT * FROM services WHERE id=? AND business_id=? AND is_active=1').get(i, biz.id));
+  if (!list.length || list.some((x) => !x)) fail(404, 'Xizmat topilmadi');
+  const svc = { id: list[0].id, name: list.map((x) => x.name).join(' + ').slice(0, 160), price: list.reduce((n, x) => n + x.price, 0), duration_min: list.reduce((n, x) => n + x.duration_min, 0) };
   if (!Number.isInteger(ts)) fail(400, "Vaqt noto'g'ri");
   note = String(note || '').slice(0, 300);
   staff_id = Number(staff_id) || 0;
@@ -107,13 +143,20 @@ export function createBooking(user, { business_id, service_id, ts, note, staff_i
       const sid = staff_id || slot.staff[0];
       st = db.prepare('SELECT * FROM staff WHERE id=?').get(sid);
     }
-    const { price } = priceFor(biz, svc, user.id);
-    const deposit = config.paymentToken && isPro(biz.owner_id) && biz.deposit_percent > 0 && price > 0 ? Math.round((price * biz.deposit_percent) / 100) : 0;
+    let pk = null;
+    if (package_cp_id) {
+      pk = db.prepare("SELECT * FROM customer_packages WHERE id=? AND customer_id=? AND business_id=? AND status='active' AND remaining>0 AND (expires_at=0 OR expires_at>?) AND (gift=0 OR redeemed=1)").get(Number(package_cp_id), user.id, biz.id, nowSec());
+      if (!pk) fail(400, 'Abonement topilmadi yoki tugagan');
+    }
+    const price = pk ? 0 : priceFor(biz, svc, user.id).price;
+    const deposit = pk ? 0 : config.paymentToken && isPro(biz.owner_id) && biz.deposit_percent > 0 && price > 0 ? Math.round((price * biz.deposit_percent) / 100) : 0;
     const status = deposit ? 'awaiting_payment' : (biz.auto_confirm ? 'confirmed' : 'pending');
-    const r = db.prepare('INSERT INTO bookings(business_id,service_id,customer_id,service_name,price,price_orig,start_ts,end_ts,status,note,created_at,staff_id,staff_name,deposit,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-      .run(biz.id, svc.id, user.id, svc.name, price, svc.price, ts, end, status, note, nowSec(), st ? st.id : null, st ? st.name : '', deposit, deposit ? nowSec() + 600 : 0);
+    const r = db.prepare('INSERT INTO bookings(business_id,service_id,customer_id,service_name,price,price_orig,start_ts,end_ts,status,note,created_at,staff_id,staff_name,deposit,expires_at,package_cp_id,service_ids) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(biz.id, svc.id, user.id, svc.name, price, svc.price, ts, end, status, note, nowSec(), st ? st.id : null, st ? st.name : '', deposit, deposit ? nowSec() + 600 : 0, pk ? pk.id : null, ids.join(','));
+    if (pk) db.prepare('UPDATE customer_packages SET remaining=remaining-1 WHERE id=?').run(pk.id);
     return db.prepare('SELECT * FROM bookings WHERE id=?').get(Number(r.lastInsertRowid));
   });
+  bustNext(biz.id);
   if (booking.status !== 'awaiting_payment') notifyOwnerNew(biz, booking, user);
   return booking;
 }
@@ -148,6 +191,7 @@ export function ownerSetStatus(booking, biz, status) {
   if (status === 'confirmed') send(booking.customer_id, `✅ Broningiz tasdiqlandi\n🏢 ${esc(biz.name)}\n✂️ ${esc(booking.service_name)}\n🕒 ${t}`, { reply_markup: appButton('📅 Bronlarim') });
   if (status === 'cancelled') {
     send(booking.customer_id, `❌ Afsus, bron bekor qilindi\n🏢 ${esc(biz.name)}\n🕒 ${t}${booking.deposit ? "\n💳 Depozit qaytarilishi uchun biznes bilan bog'laning." : ''}\nBoshqa vaqtni tanlashingiz mumkin.`, { reply_markup: appButton('🔁 Qayta bron', `?biz=${biz.id}`) });
+    releasePackage(booking); bustNext(biz.id);
     notifyWaitlist(biz, todayStr(booking.start_ts));
   }
   if (status === 'completed') askRating(booking, biz);
@@ -160,6 +204,7 @@ export function customerCancel(user, id) {
   const biz = getBusiness(b.business_id);
   if (b.status !== 'awaiting_payment' && b.start_ts - nowSec() < biz.cancel_before_min * 60) fail(400, `Boshlanishiga ${biz.cancel_before_min} daqiqadan kam qolganda bekor qilib bo'lmaydi. Biznes bilan bog'laning.`);
   db.prepare("UPDATE bookings SET status='cancelled', cancelled_by='customer' WHERE id=?").run(id);
+  releasePackage(b); bustNext(biz.id);
   if (b.status !== 'awaiting_payment') send(biz.owner_id, `❌ Mijoz bronni bekor qildi\n🏢 ${esc(biz.name)}\n✂️ ${esc(b.service_name)}\n🕒 ${fmtDateTime(b.start_ts)}`);
   notifyWaitlist(biz, todayStr(b.start_ts));
 }
@@ -184,6 +229,7 @@ export function reschedule(user, id, ts) {
     return { old: b, biz, status, ts };
   });
   send(res.biz.owner_id, `🔄 <b>Bron ko'chirildi</b>\n🏢 ${esc(res.biz.name)}\n✂️ ${esc(res.old.service_name)}\n❌ ${fmtDateTime(res.old.start_ts)}\n✅ ${fmtDateTime(res.ts)}${res.status === 'pending' ? '\n⏳ Tasdiqlash kerak' : ''}`, { reply_markup: appButton('📋 Ochish', '?owner=1') });
+  bustNext(res.biz.id);
   notifyWaitlist(res.biz, todayStr(res.old.start_ts));
   return { status: res.status, start_ts: res.ts };
 }
@@ -263,9 +309,10 @@ export function runScheduler() {
   const unpaid = db.prepare("SELECT * FROM bookings WHERE status='awaiting_payment' AND expires_at<=?").all(now);
   for (const b of unpaid) {
     db.prepare("UPDATE bookings SET status='expired' WHERE id=?").run(b.id);
+    releasePackage(b);
     send(b.customer_id, "⌛ Depozit to'lanmagani uchun bron bekor qilindi. Qayta urinib ko'ring.", { reply_markup: appButton('🔁 Qayta bron', `?biz=${b.business_id}`) });
   }
-  db.prepare("UPDATE bookings SET status='expired' WHERE status='pending' AND end_ts<?").run(now);
+  for (const b of db.prepare("SELECT * FROM bookings WHERE status='pending' AND end_ts<?").all(now)) { db.prepare("UPDATE bookings SET status='expired' WHERE id=?").run(b.id); releasePackage(b); }
   const ended = db.prepare("SELECT * FROM bookings WHERE status='confirmed' AND ask_sent=0 AND end_ts<?").all(now);
   for (const b of ended) {
     db.prepare('UPDATE bookings SET ask_sent=1 WHERE id=?').run(b.id);
@@ -275,4 +322,24 @@ export function runScheduler() {
     });
   }
   db.prepare('DELETE FROM waitlist WHERE date<?').run(todayStr());
+  runRebook(now);
+}
+
+/** Oxirgi tashrifdan keyin "qayta bron qilasizmi?" eslatmasi (haftasiga ko'pi bilan 1 ta) */
+export function runRebook(now = nowSec()) {
+  const rows = db.prepare(`SELECT k.*, b.name AS biz_name, b.rebook_days FROM bookings k JOIN businesses b ON b.id=k.business_id JOIN users u ON u.id=k.customer_id
+    WHERE k.status='completed' AND k.rebook_sent=0 AND b.rebook_days>0 AND b.is_active=1 AND b.is_blocked=0 AND u.notify_marketing=1 AND u.last_rebook_ts<?
+    AND k.end_ts < ? - b.rebook_days*86400 AND k.end_ts > ? - 120*86400
+    AND NOT EXISTS (SELECT 1 FROM bookings x WHERE x.customer_id=k.customer_id AND x.business_id=k.business_id AND x.end_ts>k.end_ts AND x.status IN ('pending','confirmed','awaiting_payment','completed'))
+    ORDER BY k.end_ts DESC LIMIT 40`).all(now - 7 * 86400, now, now);
+  const seen = new Set();
+  for (const b of rows) {
+    if (seen.has(b.customer_id)) continue;
+    seen.add(b.customer_id);
+    db.prepare('UPDATE bookings SET rebook_sent=1 WHERE customer_id=? AND business_id=?').run(b.customer_id, b.business_id);
+    db.prepare('UPDATE users SET last_rebook_ts=? WHERE id=?').run(now, b.customer_id);
+    const weeks = Math.max(1, Math.round((now - b.end_ts) / (7 * 86400)));
+    send(b.customer_id, `💈 <b>${esc(b.biz_name)}</b>ga oxirgi marta ${weeks} hafta oldin borgan edingiz.\nQayta bron qilasizmi?`, { reply_markup: appButton('📅 Bo\'sh vaqtni ko\'rish', `?biz=${b.business_id}`) });
+  }
+  return seen.size;
 }

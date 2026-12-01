@@ -26,6 +26,12 @@ export const config = {
   dbPath: path.resolve(root, env.DB_PATH || './data/navbat.db'),
   promoPlans: plans,
   proPlans,
+  commissionPercent: Math.min(30, Math.max(0, Number(env.COMMISSION_PERCENT) || 0)),
+  s3: { endpoint: (env.S3_ENDPOINT || '').replace(/\/+$/, ''), bucket: env.S3_BUCKET || '', key: env.S3_ACCESS_KEY || '', secret: env.S3_SECRET_KEY || '', region: env.S3_REGION || 'auto', publicUrl: (env.S3_PUBLIC_URL || '').replace(/\/+$/, '') },
+  sentryDsn: env.SENTRY_DSN || '',
+  panelPassword: env.ADMIN_PANEL_PASSWORD || '',
+  supportUsername: (env.SUPPORT_USERNAME || '').replace(/^@/, ''),
+  rebookDefaultDays: 28,
   paymentToken: env.PAYMENT_PROVIDER_TOKEN || '', // BotFather → Payments (Click / Payme)
   uploadDir: path.resolve(root, env.UPLOAD_DIR || './data/uploads'),
   backupDir: path.resolve(root, env.BACKUP_DIR || './data/backups'),

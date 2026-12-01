@@ -1,0 +1,3211 @@
+{
+ "allowPhrase": [
+  "daqiqa",
+  "depozit",
+  "tagacha",
+  "to'lanadi",
+  "Komissiya",
+  "Abonement",
+  "Depozit",
+  "Abonementlar",
+  "Abonementlarim",
+  "faollashtirildi.",
+  "gacha",
+  "Nomi:",
+  "Ism:",
+  "Telefon:",
+  "Tavsif:",
+  "Manzil:",
+  "Shahar:",
+  "Sabab:",
+  "Javob:",
+  "Izoh:",
+  "Summa:",
+  "Lavozim:",
+  "Xizmat nomi:",
+  "Narx:",
+  "Kenglik:",
+  "Uzunlik:",
+  "Sodiqlik:",
+  "Qayta eslatma:",
+  "Vaqt qadami:",
+  "Ish joylari soni:",
+  "Tashriflar soni:",
+  "Amal qilish muddati:",
+  "Kunlar:",
+  "Oldindan ogohlantirish:",
+  "Chegirma foizi:",
+  "Depozit foizi:",
+  "Aksiya nomi:",
+  "Bekor qilish muddati:",
+  "Necha kun oldin:",
+  "Davomiyligi (daqiqa):",
+  "ta rasm",
+  "ta usta",
+  "ta biznes"
+ ],
+ "rx": {
+  "ru": [
+   [
+    "/(\\d+) hafta oldin borgan edingiz\\./g",
+    "$1 нед. назад."
+   ],
+   [
+    "/\\((\\d+) ta qoldi\\)/g",
+    "(осталось: $1)"
+   ],
+   [
+    "/(\\d+) ta tashrif qoldi/g",
+    "$1 визитов осталось"
+   ],
+   [
+    "/(\\d+) tashrif qoldi/g",
+    "$1 визитов осталось"
+   ],
+   [
+    "/([\\d][\\d\\s]*?)\\s*so'm dan/g",
+    "от $1 сум"
+   ],
+   [
+    "/(\\d)\\s*daqiqa/g",
+    "$1 мин"
+   ],
+   [
+    "/(\\d)\\s*daq(?![a-z])/g",
+    "$1 мин"
+   ],
+   [
+    "/(\\d)\\s*so'm(?![a-z])/g",
+    "$1 сум"
+   ],
+   [
+    "/\\bso'm(?![a-z])/g",
+    "сум"
+   ],
+   [
+    "/(\\d)\\s*km(?![a-z])/g",
+    "$1 км"
+   ],
+   [
+    "/\\bToshkent\\b/g",
+    "Ташкент"
+   ],
+   [
+    "/Har (\\d+)-tashrif bepul/g",
+    "Каждый $1-й визит бесплатно"
+   ],
+   [
+    "/(\\d+) baho\\b/g",
+    "$1 оценок"
+   ],
+   [
+    "/· Faol\\b/g",
+    "· Активен"
+   ],
+   [
+    "/· O'chirilgan/g",
+    "· Отключён"
+   ],
+   [
+    "/(\\d+) ta tashrif/g",
+    "$1 визитов"
+   ],
+   [
+    "/(\\d+) tashrif/g",
+    "$1 визитов"
+   ],
+   [
+    "/(\\d+) ta biznes/g",
+    "$1 бизнесов"
+   ],
+   [
+    "/(\\d+) kun amal qiladi/g",
+    "действует $1 дн."
+   ],
+   [
+    "/(\\d+) kutmoqda/g",
+    "$1 ждут"
+   ],
+   [
+    "/(\\d+) ta\\b/g",
+    "$1"
+   ],
+   [
+    "/(\\d+) marta\\b/g",
+    "$1 раз"
+   ],
+   [
+    "/(\\d+) kun\\b/g",
+    "$1 дн."
+   ],
+   [
+    "/(\\d+) soat\\b/g",
+    "$1 ч."
+   ],
+   [
+    "/\\bgacha\\b/g",
+    "до"
+   ],
+   [
+    "/\\bBugun\\b/g",
+    "Сегодня"
+   ],
+   [
+    "/\\bErtaga\\b/g",
+    "Завтра"
+   ]
+  ],
+  "en": [
+   [
+    "/\\bToshkent\\b/g",
+    "Tashkent"
+   ],
+   [
+    "/(\\d+) hafta oldin borgan edingiz\\./g",
+    "$1 weeks ago."
+   ],
+   [
+    "/\\((\\d+) ta qoldi\\)/g",
+    "($1 left)"
+   ],
+   [
+    "/(\\d+) ta tashrif qoldi/g",
+    "$1 visits left"
+   ],
+   [
+    "/(\\d+) tashrif qoldi/g",
+    "$1 visits left"
+   ],
+   [
+    "/([\\d][\\d\\s]*?)\\s*so'm dan/g",
+    "from $1 UZS"
+   ],
+   [
+    "/(\\d)\\s*daqiqa/g",
+    "$1 min"
+   ],
+   [
+    "/(\\d)\\s*daq(?![a-z])/g",
+    "$1 min"
+   ],
+   [
+    "/(\\d)\\s*so'm(?![a-z])/g",
+    "$1 UZS"
+   ],
+   [
+    "/\\bso'm(?![a-z])/g",
+    "UZS"
+   ],
+   [
+    "/(\\d)\\s*km(?![a-z])/g",
+    "$1 km"
+   ],
+   [
+    "/Har (\\d+)-tashrif bepul/g",
+    "Every $1th visit free"
+   ],
+   [
+    "/(\\d+) baho\\b/g",
+    "$1 ratings"
+   ],
+   [
+    "/· Faol\\b/g",
+    "· Active"
+   ],
+   [
+    "/· O'chirilgan/g",
+    "· Disabled"
+   ],
+   [
+    "/(\\d+) ta tashrif/g",
+    "$1 visits"
+   ],
+   [
+    "/(\\d+) tashrif/g",
+    "$1 visits"
+   ],
+   [
+    "/(\\d+) ta biznes/g",
+    "$1 businesses"
+   ],
+   [
+    "/(\\d+) kun amal qiladi/g",
+    "valid for $1 days"
+   ],
+   [
+    "/(\\d+) kutmoqda/g",
+    "$1 pending"
+   ],
+   [
+    "/(\\d+) ta\\b/g",
+    "$1"
+   ],
+   [
+    "/(\\d+) marta\\b/g",
+    "$1 times"
+   ],
+   [
+    "/(\\d+) kun\\b/g",
+    "$1 days"
+   ],
+   [
+    "/(\\d+) soat\\b/g",
+    "$1 h"
+   ],
+   [
+    "/\\bgacha\\b/g",
+    "until"
+   ],
+   [
+    "/\\bBugun\\b/g",
+    "Today"
+   ],
+   [
+    "/\\bErtaga\\b/g",
+    "Tomorrow"
+   ]
+  ]
+ },
+ "entries": [
+  {
+   "uz": "Xayrli tong",
+   "ru": "Доброе утро",
+   "en": "Good morning"
+  },
+  {
+   "uz": "Xayrli kun",
+   "ru": "Добрый день",
+   "en": "Good afternoon"
+  },
+  {
+   "uz": "Xayrli kech",
+   "ru": "Добрый вечер",
+   "en": "Good evening"
+  },
+  {
+   "uz": "Xayrli tun",
+   "ru": "Доброй ночи",
+   "en": "Good night"
+  },
+  {
+   "uz": "Qaysi xizmat kerak? Bir necha soniyada bron qiling.",
+   "ru": "Какая услуга нужна? Запишитесь за пару секунд.",
+   "en": "Which service do you need? Book in seconds."
+  },
+  {
+   "uz": "Xizmat yoki biznes qidirish",
+   "ru": "Поиск услуги или бизнеса",
+   "en": "Search service or business"
+  },
+  {
+   "uz": "Kategoriyalar",
+   "ru": "Категории",
+   "en": "Categories"
+  },
+  {
+   "uz": "Tavsiya etiladi",
+   "ru": "Рекомендуем",
+   "en": "Recommended"
+  },
+  {
+   "uz": "Reytingda yetakchilar",
+   "ru": "Лидеры рейтинга",
+   "en": "Top rated"
+  },
+  {
+   "uz": "Hozircha bizneslar yo'q.",
+   "ru": "Пока нет бизнесов.",
+   "en": "No businesses yet."
+  },
+  {
+   "uz": "Birinchi bo'lib o'z biznesingizni qo'shing:",
+   "ru": "Добавьте свой бизнес первым:",
+   "en": "Be the first to add your business:"
+  },
+  {
+   "uz": "Profil → Biznes rejimi",
+   "ru": "Профиль → Режим бизнеса",
+   "en": "Profile → Business mode"
+  },
+  {
+   "uz": "Hozir ochiq",
+   "ru": "Сейчас открыто",
+   "en": "Open now"
+  },
+  {
+   "uz": "Yaqin",
+   "ru": "Рядом",
+   "en": "Nearby"
+  },
+  {
+   "uz": "Reyting",
+   "ru": "Рейтинг",
+   "en": "Rating"
+  },
+  {
+   "uz": "Sharhlar",
+   "ru": "Отзывы",
+   "en": "Reviews"
+  },
+  {
+   "uz": "Arzon",
+   "ru": "Дешевле",
+   "en": "Cheapest"
+  },
+  {
+   "uz": "Yangi",
+   "ru": "Новые",
+   "en": "Newest"
+  },
+  {
+   "uz": "Hech narsa topilmadi",
+   "ru": "Ничего не найдено",
+   "en": "Nothing found"
+  },
+  {
+   "uz": "Sevimli bizneslar yo'q",
+   "ru": "Нет избранных бизнесов",
+   "en": "No favorite businesses"
+  },
+  {
+   "uz": "Yana ko'rsatish",
+   "ru": "Показать ещё",
+   "en": "Show more"
+  },
+  {
+   "uz": "dan",
+   "ru": "от",
+   "en": "from"
+  },
+  {
+   "uz": "Tasdiqlangan",
+   "ru": "Подтверждён",
+   "en": "Verified"
+  },
+  {
+   "uz": "Qo'ng'iroq",
+   "ru": "Позвонить",
+   "en": "Call"
+  },
+  {
+   "uz": "Ustalar",
+   "ru": "Мастера",
+   "en": "Staff"
+  },
+  {
+   "uz": "Xizmatlar hali qo'shilmagan",
+   "ru": "Услуги пока не добавлены",
+   "en": "No services added yet"
+  },
+  {
+   "uz": "Bron uchun",
+   "ru": "Для записи берётся депозит",
+   "en": "A deposit is required"
+  },
+  {
+   "uz": "% depozit olinadi",
+   "ru": "%",
+   "en": "% deposit is charged"
+  },
+  {
+   "uz": "Biznes javobi",
+   "ru": "Ответ бизнеса",
+   "en": "Business reply"
+  },
+  {
+   "uz": "Hali sharhlar yo'q. Birinchi bo'ling!",
+   "ru": "Отзывов пока нет. Будьте первым!",
+   "en": "No reviews yet. Be the first!"
+  },
+  {
+   "uz": "ta baho",
+   "ru": "оценок",
+   "en": "ratings"
+  },
+  {
+   "uz": "baho",
+   "ru": "оценок",
+   "en": "rating"
+  },
+  {
+   "uz": "Ish vaqti",
+   "ru": "Часы работы",
+   "en": "Working hours"
+  },
+  {
+   "uz": "Dam olish",
+   "ru": "Выходной",
+   "en": "Day off"
+  },
+  {
+   "uz": "· tanaffus",
+   "ru": "· перерыв",
+   "en": "· break"
+  },
+  {
+   "uz": "Bron darhol tasdiqlanadi",
+   "ru": "Запись подтверждается сразу",
+   "en": "Booking is confirmed instantly"
+  },
+  {
+   "uz": "Bron biznes tasdiqlagandan keyin kuchga kiradi",
+   "ru": "Запись вступит в силу после подтверждения бизнесом",
+   "en": "Booking takes effect after the business confirms it"
+  },
+  {
+   "uz": "Boshlanishiga",
+   "ru": "За",
+   "en": "Up to"
+  },
+  {
+   "uz": "daqiqa qolguncha bekor qilish yoki ko'chirish mumkin",
+   "ru": "мин до начала можно отменить или перенести",
+   "en": "min before the start you can cancel or reschedule"
+  },
+  {
+   "uz": "Shikoyat qilish",
+   "ru": "Пожаловаться",
+   "en": "Report"
+  },
+  {
+   "uz": "Shikoyat yuborildi. Rahmat!",
+   "ru": "Жалоба отправлена. Спасибо!",
+   "en": "Report sent. Thank you!"
+  },
+  {
+   "uz": "Shikoyat",
+   "ru": "Жалоба",
+   "en": "Report"
+  },
+  {
+   "uz": "Nima bo'ldi? Qisqacha yozing",
+   "ru": "Что случилось? Напишите кратко",
+   "en": "What happened? Describe briefly"
+  },
+  {
+   "uz": "Birinchi tashrif uchun",
+   "ru": "Для первого визита",
+   "en": "For first visit"
+  },
+  {
+   "uz": "Barcha xizmatlarga",
+   "ru": "На все услуги",
+   "en": "On all services"
+  },
+  {
+   "uz": "gacha",
+   "ru": "до",
+   "en": "until"
+  },
+  {
+   "uz": "Sodiqlik dasturi",
+   "ru": "Программа лояльности",
+   "en": "Loyalty program"
+  },
+  {
+   "uz": "Bepul",
+   "ru": "Бесплатно",
+   "en": "Free"
+  },
+  {
+   "uz": "daqiqa",
+   "ru": "мин",
+   "en": "min"
+  },
+  {
+   "uz": "daq",
+   "ru": "мин",
+   "en": "min"
+  },
+  {
+   "uz": "so'm",
+   "ru": "сум",
+   "en": "UZS"
+  },
+  {
+   "uz": "Vaqtni o'zgartirish",
+   "ru": "Изменить время",
+   "en": "Change time"
+  },
+  {
+   "uz": "Istalgan usta",
+   "ru": "Любой мастер",
+   "en": "Any specialist"
+  },
+  {
+   "uz": "Bo'sh vaqtlar",
+   "ru": "Свободное время",
+   "en": "Available times"
+  },
+  {
+   "uz": "Yuklanmoqda…",
+   "ru": "Загрузка…",
+   "en": "Loading…"
+  },
+  {
+   "uz": "Izoh (ixtiyoriy)",
+   "ru": "Комментарий (необязательно)",
+   "en": "Comment (optional)"
+  },
+  {
+   "uz": "Masalan: 2 kishi bo'lamiz",
+   "ru": "Например: нас будет двое",
+   "en": "E.g.: there will be two of us"
+  },
+  {
+   "uz": "Tasdiqlash uchun",
+   "ru": "Для подтверждения",
+   "en": "To confirm"
+  },
+  {
+   "uz": "depozit",
+   "ru": "депозит",
+   "en": "deposit"
+  },
+  {
+   "uz": "to'lanadi",
+   "ru": "будет оплачен",
+   "en": "will be charged"
+  },
+  {
+   "uz": "Vaqtni tanlang",
+   "ru": "Выберите время",
+   "en": "Choose a time"
+  },
+  {
+   "uz": "ga bron qilish",
+   "ru": " — записаться",
+   "en": "— book"
+  },
+  {
+   "uz": "Bu kunga bo'sh vaqt yo'q 😔",
+   "ru": "На этот день нет свободного времени 😔",
+   "en": "No free time on this day 😔"
+  },
+  {
+   "uz": "Boshqa kunni tanlang",
+   "ru": "Выберите другой день",
+   "en": "Choose another day"
+  },
+  {
+   "uz": "Bo'sh joy chiqsa xabar bering",
+   "ru": "Сообщите, если освободится место",
+   "en": "Notify me if a slot opens"
+  },
+  {
+   "uz": "Rahmat! Bo'sh joy chiqsa xabar beramiz 🔔",
+   "ru": "Спасибо! Сообщим, если освободится место 🔔",
+   "en": "Thanks! We'll let you know if a slot opens 🔔"
+  },
+  {
+   "uz": "Depozitni to'lang",
+   "ru": "Оплатите депозит",
+   "en": "Pay the deposit"
+  },
+  {
+   "uz": "Joy 10 daqiqa ushlab turiladi. Depozit:",
+   "ru": "Место держится 10 минут. Депозит:",
+   "en": "Your slot is held for 10 minutes. Deposit:"
+  },
+  {
+   "uz": "To'lash",
+   "ru": "Оплатить",
+   "en": "Pay"
+  },
+  {
+   "uz": "Bron tasdiqlandi!",
+   "ru": "Запись подтверждена!",
+   "en": "Booking confirmed!"
+  },
+  {
+   "uz": "Vaqt o'zgartirildi!",
+   "ru": "Время изменено!",
+   "en": "Time changed!"
+  },
+  {
+   "uz": "So'rov yuborildi",
+   "ru": "Заявка отправлена",
+   "en": "Request sent"
+  },
+  {
+   "uz": "1 soat oldin eslatma yuboramiz ⏰",
+   "ru": "Напомним за 1 час ⏰",
+   "en": "We'll remind you 1 hour before ⏰"
+  },
+  {
+   "uz": "Biznes tasdiqlagach xabar beramiz",
+   "ru": "Сообщим, когда бизнес подтвердит",
+   "en": "We'll notify you once the business confirms"
+  },
+  {
+   "uz": "To'lov qabul qilindi",
+   "ru": "Оплата принята",
+   "en": "Payment received"
+  },
+  {
+   "uz": "To'lov bekor qilindi",
+   "ru": "Оплата отменена",
+   "en": "Payment cancelled"
+  },
+  {
+   "uz": "To'lov kutilmoqda",
+   "ru": "Ожидает оплаты",
+   "en": "Awaiting payment"
+  },
+  {
+   "uz": "Kelgusi",
+   "ru": "Предстоящие",
+   "en": "Upcoming"
+  },
+  {
+   "uz": "Tarix bo'sh",
+   "ru": "История пуста",
+   "en": "History is empty"
+  },
+  {
+   "uz": "Faol bronlar yo'q.",
+   "ru": "Активных записей нет.",
+   "en": "No active bookings."
+  },
+  {
+   "uz": "Asosiy sahifadan xizmat tanlang!",
+   "ru": "Выберите услугу на главной!",
+   "en": "Pick a service on the home screen!"
+  },
+  {
+   "uz": "daqiqadan keyin",
+   "ru": "минут",
+   "en": "minutes from now"
+  },
+  {
+   "uz": "soatdan keyin",
+   "ru": "ч.",
+   "en": "hours from now"
+  },
+  {
+   "uz": "Bordingizmi?",
+   "ru": "Вы были?",
+   "en": "Did you go?"
+  },
+  {
+   "uz": "Ha",
+   "ru": "Да",
+   "en": "Yes"
+  },
+  {
+   "uz": "Yo'q",
+   "ru": "Нет",
+   "en": "No"
+  },
+  {
+   "uz": "Depozitni to'lash",
+   "ru": "Оплатить депозит",
+   "en": "Pay deposit"
+  },
+  {
+   "uz": "Depozit to'langan:",
+   "ru": "Депозит оплачен:",
+   "en": "Deposit paid:"
+  },
+  {
+   "uz": "Ko'chirish",
+   "ru": "Перенести",
+   "en": "Reschedule"
+  },
+  {
+   "uz": "Kalendar",
+   "ru": "Календарь",
+   "en": "Calendar"
+  },
+  {
+   "uz": "Baholash",
+   "ru": "Оценить",
+   "en": "Rate"
+  },
+  {
+   "uz": "Izoh",
+   "ru": "Комментарий",
+   "en": "Comment"
+  },
+  {
+   "uz": "Qayta bron",
+   "ru": "Записаться снова",
+   "en": "Book again"
+  },
+  {
+   "uz": "Bekor qilindi",
+   "ru": "Отменено",
+   "en": "Cancelled"
+  },
+  {
+   "uz": "Muddati o'tdi",
+   "ru": "Истёк срок",
+   "en": "Expired"
+  },
+  {
+   "uz": "Bronni bekor qilasizmi?",
+   "ru": "Отменить запись?",
+   "en": "Cancel this booking?"
+  },
+  {
+   "uz": "Bron bekor qilindi",
+   "ru": "Запись отменена",
+   "en": "Booking cancelled"
+  },
+  {
+   "uz": "Xizmatni baholang",
+   "ru": "Оцените услугу",
+   "en": "Rate the service"
+  },
+  {
+   "uz": "Fikringizni yozing (ixtiyoriy)",
+   "ru": "Напишите отзыв (необязательно)",
+   "en": "Write your review (optional)"
+  },
+  {
+   "uz": "Bahoni tanlang",
+   "ru": "Выберите оценку",
+   "en": "Choose a rating"
+  },
+  {
+   "uz": "Rahmat! Bahoyingiz qabul qilindi ⭐",
+   "ru": "Спасибо! Ваша оценка принята ⭐",
+   "en": "Thanks! Your rating was saved ⭐"
+  },
+  {
+   "uz": "Mijoz rejimi",
+   "ru": "Режим клиента",
+   "en": "Customer mode"
+  },
+  {
+   "uz": "Biznes rejimi",
+   "ru": "Режим бизнеса",
+   "en": "Business mode"
+  },
+  {
+   "uz": "Hozir biznesingizni boshqaryapsiz.",
+   "ru": "Сейчас вы управляете бизнесом.",
+   "en": "You are managing your business now."
+  },
+  {
+   "uz": "Biznesingiz bormi? Bronlarni qabul qilish uchun biznes rejimiga o'ting.",
+   "ru": "Есть бизнес? Перейдите в режим бизнеса, чтобы принимать записи.",
+   "en": "Have a business? Switch to business mode to accept bookings."
+  },
+  {
+   "uz": "Mijoz rejimiga qaytish",
+   "ru": "Вернуться в режим клиента",
+   "en": "Back to customer mode"
+  },
+  {
+   "uz": "Biznes rejimiga o'tish",
+   "ru": "Перейти в режим бизнеса",
+   "en": "Switch to business mode"
+  },
+  {
+   "uz": "Ma'lumotlarim",
+   "ru": "Мои данные",
+   "en": "My details"
+  },
+  {
+   "uz": "Saqlandi ✅",
+   "ru": "Сохранено ✅",
+   "en": "Saved ✅"
+  },
+  {
+   "uz": "Til / Язык",
+   "ru": "Язык",
+   "en": "Language"
+  },
+  {
+   "uz": "Do'stlarni taklif qiling",
+   "ru": "Пригласите друзей",
+   "en": "Invite friends"
+  },
+  {
+   "uz": "Taklif qilgan do'stingiz o'z biznesini qo'shsa, sizga",
+   "ru": "Если приглашённый друг добавит свой бизнес, вы получите",
+   "en": "If a friend you invited adds their business, you get"
+  },
+  {
+   "uz": "+7 kun",
+   "ru": "+7 дней",
+   "en": "+7 days"
+  },
+  {
+   "uz": "bepul reklama bonusi beriladi.",
+   "ru": "бесплатной рекламы.",
+   "en": "of free advertising."
+  },
+  {
+   "uz": "Taklif qilinganlar:",
+   "ru": "Приглашено:",
+   "en": "Invited:"
+  },
+  {
+   "uz": "Bonus kunlar:",
+   "ru": "Бонусные дни:",
+   "en": "Bonus days:"
+  },
+  {
+   "uz": "Havolani ulashish",
+   "ru": "Поделиться ссылкой",
+   "en": "Share link"
+  },
+  {
+   "uz": "Havola nusxalandi",
+   "ru": "Ссылка скопирована",
+   "en": "Link copied"
+  },
+  {
+   "uz": "Ma'lumotlaringiz faqat bron qilgan biznesga ko'rinadi.",
+   "ru": "Ваши данные видны только бизнесу, в который вы записались.",
+   "en": "Your data is visible only to the business you booked with."
+  },
+  {
+   "uz": "taklif havolasini nusxalash",
+   "ru": "скопировать ссылку-приглашение",
+   "en": "copy invite link"
+  },
+  {
+   "uz": "Admin panel",
+   "ru": "Админ-панель",
+   "en": "Admin panel"
+  },
+  {
+   "uz": "Navbat Pro",
+   "ru": "Navbat Pro",
+   "en": "Navbat Pro"
+  },
+  {
+   "uz": "Uzaytirish",
+   "ru": "Продлить",
+   "en": "Extend"
+  },
+  {
+   "uz": "Pro'ga o'tish",
+   "ru": "Перейти на Pro",
+   "en": "Go Pro"
+  },
+  {
+   "uz": "Pro berish",
+   "ru": "Выдать Pro",
+   "en": "Grant Pro"
+  },
+  {
+   "uz": "Faol:",
+   "ru": "Активно до:",
+   "en": "Active until:"
+  },
+  {
+   "uz": "Cheksiz usta va rasmlar · aksiya · sodiqlik dasturi · depozit · ko'p biznes",
+   "ru": "Больше мастеров и фото · акции · лояльность · депозит · несколько бизнесов",
+   "en": "More staff and photos · promos · loyalty · deposits · multiple businesses"
+  },
+  {
+   "uz": "Cheksiz ustalar (",
+   "ru": "Больше мастеров (до ",
+   "en": "More staff (up to"
+  },
+  {
+   "uz": "tagacha)",
+   "ru": ")",
+   "en": ")"
+  },
+  {
+   "uz": "tagacha rasm",
+   "ru": "фото",
+   "en": "photos"
+  },
+  {
+   "uz": "tagacha biznes",
+   "ru": "бизнесов",
+   "en": "businesses"
+  },
+  {
+   "uz": "Aksiya va chegirmalar",
+   "ru": "Акции и скидки",
+   "en": "Promos and discounts"
+  },
+  {
+   "uz": "Sodiqlik dasturi («har 5-tashrif bepul»)",
+   "ru": "Программа лояльности («каждый 5-й визит бесплатно»)",
+   "en": "Loyalty program («every 5th visit free»)"
+  },
+  {
+   "uz": "Depozit olish",
+   "ru": "Приём депозита",
+   "en": "Accept deposits"
+  },
+  {
+   "uz": "(to'lov tizimi ulangandan keyin)",
+   "ru": "(после подключения платёжной системы)",
+   "en": "(after a payment system is connected)"
+  },
+  {
+   "uz": "Sotib olish",
+   "ru": "Купить",
+   "en": "Buy"
+  },
+  {
+   "uz": "Pro faollashtirilmoqda…",
+   "ru": "Pro активируется…",
+   "en": "Activating Pro…"
+  },
+  {
+   "uz": "Siz hali biznes qo'shmagansiz.",
+   "ru": "Вы ещё не добавили бизнес.",
+   "en": "You haven't added a business yet."
+  },
+  {
+   "uz": "Biznes qo'shish",
+   "ru": "Добавить бизнес",
+   "en": "Add business"
+  },
+  {
+   "uz": "Yangi biznes qo'shish",
+   "ru": "Добавить новый бизнес",
+   "en": "Add a new business"
+  },
+  {
+   "uz": "Yangi biznes",
+   "ru": "Новый бизнес",
+   "en": "New business"
+  },
+  {
+   "uz": "bron tasdiqlashni kutmoqda",
+   "ru": "записей ждут подтверждения",
+   "en": "bookings are waiting for confirmation"
+  },
+  {
+   "uz": "Bu kunga bronlar yo'q",
+   "ru": "На этот день записей нет",
+   "en": "No bookings for this day"
+  },
+  {
+   "uz": "Tasdiqlash",
+   "ru": "Подтвердить",
+   "en": "Confirm"
+  },
+  {
+   "uz": "Rad etish",
+   "ru": "Отклонить",
+   "en": "Decline"
+  },
+  {
+   "uz": "Keldi",
+   "ru": "Пришёл",
+   "en": "Came"
+  },
+  {
+   "uz": "Aniqmi?",
+   "ru": "Уверены?",
+   "en": "Are you sure?"
+  },
+  {
+   "uz": "marta kelmagan",
+   "ru": "раз не приходил",
+   "en": "times no-show"
+  },
+  {
+   "uz": "Mijoz",
+   "ru": "Клиент",
+   "en": "Customer"
+  },
+  {
+   "uz": "Biznes yaratildi! Endi xizmat qo'shing",
+   "ru": "Бизнес создан! Теперь добавьте услуги",
+   "en": "Business created! Now add services"
+  },
+  {
+   "uz": "Saqlagandan keyin xizmatlar va ish vaqtini qo'shing — shundan so'ng biznes mijozlarga ko'rinadi.",
+   "ru": "После сохранения добавьте услуги и часы работы — тогда бизнес станет виден клиентам.",
+   "en": "After saving, add services and working hours — then the business becomes visible to customers."
+  },
+  {
+   "uz": "Xizmat qo'shilmaguncha biznes mijozlarga ko'rinmaydi.",
+   "ru": "Пока нет услуг, бизнес не виден клиентам.",
+   "en": "Until you add a service, the business is not visible to customers."
+  },
+  {
+   "uz": "Xizmat qo'shish",
+   "ru": "Добавить услугу",
+   "en": "Add service"
+  },
+  {
+   "uz": "Xizmatni tahrirlash",
+   "ru": "Редактировать услугу",
+   "en": "Edit service"
+  },
+  {
+   "uz": "Yangi xizmat",
+   "ru": "Новая услуга",
+   "en": "New service"
+  },
+  {
+   "uz": "Xizmat o'chirilsinmi?",
+   "ru": "Удалить услугу?",
+   "en": "Delete this service?"
+  },
+  {
+   "uz": "Davomiyligi (daq)",
+   "ru": "Длительность (мин)",
+   "en": "Duration (min)"
+  },
+  {
+   "uz": "Narxi (so'm)",
+   "ru": "Цена (сум)",
+   "en": "Price (UZS)"
+  },
+  {
+   "uz": "Soch olish",
+   "ru": "Стрижка",
+   "en": "Haircut"
+  },
+  {
+   "uz": "Ustalar qo'shilsa, mijoz ustani tanlaydi va har birining alohida jadvali bo'ladi.",
+   "ru": "Если добавить мастеров, клиент выберет мастера, у каждого свой график.",
+   "en": "If you add staff, customers choose a specialist and each has their own schedule."
+  },
+  {
+   "uz": "Bepul tarifda",
+   "ru": "На бесплатном тарифе до",
+   "en": "On the free plan up to"
+  },
+  {
+   "uz": "tagacha.",
+   "ru": ".",
+   "en": "."
+  },
+  {
+   "uz": "Usta qo'shish",
+   "ru": "Добавить мастера",
+   "en": "Add staff member"
+  },
+  {
+   "uz": "Ustani tahrirlash",
+   "ru": "Редактировать мастера",
+   "en": "Edit staff member"
+  },
+  {
+   "uz": "Yangi usta",
+   "ru": "Новый мастер",
+   "en": "New staff member"
+  },
+  {
+   "uz": "Usta o'chirilsinmi?",
+   "ru": "Удалить мастера?",
+   "en": "Delete this staff member?"
+  },
+  {
+   "uz": "ish vaqti",
+   "ru": "график",
+   "en": "schedule"
+  },
+  {
+   "uz": "Barber, Stilist, Shifokor…",
+   "ru": "Барбер, стилист, врач…",
+   "en": "Barber, Stylist, Doctor…"
+  },
+  {
+   "uz": "Belgi (emoji)",
+   "ru": "Значок (эмодзи)",
+   "en": "Icon (emoji)"
+  },
+  {
+   "uz": "Rasmlar",
+   "ru": "Фото",
+   "en": "Photos"
+  },
+  {
+   "uz": "Birinchi rasm muqova bo'ladi.",
+   "ru": "Первое фото станет обложкой.",
+   "en": "The first photo becomes the cover."
+  },
+  {
+   "uz": "Rasm qo'shish",
+   "ru": "Добавить фото",
+   "en": "Add photo"
+  },
+  {
+   "uz": "Rasm qo'shildi ✅",
+   "ru": "Фото добавлено ✅",
+   "en": "Photo added ✅"
+  },
+  {
+   "uz": "Rasm o'chirilsinmi?",
+   "ru": "Удалить фото?",
+   "en": "Delete this photo?"
+  },
+  {
+   "uz": "Ish vaqti saqlandi ✅",
+   "ru": "График сохранён ✅",
+   "en": "Schedule saved ✅"
+  },
+  {
+   "uz": "Dam olish kunlari",
+   "ru": "Выходные дни",
+   "en": "Days off"
+  },
+  {
+   "uz": "Olib tashlash",
+   "ru": "Убрать",
+   "en": "Remove"
+  },
+  {
+   "uz": "Bayram yoki ta'til kunlarini yoping — shu kuni bron qabul qilinmaydi.",
+   "ru": "Закройте праздничные дни — в эти дни записи не принимаются.",
+   "en": "Close holidays and vacation days — no bookings are accepted on those days."
+  },
+  {
+   "uz": "Biznes ma'lumotlari va Pro imkoniyatlar",
+   "ru": "Данные бизнеса и возможности Pro",
+   "en": "Business details and Pro features"
+  },
+  {
+   "uz": "Biznesni o'chirish",
+   "ru": "Удалить бизнес",
+   "en": "Delete business"
+  },
+  {
+   "uz": "Biznes o'chirilsinmi? Mijozlarga ko'rinmay qoladi.",
+   "ru": "Удалить бизнес? Он перестанет быть виден клиентам.",
+   "en": "Delete this business? It will no longer be visible to customers."
+  },
+  {
+   "uz": "O'chirildi",
+   "ru": "Удалено",
+   "en": "Deleted"
+  },
+  {
+   "uz": "Biznes nomi *",
+   "ru": "Название бизнеса *",
+   "en": "Business name *"
+  },
+  {
+   "uz": "Biznes nomi",
+   "ru": "Название бизнеса",
+   "en": "Business name"
+  },
+  {
+   "uz": "Joriy joylashuvni belgilash",
+   "ru": "Указать текущее местоположение",
+   "en": "Set current location"
+  },
+  {
+   "uz": "Joylashuv belgilangan ✓ (yangilash)",
+   "ru": "Местоположение указано ✓ (обновить)",
+   "en": "Location set ✓ (update)"
+  },
+  {
+   "uz": "Joylashuv belgilandi ✓ (saqlashni unutmang)",
+   "ru": "Местоположение указано ✓ (не забудьте сохранить)",
+   "en": "Location set ✓ (don't forget to save)"
+  },
+  {
+   "uz": "Vaqt qadami",
+   "ru": "Шаг времени",
+   "en": "Time step"
+  },
+  {
+   "uz": "Ish joylari (ustasiz)",
+   "ru": "Рабочие места (без мастеров)",
+   "en": "Workplaces (without staff)"
+  },
+  {
+   "uz": "Eng kam oldindan (daq)",
+   "ru": "Мин. заранее (мин)",
+   "en": "Min. notice (min)"
+  },
+  {
+   "uz": "Necha kun oldinga",
+   "ru": "На сколько дней вперёд",
+   "en": "Days ahead"
+  },
+  {
+   "uz": "Mijoz bekor qila olish muddati (boshlanishidan necha daq oldin)",
+   "ru": "Клиент может отменить (за сколько минут до начала)",
+   "en": "Customer can cancel (minutes before start)"
+  },
+  {
+   "uz": "Bronlarni avtomatik tasdiqlash",
+   "ru": "Автоматически подтверждать записи",
+   "en": "Auto-confirm bookings"
+  },
+  {
+   "uz": "Mijozlarga ko'rinsin",
+   "ru": "Показывать клиентам",
+   "en": "Visible to customers"
+  },
+  {
+   "uz": "Aksiya, sodiqlik, depozit",
+   "ru": "Акция, лояльность, депозит",
+   "en": "Promo, loyalty, deposit"
+  },
+  {
+   "uz": "Aksiya nomi",
+   "ru": "Название акции",
+   "en": "Promo name"
+  },
+  {
+   "uz": "Qishki chegirma",
+   "ru": "Зимняя скидка",
+   "en": "Winter sale"
+  },
+  {
+   "uz": "Chegirma (%)",
+   "ru": "Скидка (%)",
+   "en": "Discount (%)"
+  },
+  {
+   "uz": "Tugash sanasi",
+   "ru": "Дата окончания",
+   "en": "End date"
+  },
+  {
+   "uz": "Faqat birinchi tashrif uchun",
+   "ru": "Только для первого визита",
+   "en": "First visit only"
+  },
+  {
+   "uz": "Sodiqlik: har necha tashrif bepul (0 = o'chiq)",
+   "ru": "Лояльность: каждый какой визит бесплатно (0 = выкл.)",
+   "en": "Loyalty: every Nth visit free (0 = off)"
+  },
+  {
+   "uz": "Depozit (%, 0 = o'chiq)",
+   "ru": "Депозит (%, 0 = выкл.)",
+   "en": "Deposit (%, 0 = off)"
+  },
+  {
+   "uz": " — to'lov tizimi sozlanmagan",
+   "ru": " — платёжная система не настроена",
+   "en": " — payment system is not configured"
+  },
+  {
+   "uz": "Chegirmalar, \"har 5-tashrif bepul\" dasturi va bron depoziti Pro obunada ochiladi.",
+   "ru": "Скидки, программа «каждый 5-й визит бесплатно» и депозит доступны в подписке Pro.",
+   "en": "Discounts, the \"every 5th visit free\" program and deposits are available with Pro."
+  },
+  {
+   "uz": "Sharhga javob",
+   "ru": "Ответ на отзыв",
+   "en": "Reply to review"
+  },
+  {
+   "uz": "Javobingiz",
+   "ru": "Ваш ответ",
+   "en": "Your reply"
+  },
+  {
+   "uz": "Javobni o'zgartirish",
+   "ru": "Изменить ответ",
+   "en": "Edit reply"
+  },
+  {
+   "uz": "Javob yozish",
+   "ru": "Ответить",
+   "en": "Reply"
+  },
+  {
+   "uz": "Sharhlar yo'q",
+   "ru": "Отзывов нет",
+   "en": "No reviews"
+  },
+  {
+   "uz": "Reklama biznesingizni kategoriya va bosh sahifada",
+   "ru": "Реклама показывает ваш бизнес в категории и на главной",
+   "en": "Advertising shows your business in the category and on the home screen"
+  },
+  {
+   "uz": "eng tepada",
+   "ru": "в самом верху",
+   "en": "at the very top"
+  },
+  {
+   "uz": "«Reklama» belgisi bilan ko'rsatadi. To'lov Telegram Stars orqali.",
+   "ru": "с пометкой «Реклама». Оплата через Telegram Stars.",
+   "en": "with the «Ad» label. Payment via Telegram Stars."
+  },
+  {
+   "uz": "Taklif uchun berilgan",
+   "ru": "Начислено за приглашение",
+   "en": "Awarded for an invitation"
+  },
+  {
+   "uz": "Reklama faollashtirildi",
+   "ru": "Реклама активирована",
+   "en": "Advertising activated"
+  },
+  {
+   "uz": "Reklama faollashtirilmoqda…",
+   "ru": "Реклама активируется…",
+   "en": "Activating advertising…"
+  },
+  {
+   "uz": "kun",
+   "ru": "дн.",
+   "en": "days"
+  },
+  {
+   "uz": "Tasdiqlangan belgi",
+   "ru": "Значок «Подтверждено»",
+   "en": "Verified badge"
+  },
+  {
+   "uz": "Tasdiqlangan bizneslar «✓» belgisi bilan ko'rinadi va mijozlar ishonchi oshadi. Admin tekshiradi.",
+   "ru": "Подтверждённые бизнесы отмечены «✓», это повышает доверие клиентов. Проверяет администратор.",
+   "en": "Verified businesses get a «✓» badge, which increases customer trust. An admin reviews each request."
+  },
+  {
+   "uz": "Biznesingiz tasdiqlangan",
+   "ru": "Ваш бизнес подтверждён",
+   "en": "Your business is verified"
+  },
+  {
+   "uz": "So'rov yuborilgan, admin ko'rib chiqadi",
+   "ru": "Заявка отправлена, администратор рассмотрит",
+   "en": "Request sent, an admin will review it"
+  },
+  {
+   "uz": "So'rov yuborish",
+   "ru": "Отправить заявку",
+   "en": "Send request"
+  },
+  {
+   "uz": "So'rov yuborildi ✅",
+   "ru": "Заявка отправлена ✅",
+   "en": "Request sent ✅"
+  },
+  {
+   "uz": "Havola:",
+   "ru": "Ссылка:",
+   "en": "Link:"
+  },
+  {
+   "uz": "Faol bronlar",
+   "ru": "Активные записи",
+   "en": "Active bookings"
+  },
+  {
+   "uz": "Bugungi bronlar",
+   "ru": "Записи сегодня",
+   "en": "Bookings today"
+  },
+  {
+   "uz": "Kelgusi bronlar",
+   "ru": "Предстоящие записи",
+   "en": "Upcoming bookings"
+  },
+  {
+   "uz": "Xizmat ko'rsatildi (30 kun)",
+   "ru": "Оказано услуг (30 дней)",
+   "en": "Services provided (30 days)"
+  },
+  {
+   "uz": "Daromad (30 kun)",
+   "ru": "Доход (30 дней)",
+   "en": "Revenue (30 days)"
+  },
+  {
+   "uz": "Kelmaganlar (30 kun)",
+   "ru": "Неявки (30 дней)",
+   "en": "No-shows (30 days)"
+  },
+  {
+   "uz": "So'nggi 7 kun",
+   "ru": "Последние 7 дней",
+   "en": "Last 7 days"
+  },
+  {
+   "uz": "Mashhur xizmatlar",
+   "ru": "Популярные услуги",
+   "en": "Popular services"
+  },
+  {
+   "uz": "Hali ma'lumot yo'q",
+   "ru": "Данных пока нет",
+   "en": "No data yet"
+  },
+  {
+   "uz": "Noyob mijozlar:",
+   "ru": "Уникальных клиентов:",
+   "en": "Unique customers:"
+  },
+  {
+   "uz": "Avval biznes qo'shing",
+   "ru": "Сначала добавьте бизнес",
+   "en": "Add a business first"
+  },
+  {
+   "uz": "Foydalanuvchi",
+   "ru": "Пользователей",
+   "en": "Users"
+  },
+  {
+   "uz": "Biznes",
+   "ru": "Бизнес",
+   "en": "Business"
+  },
+  {
+   "uz": "Bugungi bron",
+   "ru": "Записей сегодня",
+   "en": "Bookings today"
+  },
+  {
+   "uz": "Reklamadagi",
+   "ru": "В рекламе",
+   "en": "Advertised"
+  },
+  {
+   "uz": "Stars tushum",
+   "ru": "Выручка Stars",
+   "en": "Stars revenue"
+  },
+  {
+   "uz": "Shikoyatlar",
+   "ru": "Жалобы",
+   "en": "Reports"
+  },
+  {
+   "uz": "Sharhni yashirish",
+   "ru": "Скрыть отзыв",
+   "en": "Hide review"
+  },
+  {
+   "uz": "Sharh:",
+   "ru": "Отзыв:",
+   "en": "Review:"
+  },
+  {
+   "uz": "Blokdan chiqarish",
+   "ru": "Разблокировать",
+   "en": "Unblock"
+  },
+  {
+   "uz": "bloklangan",
+   "ru": "заблокирован",
+   "en": "blocked"
+  },
+  {
+   "uz": "reklama",
+   "ru": "реклама",
+   "en": "ad"
+  },
+  {
+   "uz": "egasi",
+   "ru": "владелец",
+   "en": "owner"
+  },
+  {
+   "uz": "tasdiqlash so'raldi",
+   "ru": "запрошено подтверждение",
+   "en": "verification requested"
+  },
+  {
+   "uz": "Egasini bloklash",
+   "ru": "Заблокировать владельца",
+   "en": "Block owner"
+  },
+  {
+   "uz": "Egasini bloklaysizmi?",
+   "ru": "Заблокировать владельца?",
+   "en": "Block this owner?"
+  },
+  {
+   "uz": "Bloklandi",
+   "ru": "Заблокировано",
+   "en": "Blocked"
+  },
+  {
+   "uz": "Necha kun reklama?",
+   "ru": "На сколько дней реклама?",
+   "en": "For how many days of advertising?"
+  },
+  {
+   "uz": "Necha kun Pro?",
+   "ru": "На сколько дней Pro?",
+   "en": "For how many days of Pro?"
+  },
+  {
+   "uz": "Berildi",
+   "ru": "Выдано",
+   "en": "Granted"
+  },
+  {
+   "uz": "Bu ilova Telegram ichida ochilishi kerak.",
+   "ru": "Приложение нужно открывать внутри Telegram.",
+   "en": "This app must be opened inside Telegram."
+  },
+  {
+   "uz": "Qayta urinish",
+   "ru": "Повторить",
+   "en": "Retry"
+  },
+  {
+   "uz": "Internet bilan muammo. Qayta urinib ko'ring.",
+   "ru": "Проблема с интернетом. Попробуйте ещё раз.",
+   "en": "Connection problem. Please try again."
+  },
+  {
+   "uz": "Joylashuv qo'llab-quvvatlanmaydi",
+   "ru": "Геолокация не поддерживается",
+   "en": "Geolocation is not supported"
+  },
+  {
+   "uz": "Joylashuvga ruxsat berilmadi",
+   "ru": "Нет доступа к геолокации",
+   "en": "Location access was denied"
+  },
+  {
+   "uz": "Navbat — onlayn bron ilovasi 📅",
+   "ru": "Navbat — приложение для онлайн-записи 📅",
+   "en": "Navbat — online booking app 📅"
+  },
+  {
+   "uz": "onlayn bron",
+   "ru": "онлайн-запись",
+   "en": "online booking"
+  },
+  {
+   "uz": "Avtorizatsiya talab qilinadi. Botdan oching.",
+   "ru": "Требуется авторизация. Откройте через бота.",
+   "en": "Authorization required. Open via the bot."
+  },
+  {
+   "uz": "Hisobingiz bloklangan.",
+   "ru": "Ваш аккаунт заблокирован.",
+   "en": "Your account is blocked."
+  },
+  {
+   "uz": "Biznes topilmadi",
+   "ru": "Бизнес не найден",
+   "en": "Business not found"
+  },
+  {
+   "uz": "Xizmat topilmadi",
+   "ru": "Услуга не найдена",
+   "en": "Service not found"
+  },
+  {
+   "uz": "Usta topilmadi",
+   "ru": "Мастер не найден",
+   "en": "Staff member not found"
+  },
+  {
+   "uz": "Bron topilmadi",
+   "ru": "Запись не найдена",
+   "en": "Booking not found"
+  },
+  {
+   "uz": "Sharh topilmadi",
+   "ru": "Отзыв не найден",
+   "en": "Review not found"
+  },
+  {
+   "uz": "Rasm topilmadi",
+   "ru": "Фото не найдено",
+   "en": "Photo not found"
+  },
+  {
+   "uz": "Bu vaqt band bo'lib qoldi. Boshqa vaqtni tanlang.",
+   "ru": "Это время уже занято. Выберите другое.",
+   "en": "This time was just taken. Please choose another."
+  },
+  {
+   "uz": "Bu vaqt band. Boshqa vaqtni tanlang.",
+   "ru": "Это время занято. Выберите другое.",
+   "en": "This time is taken. Please choose another."
+  },
+  {
+   "uz": "Bu vaqtda sizda boshqa bron bor",
+   "ru": "В это время у вас другая запись",
+   "en": "You already have another booking at this time"
+  },
+  {
+   "uz": "O'z biznesingizga bron qila olmaysiz",
+   "ru": "Нельзя записаться в собственный бизнес",
+   "en": "You can't book your own business"
+  },
+  {
+   "uz": "Ketma-ket kelmaganingiz sababli bron vaqtincha cheklangan. Qo'llab-quvvatlashga murojaat qiling.",
+   "ru": "Из-за неявок запись временно ограничена. Обратитесь в поддержку.",
+   "en": "Booking is temporarily restricted because of repeated no-shows. Please contact support."
+  },
+  {
+   "uz": "Bir vaqtda",
+   "ru": "Одновременно",
+   "en": "At a time"
+  },
+  {
+   "uz": "tadan ortiq faol bron qilib bo'lmaydi",
+   "ru": "активных записей — максимум",
+   "en": "active bookings maximum"
+  },
+  {
+   "uz": "daqiqadan kam qolganda bekor qilib bo'lmaydi. Biznes bilan bog'laning.",
+   "ru": "мин до начала отмена недоступна. Свяжитесь с бизнесом.",
+   "en": "minutes before the start cancellation is not available. Contact the business."
+  },
+  {
+   "uz": "daqiqadan kam qolganda ko'chirib bo'lmaydi",
+   "ru": "мин до начала перенос недоступен",
+   "en": "minutes before the start rescheduling is not available"
+  },
+  {
+   "uz": "Bu bronni bekor qilib bo'lmaydi",
+   "ru": "Эту запись нельзя отменить",
+   "en": "This booking can't be cancelled"
+  },
+  {
+   "uz": "Bu bronni ko'chirib bo'lmaydi",
+   "ru": "Эту запись нельзя перенести",
+   "en": "This booking can't be rescheduled"
+  },
+  {
+   "uz": "Bu bron allaqachon yopilgan",
+   "ru": "Эта запись уже закрыта",
+   "en": "This booking is already closed"
+  },
+  {
+   "uz": "Bron vaqti hali kelmagan",
+   "ru": "Время записи ещё не наступило",
+   "en": "The booking time hasn't come yet"
+  },
+  {
+   "uz": "Biznes hozir bron qabul qilmaydi",
+   "ru": "Бизнес сейчас не принимает записи",
+   "en": "The business is not accepting bookings right now"
+  },
+  {
+   "uz": "Faqat xizmatdan foydalangandan keyin baholash mumkin",
+   "ru": "Оценить можно только после получения услуги",
+   "en": "You can rate only after receiving the service"
+  },
+  {
+   "uz": "Baho 1 dan 5 gacha bo'lishi kerak",
+   "ru": "Оценка должна быть от 1 до 5",
+   "en": "Rating must be from 1 to 5"
+  },
+  {
+   "uz": "Juda ko'p so'rov. Biroz kuting.",
+   "ru": "Слишком много запросов. Подождите немного.",
+   "en": "Too many requests. Please wait a moment."
+  },
+  {
+   "uz": "Server xatosi",
+   "ru": "Ошибка сервера",
+   "en": "Server error"
+  },
+  {
+   "uz": "Sana noto'g'ri",
+   "ru": "Неверная дата",
+   "en": "Invalid date"
+  },
+  {
+   "uz": "Vaqt noto'g'ri",
+   "ru": "Неверное время",
+   "en": "Invalid time"
+  },
+  {
+   "uz": "Telefon raqami noto'g'ri",
+   "ru": "Неверный номер телефона",
+   "en": "Invalid phone number"
+  },
+  {
+   "uz": "Kategoriya noto'g'ri",
+   "ru": "Неверная категория",
+   "en": "Invalid category"
+  },
+  {
+   "uz": "belgi bo'lishi kerak",
+   "ru": "символов",
+   "en": "characters required"
+  },
+  {
+   "uz": "oralig'ida butun son kiriting",
+   "ru": ": введите целое число в этом диапазоне",
+   "en": "enter a whole number in this range"
+  },
+  {
+   "uz": "noto'g'ri",
+   "ru": "неверно",
+   "en": "invalid"
+  },
+  {
+   "uz": "Faol",
+   "ru": "Активна",
+   "en": "Active"
+  },
+  {
+   "uz": "Bepul tarifda 1 ta biznes. Ko'proq uchun Pro obunaga o'ting.",
+   "ru": "На бесплатном тарифе 1 бизнес. Для большего перейдите на Pro.",
+   "en": "The free plan allows 1 business. Go Pro for more."
+  },
+  {
+   "uz": "Pro obunaga o'ting",
+   "ru": "перейдите на Pro",
+   "en": "go Pro"
+  },
+  {
+   "uz": "Ko'proq uchun Pro obunaga o'ting.",
+   "ru": "Для большего перейдите на Pro.",
+   "en": "Go Pro for more."
+  },
+  {
+   "uz": "Aksiya, sodiqlik va depozit — Pro obuna imkoniyati",
+   "ru": "Акции, лояльность и депозит доступны в подписке Pro",
+   "en": "Promos, loyalty and deposits are Pro features"
+  },
+  {
+   "uz": "ta faol bron bor. Avval ularni yakunlang yoki bekor qiling.",
+   "ru": "активных записей. Сначала завершите или отмените их.",
+   "en": "active bookings exist. Complete or cancel them first."
+  },
+  {
+   "uz": "Bu kunda",
+   "ru": "В этот день",
+   "en": "On this day"
+  },
+  {
+   "uz": "Faqat JPG, PNG yoki WEBP rasm qabul qilinadi",
+   "ru": "Принимаются только JPG, PNG или WEBP",
+   "en": "Only JPG, PNG or WEBP images are accepted"
+  },
+  {
+   "uz": "Rasm yuborilmadi",
+   "ru": "Фото не отправлено",
+   "en": "No photo was sent"
+  },
+  {
+   "uz": "To'lov muddati tugagan. Qayta bron qiling.",
+   "ru": "Срок оплаты истёк. Запишитесь заново.",
+   "en": "Payment time has expired. Please book again."
+  },
+  {
+   "uz": "To'lov tizimi sozlanmagan",
+   "ru": "Платёжная система не настроена",
+   "en": "Payment system is not configured"
+  },
+  {
+   "uz": "Bot sozlanmagan",
+   "ru": "Бот не настроен",
+   "en": "Bot is not configured"
+  },
+  {
+   "uz": "Tarif topilmadi",
+   "ru": "Тариф не найден",
+   "en": "Plan not found"
+  },
+  {
+   "uz": "Bonus kunlaringiz:",
+   "ru": "Ваши бонусные дни:",
+   "en": "Your bonus days:"
+  },
+  {
+   "uz": "Ruxsat yo'q",
+   "ru": "Нет доступа",
+   "en": "No access"
+  },
+  {
+   "uz": "Salom,",
+   "ru": "Привет,",
+   "en": "Hello,"
+  },
+  {
+   "uz": "barcha xizmatlarga onlayn bron qiling: sartaroshxona, klinika, avto servis va boshqalar.",
+   "ru": "записывайтесь онлайн на любые услуги: барбершоп, клиника, автосервис и другое.",
+   "en": "book any service online: barbershop, clinic, car service and more."
+  },
+  {
+   "uz": "Baholang",
+   "ru": "Оценивайте",
+   "en": "Rate"
+  },
+  {
+   "uz": "O'z biznesingizni qo'shing",
+   "ru": "Добавьте свой бизнес",
+   "en": "Add your business"
+  },
+  {
+   "uz": "Navbat ilovasini ochish",
+   "ru": "Открыть приложение Navbat",
+   "en": "Open the Navbat app"
+  },
+  {
+   "uz": "Ilovani ochish uchun /start ni bosing.",
+   "ru": "Нажмите /start, чтобы открыть приложение.",
+   "en": "Press /start to open the app."
+  },
+  {
+   "uz": "Ochish",
+   "ru": "Открыть",
+   "en": "Open"
+  },
+  {
+   "uz": "Yordam",
+   "ru": "Помощь",
+   "en": "Help"
+  },
+  {
+   "uz": "Ilovani ochish uchun /start",
+   "ru": "Открыть приложение: /start",
+   "en": "Open the app: /start"
+  },
+  {
+   "uz": "Bronlaringiz: ilova → «Bronlarim»",
+   "ru": "Ваши записи: приложение → «Мои записи»",
+   "en": "Your bookings: app → «My bookings»"
+  },
+  {
+   "uz": "Biznes qo'shish: ilova → Profil → «Biznes rejimi»",
+   "ru": "Добавить бизнес: приложение → Профиль → «Режим бизнеса»",
+   "en": "Add a business: app → Profile → «Business mode»"
+  },
+  {
+   "uz": "Reklama: Biznes → Reklama (Telegram Stars)",
+   "ru": "Реклама: Бизнес → Реклама (Telegram Stars)",
+   "en": "Advertising: Business → Advertising (Telegram Stars)"
+  },
+  {
+   "uz": "Muammo bo'lsa, ilovadagi Profil bo'limidan yozing.",
+   "ru": "Если возникла проблема, напишите из раздела «Профиль» в приложении.",
+   "en": "If you have a problem, write from the Profile section in the app."
+  },
+  {
+   "uz": "Yangi bron",
+   "ru": "Новая запись",
+   "en": "New booking"
+  },
+  {
+   "uz": "tasdiqlash kerak",
+   "ru": "нужно подтверждение",
+   "en": "confirmation needed"
+  },
+  {
+   "uz": "Usta:",
+   "ru": "Мастер:",
+   "en": "Staff:"
+  },
+  {
+   "uz": "Broningiz tasdiqlandi",
+   "ru": "Ваша запись подтверждена",
+   "en": "Your booking is confirmed"
+  },
+  {
+   "uz": "Afsus, bron bekor qilindi",
+   "ru": "К сожалению, запись отменена",
+   "en": "Sorry, the booking was cancelled"
+  },
+  {
+   "uz": "Depozit qaytarilishi uchun biznes bilan bog'laning.",
+   "ru": "Для возврата депозита свяжитесь с бизнесом.",
+   "en": "To get your deposit back, contact the business."
+  },
+  {
+   "uz": "Boshqa vaqtni tanlashingiz mumkin.",
+   "ru": "Вы можете выбрать другое время.",
+   "en": "You can choose another time."
+  },
+  {
+   "uz": "Mijoz bronni bekor qildi",
+   "ru": "Клиент отменил запись",
+   "en": "The customer cancelled the booking"
+  },
+  {
+   "uz": "Bron ko'chirildi",
+   "ru": "Запись перенесена",
+   "en": "Booking rescheduled"
+  },
+  {
+   "uz": "Tasdiqlash kerak",
+   "ru": "Нужно подтверждение",
+   "en": "Confirmation needed"
+  },
+  {
+   "uz": "Mijoz kelmadi deb belgilandi",
+   "ru": "Клиент отмечен как не пришедший",
+   "en": "The customer was marked as a no-show"
+  },
+  {
+   "uz": "Bo'sh vaqt chiqdi!",
+   "ru": "Освободилось время!",
+   "en": "A slot opened up!"
+  },
+  {
+   "uz": "Tezroq band qiling",
+   "ru": "Успейте записаться",
+   "en": "Book quickly"
+  },
+  {
+   "uz": "Bron qilish",
+   "ru": "Записаться",
+   "en": "Book"
+  },
+  {
+   "uz": "xizmatini baholang",
+   "ru": ": оцените услугу",
+   "en": ": rate the service"
+  },
+  {
+   "uz": "Yangi baho:",
+   "ru": "Новая оценка:",
+   "en": "New rating:"
+  },
+  {
+   "uz": "Eslatma:",
+   "ru": "Напоминание:",
+   "en": "Reminder:"
+  },
+  {
+   "uz": "1 soat ichida broningiz bor",
+   "ru": "через 1 час у вас запись",
+   "en": "you have a booking in 1 hour"
+  },
+  {
+   "uz": "Depozit to'lanmagani uchun bron bekor qilindi. Qayta urinib ko'ring.",
+   "ru": "Запись отменена, так как депозит не оплачен. Попробуйте снова.",
+   "en": "The booking was cancelled because the deposit was not paid. Please try again."
+  },
+  {
+   "uz": "ga bordingizmi?",
+   "ru": ": вы были?",
+   "en": ": did you go?"
+  },
+  {
+   "uz": "Ha, bordim",
+   "ru": "Да, был(а)",
+   "en": "Yes, I went"
+  },
+  {
+   "uz": "Bronni bekor qilib bo'lmaydi",
+   "ru": "Запись нельзя отменить",
+   "en": "The booking can't be cancelled"
+  },
+  {
+   "uz": "Rahmat! Endi xizmatni baholang 👇",
+   "ru": "Спасибо! Теперь оцените услугу 👇",
+   "en": "Thanks! Now rate the service 👇"
+  },
+  {
+   "uz": "Tushunarli, bu bron «kelmadi» deb belgilandi.",
+   "ru": "Понятно, запись отмечена как «не пришёл».",
+   "en": "Got it, the booking was marked as a no-show."
+  },
+  {
+   "uz": "Rahmat! Bahoyingiz:",
+   "ru": "Спасибо! Ваша оценка:",
+   "en": "Thanks! Your rating:"
+  },
+  {
+   "uz": "Izoh qoldirmoqchimisiz?",
+   "ru": "Хотите оставить комментарий?",
+   "en": "Want to leave a comment?"
+  },
+  {
+   "uz": "Izoh yozish",
+   "ru": "Написать комментарий",
+   "en": "Write a comment"
+  },
+  {
+   "uz": "Reklama faollashtirildi!",
+   "ru": "Реклама активирована!",
+   "en": "Advertising activated!"
+  },
+  {
+   "uz": "Biznesingiz",
+   "ru": "Ваш бизнес",
+   "en": "Your business"
+  },
+  {
+   "uz": "kun davomida ro'yxat tepasida chiqadi.",
+   "ru": "дн. будет показываться вверху списка.",
+   "en": "days will be shown at the top of the list."
+  },
+  {
+   "uz": "Navbat Pro faollashtirildi!",
+   "ru": "Navbat Pro активирован!",
+   "en": "Navbat Pro activated!"
+  },
+  {
+   "uz": "kun davomida barcha imkoniyatlar ochiq: cheksiz ustalar va rasmlar, aksiya, sodiqlik dasturi, depozit.",
+   "ru": "дн. доступны все возможности: больше мастеров и фото, акции, лояльность, депозит.",
+   "en": "days all features are unlocked: more staff and photos, promos, loyalty program, deposits."
+  },
+  {
+   "uz": "Depozit qabul qilindi!",
+   "ru": "Депозит принят!",
+   "en": "Deposit received!"
+  },
+  {
+   "uz": "Biznes tasdiqlashini kuting",
+   "ru": "Дождитесь подтверждения бизнесом",
+   "en": "Wait for the business to confirm"
+  },
+  {
+   "uz": "Siz taklif qilgan biznes ro'yxatdan o'tdi!",
+   "ru": "Приглашённый вами бизнес зарегистрировался!",
+   "en": "The business you invited has registered!"
+  },
+  {
+   "uz": "Sizga +7 kun bepul reklama bonusi qo'shildi (Biznes → Reklama).",
+   "ru": "Вам начислено +7 дней бесплатной рекламы (Бизнес → Реклама).",
+   "en": "You received +7 days of free advertising (Business → Advertising)."
+  },
+  {
+   "uz": "To'lovni qayta ishlashda muammo. Admin bilan bog'laning, to'lovingiz saqlangan.",
+   "ru": "Проблема при обработке платежа. Свяжитесь с админом, ваш платёж сохранён.",
+   "en": "There was a problem processing the payment. Contact the admin, your payment is saved."
+  },
+  {
+   "uz": "Bron muddati tugagan, lekin to'lov qabul qilingan. Admin bilan bog'laning.",
+   "ru": "Срок записи истёк, но платёж принят. Свяжитесь с админом.",
+   "en": "The booking expired, but the payment was received. Contact the admin."
+  },
+  {
+   "uz": "Pro obunani",
+   "ru": "Подписку Pro",
+   "en": "Pro subscription"
+  },
+  {
+   "uz": "Bekor qilish",
+   "ru": "Отмена",
+   "en": "Cancel"
+  },
+  {
+   "uz": "Bekor",
+   "ru": "Отмена",
+   "en": "Cancel"
+  },
+  {
+   "uz": "Yaqinda",
+   "ru": "Скоро",
+   "en": "Soon"
+  },
+  {
+   "uz": "Ish joylari",
+   "ru": "Рабочие места",
+   "en": "Workplaces"
+  },
+  {
+   "uz": "Usta",
+   "ru": "Мастер",
+   "en": "Specialist"
+  },
+  {
+   "uz": "Rasm",
+   "ru": "Фото",
+   "en": "Photo"
+  },
+  {
+   "uz": "Tahrirlash",
+   "ru": "Редактировать",
+   "en": "Edit"
+  },
+  {
+   "uz": "Du",
+   "ru": "Пн",
+   "en": "Mon"
+  },
+  {
+   "uz": "Se",
+   "ru": "Вт",
+   "en": "Tue"
+  },
+  {
+   "uz": "Chor",
+   "ru": "Ср",
+   "en": "Wed"
+  },
+  {
+   "uz": "Pay",
+   "ru": "Чт",
+   "en": "Thu"
+  },
+  {
+   "uz": "Ju",
+   "ru": "Пт",
+   "en": "Fri"
+  },
+  {
+   "uz": "Sha",
+   "ru": "Сб",
+   "en": "Sat"
+  },
+  {
+   "uz": "Yak",
+   "ru": "Вс",
+   "en": "Sun"
+  },
+  {
+   "uz": "Yan",
+   "ru": "Янв",
+   "en": "Jan"
+  },
+  {
+   "uz": "Fev",
+   "ru": "Фев",
+   "en": "Feb"
+  },
+  {
+   "uz": "Mar",
+   "ru": "Мар",
+   "en": "Mar"
+  },
+  {
+   "uz": "Apr",
+   "ru": "Апр",
+   "en": "Apr"
+  },
+  {
+   "uz": "May",
+   "ru": "Май",
+   "en": "May"
+  },
+  {
+   "uz": "Iyn",
+   "ru": "Июн",
+   "en": "Jun"
+  },
+  {
+   "uz": "Iyl",
+   "ru": "Июл",
+   "en": "Jul"
+  },
+  {
+   "uz": "Avg",
+   "ru": "Авг",
+   "en": "Aug"
+  },
+  {
+   "uz": "Sen",
+   "ru": "Сен",
+   "en": "Sep"
+  },
+  {
+   "uz": "Okt",
+   "ru": "Окт",
+   "en": "Oct"
+  },
+  {
+   "uz": "Noy",
+   "ru": "Ноя",
+   "en": "Nov"
+  },
+  {
+   "uz": "Dek",
+   "ru": "Дек",
+   "en": "Dec"
+  },
+  {
+   "uz": "Bron",
+   "ru": "Запись",
+   "en": "Book"
+  },
+  {
+   "uz": "Dam",
+   "ru": "Вых.",
+   "en": "Off"
+  },
+  {
+   "uz": "Yopiq",
+   "ru": "Закрыто",
+   "en": "Closed"
+  },
+  {
+   "uz": "Sana",
+   "ru": "Дата",
+   "en": "Date"
+  },
+  {
+   "uz": "Narxi",
+   "ru": "Цена",
+   "en": "Price"
+  },
+  {
+   "uz": "Ism",
+   "ru": "Имя",
+   "en": "Name"
+  },
+  {
+   "uz": "Asosiy",
+   "ru": "Главная",
+   "en": "Home"
+  },
+  {
+   "uz": "Profil",
+   "ru": "Профиль",
+   "en": "Profile"
+  },
+  {
+   "uz": "Bronlar",
+   "ru": "Записи",
+   "en": "Bookings"
+  },
+  {
+   "uz": "Sevimli",
+   "ru": "Избранное",
+   "en": "Favorites"
+  },
+  {
+   "uz": "Tarix",
+   "ru": "История",
+   "en": "History"
+  },
+  {
+   "uz": "Shahar",
+   "ru": "Город",
+   "en": "City"
+  },
+  {
+   "uz": "Nomi",
+   "ru": "Название",
+   "en": "Name"
+  },
+  {
+   "uz": "Tavsif",
+   "ru": "Описание",
+   "en": "Description"
+  },
+  {
+   "uz": "Manzil",
+   "ru": "Адрес",
+   "en": "Address"
+  },
+  {
+   "uz": "Telefon",
+   "ru": "Телефон",
+   "en": "Phone"
+  },
+  {
+   "uz": "Tanaffus",
+   "ru": "Перерыв",
+   "en": "Break"
+  },
+  {
+   "uz": "Ochilish",
+   "ru": "Открытие",
+   "en": "Opens"
+  },
+  {
+   "uz": "Yopilish",
+   "ru": "Закрытие",
+   "en": "Closes"
+  },
+  {
+   "uz": "Saqlash",
+   "ru": "Сохранить",
+   "en": "Save"
+  },
+  {
+   "uz": "Yuborish",
+   "ru": "Отправить",
+   "en": "Send"
+  },
+  {
+   "uz": "Bugun",
+   "ru": "Сегодня",
+   "en": "Today"
+  },
+  {
+   "uz": "Ertaga",
+   "ru": "Завтра",
+   "en": "Tomorrow"
+  },
+  {
+   "uz": "Yopish",
+   "ru": "Закрыть",
+   "en": "Close"
+  },
+  {
+   "uz": "Orqaga",
+   "ru": "Назад",
+   "en": "Back"
+  },
+  {
+   "uz": "Reklama",
+   "ru": "Реклама",
+   "en": "Ad"
+  },
+  {
+   "uz": "Xarita",
+   "ru": "Карта",
+   "en": "Map"
+  },
+  {
+   "uz": "Aksiya",
+   "ru": "Акция",
+   "en": "Promo"
+  },
+  {
+   "uz": "Ulashish",
+   "ru": "Поделиться",
+   "en": "Share"
+  },
+  {
+   "uz": "Muqova",
+   "ru": "Обложка",
+   "en": "Cover"
+  },
+  {
+   "uz": "Kutilmoqda",
+   "ru": "Ожидает",
+   "en": "Pending"
+  },
+  {
+   "uz": "Kelmadi",
+   "ru": "Не пришёл",
+   "en": "No-show"
+  },
+  {
+   "uz": "Yakunlandi",
+   "ru": "Завершено",
+   "en": "Completed"
+  },
+  {
+   "uz": "Bloklash",
+   "ru": "Заблокировать",
+   "en": "Block"
+  },
+  {
+   "uz": "Ishlatish",
+   "ru": "Использовать",
+   "en": "Use"
+  },
+  {
+   "uz": "Kategoriya",
+   "ru": "Категория",
+   "en": "Category"
+  },
+  {
+   "uz": "Lavozim",
+   "ru": "Должность",
+   "en": "Position"
+  },
+  {
+   "uz": "Xizmatlar",
+   "ru": "Услуги",
+   "en": "Services"
+  },
+  {
+   "uz": "Ma'lumot",
+   "ru": "Информация",
+   "en": "Info"
+  },
+  {
+   "uz": "PRO",
+   "ru": "PRO",
+   "en": "PRO"
+  },
+  {
+   "uz": "Statistika",
+   "ru": "Статистика",
+   "en": "Statistics"
+  },
+  {
+   "uz": "Biznesim",
+   "ru": "Мой бизнес",
+   "en": "My business"
+  },
+  {
+   "uz": "Bronlarim",
+   "ru": "Мои записи",
+   "en": "My bookings"
+  },
+  {
+   "uz": "Sevimlilar",
+   "ru": "Избранное",
+   "en": "Favorites"
+  },
+  {
+   "uz": "Bizneslar",
+   "ru": "Бизнесы",
+   "en": "Businesses"
+  },
+  {
+   "uz": "Barchasi",
+   "ru": "Все",
+   "en": "All"
+  },
+  {
+   "uz": "Ochiq",
+   "ru": "Открыто",
+   "en": "Open"
+  },
+  {
+   "uz": "Toshkent",
+   "ru": "Ташкент",
+   "en": "Tashkent"
+  },
+  {
+   "uz": "Admin",
+   "ru": "Админ",
+   "en": "Admin"
+  },
+  {
+   "uz": "Boshqa",
+   "ru": "Другое",
+   "en": "Other"
+  },
+  {
+   "uz": "Xatolik",
+   "ru": "Ошибка",
+   "en": "Error"
+  },
+  {
+   "uz": "Topilmadi",
+   "ru": "Не найдено",
+   "en": "Not found"
+  },
+  {
+   "uz": "Har",
+   "ru": "Каждое",
+   "en": "Every"
+  },
+  {
+   "uz": "Dushanba",
+   "ru": "Понедельник",
+   "en": "Monday"
+  },
+  {
+   "uz": "Seshanba",
+   "ru": "Вторник",
+   "en": "Tuesday"
+  },
+  {
+   "uz": "Chorshanba",
+   "ru": "Среда",
+   "en": "Wednesday"
+  },
+  {
+   "uz": "Payshanba",
+   "ru": "Четверг",
+   "en": "Thursday"
+  },
+  {
+   "uz": "Juma",
+   "ru": "Пятница",
+   "en": "Friday"
+  },
+  {
+   "uz": "Shanba",
+   "ru": "Суббота",
+   "en": "Saturday"
+  },
+  {
+   "uz": "Yakshanba",
+   "ru": "Воскресенье",
+   "en": "Sunday"
+  },
+  {
+   "uz": "Xaritada ko'rish",
+   "ru": "Смотреть на карте",
+   "en": "View on map"
+  },
+  {
+   "uz": "Yaqin atrofda",
+   "ru": "Рядом со мной",
+   "en": "Nearby"
+  },
+  {
+   "uz": "Abonementlarim",
+   "ru": "Мои абонементы",
+   "en": "My passes"
+  },
+  {
+   "uz": "Abonementlar",
+   "ru": "Абонементы",
+   "en": "Passes"
+  },
+  {
+   "uz": "Eng yaqin bo'sh vaqt",
+   "ru": "Ближайшее свободное время",
+   "en": "Next available time"
+  },
+  {
+   "uz": "Sizda abonement bor",
+   "ru": "У вас есть абонемент",
+   "en": "You have a pass"
+  },
+  {
+   "uz": "Sovg'a qilish",
+   "ru": "Подарить",
+   "en": "Gift this"
+  },
+  {
+   "uz": "Yana xizmat qo'shish",
+   "ru": "Добавить ещё услугу",
+   "en": "Add another service"
+  },
+  {
+   "uz": "Abonementdan foydalanish",
+   "ru": "Использовать абонемент",
+   "en": "Use pass"
+  },
+  {
+   "uz": "Mening joylashuvim",
+   "ru": "Моё местоположение",
+   "en": "My location"
+  },
+  {
+   "uz": "Sovg'a kodini kiritish",
+   "ru": "Ввести код подарка",
+   "en": "Enter gift code"
+  },
+  {
+   "uz": "8 belgili kod",
+   "ru": "Код из 8 символов",
+   "en": "8-character code"
+  },
+  {
+   "uz": "Kiritish",
+   "ru": "Ввести",
+   "en": "Enter"
+  },
+  {
+   "uz": "Abonementlaringiz yo'q.",
+   "ru": "У вас нет абонементов.",
+   "en": "You have no passes."
+  },
+  {
+   "uz": "Bizneslar sahifasida «Abonementlar» bo'limidan sotib oling",
+   "ru": "Купите абонемент на странице бизнеса, в разделе «Абонементы»",
+   "en": "Buy one on a business page, in the «Passes» section"
+  },
+  {
+   "uz": "Sovg'a kodi — do'stingizga yuboring",
+   "ru": "Код подарка — отправьте другу",
+   "en": "Gift code — send it to a friend"
+  },
+  {
+   "uz": "Sovg'a",
+   "ru": "Подарок",
+   "en": "Gift"
+  },
+  {
+   "uz": "Nusxalash",
+   "ru": "Копировать",
+   "en": "Copy"
+  },
+  {
+   "uz": "Nusxalandi",
+   "ru": "Скопировано",
+   "en": "Copied"
+  },
+  {
+   "uz": "Biznes to'lovni tasdiqlashini kuting",
+   "ru": "Дождитесь подтверждения оплаты бизнесом",
+   "en": "Wait for the business to confirm payment"
+  },
+  {
+   "uz": "/ tashrif",
+   "ru": "/ визит",
+   "en": "/ visit"
+  },
+  {
+   "uz": "Til / Language / Язык",
+   "ru": "Язык",
+   "en": "Language"
+  },
+  {
+   "uz": "Yordam va savollar",
+   "ru": "Помощь и вопросы",
+   "en": "Help & FAQ"
+  },
+  {
+   "uz": "Qo'llab-quvvatlashga yozish",
+   "ru": "Написать в поддержку",
+   "en": "Contact support"
+  },
+  {
+   "uz": "Qo'llab-quvvatlash",
+   "ru": "Поддержка",
+   "en": "Support"
+  },
+  {
+   "uz": "Qayta bron eslatmalari",
+   "ru": "Напоминания о повторной записи",
+   "en": "Rebooking reminders"
+  },
+  {
+   "uz": "To'lovlar va hisob",
+   "ru": "Платежи и баланс",
+   "en": "Payments & balance"
+  },
+  {
+   "uz": "Hisob",
+   "ru": "Баланс",
+   "en": "Balance"
+  },
+  {
+   "uz": "Hisobingizda",
+   "ru": "На вашем счёте",
+   "en": "In your account"
+  },
+  {
+   "uz": "Jami tushum",
+   "ru": "Общий доход",
+   "en": "Total revenue"
+  },
+  {
+   "uz": "Komissiya",
+   "ru": "Комиссия",
+   "en": "Fee"
+  },
+  {
+   "uz": "O'tkazib berilgan",
+   "ru": "Переведено",
+   "en": "Paid out"
+  },
+  {
+   "uz": "Depozit va abonement to'lovlari platforma orqali qabul qilinadi. Komissiya ushlab qolingach, qoldiq sizga o'tkazib beriladi.",
+   "ru": "Оплата депозитов и абонементов принимается через платформу. После вычета комиссии остаток переводится вам.",
+   "en": "Deposit and pass payments are collected through the platform. After the fee is deducted, the remainder is paid out to you."
+  },
+  {
+   "uz": "Oxirgi to'lovlar",
+   "ru": "Последние платежи",
+   "en": "Recent payments"
+  },
+  {
+   "uz": "To'lovlar hali yo'q",
+   "ru": "Платежей пока нет",
+   "en": "No payments yet"
+  },
+  {
+   "uz": "O'tkazmalar",
+   "ru": "Переводы",
+   "en": "Payouts"
+  },
+  {
+   "uz": "Depozit",
+   "ru": "Депозит",
+   "en": "Deposit"
+  },
+  {
+   "uz": "Abonement",
+   "ru": "Абонемент",
+   "en": "Pass"
+  },
+  {
+   "uz": "Qaytarilgan",
+   "ru": "Возвращён",
+   "en": "Refunded"
+  },
+  {
+   "uz": "Bir necha tashrifni oldindan sotish — mijozlar doimiy qaytadi. Sovg'a sertifikati sifatida ham sotiladi.",
+   "ru": "Продажа нескольких визитов заранее — клиенты возвращаются. Продаётся и как подарочный сертификат.",
+   "en": "Sell several visits upfront — customers keep coming back. Also sold as a gift certificate."
+  },
+  {
+   "uz": "Abonement qo'shish",
+   "ru": "Добавить абонемент",
+   "en": "Add pass"
+  },
+  {
+   "uz": "To'lov olindi — faollashtirish",
+   "ru": "Оплата получена — активировать",
+   "en": "Payment received — activate"
+  },
+  {
+   "uz": "Yangi abonement",
+   "ru": "Новый абонемент",
+   "en": "New pass"
+  },
+  {
+   "uz": "Tashriflar soni",
+   "ru": "Количество визитов",
+   "en": "Number of visits"
+  },
+  {
+   "uz": "Amal qilish (kun)",
+   "ru": "Срок действия (дней)",
+   "en": "Valid for (days)"
+  },
+  {
+   "uz": "Abonement o'chirilsinmi? Sotib olinganlar saqlanadi.",
+   "ru": "Удалить абонемент? Уже купленные сохранятся.",
+   "en": "Delete this pass? Purchased ones are kept."
+  },
+  {
+   "uz": "Qayta bron eslatmasi (kunlar, 0 = o'chiq)",
+   "ru": "Напоминание о повторной записи (дней, 0 = выкл.)",
+   "en": "Rebooking reminder (days, 0 = off)"
+  },
+  {
+   "uz": "100% = to'liq oldindan to'lov",
+   "ru": "100% = полная предоплата",
+   "en": "100% = full prepayment"
+  },
+  {
+   "uz": "Moliya",
+   "ru": "Финансы",
+   "en": "Finance"
+  },
+  {
+   "uz": "Bizneslarga to'lanishi kerak",
+   "ru": "К выплате бизнесам",
+   "en": "Owed to businesses"
+  },
+  {
+   "uz": "To'lov o'tkazildi",
+   "ru": "Выплата переведена",
+   "en": "Payout sent"
+  },
+  {
+   "uz": "Qoldiq:",
+   "ru": "Остаток:",
+   "en": "Balance:"
+  },
+  {
+   "uz": "Qancha so'm o'tkazildi?",
+   "ru": "Сколько сумов переведено?",
+   "en": "How many UZS were paid out?"
+  },
+  {
+   "uz": "Yozildi",
+   "ru": "Записано",
+   "en": "Recorded"
+  },
+  {
+   "uz": "Sovg'a qabul qilindi!",
+   "ru": "Подарок принят!",
+   "en": "Gift accepted!"
+  },
+  {
+   "uz": "Buyurtma biznesga yuborildi. To'lovni biznesda amalga oshiring, keyin abonement faollashadi.",
+   "ru": "Заказ отправлен бизнесу. Оплатите на месте, после этого абонемент активируется.",
+   "en": "Order sent to the business. Pay there, then the pass will be activated."
+  },
+  {
+   "uz": "Abonement faollashdi",
+   "ru": "Абонемент активирован",
+   "en": "Pass activated"
+  },
+  {
+   "uz": "Eng ko'pi bilan 4 ta xizmat",
+   "ru": "Не более 4 услуг",
+   "en": "At most 4 services"
+  },
+  {
+   "uz": "Hali hech bir biznes joylashuvini belgilamagan",
+   "ru": "Пока ни один бизнес не указал местоположение",
+   "en": "No business has set a location yet"
+  },
+  {
+   "uz": "Xarita yuklanmadi",
+   "ru": "Не удалось загрузить карту",
+   "en": "Map failed to load"
+  },
+  {
+   "uz": "ga oxirgi marta",
+   "ru": " — в последний раз вы были",
+   "en": " — your last visit was"
+  },
+  {
+   "uz": "Qayta bron qilasizmi?",
+   "ru": "Записаться снова?",
+   "en": "Book again?"
+  },
+  {
+   "uz": "Bo'sh vaqtni ko'rish",
+   "ru": "Посмотреть свободное время",
+   "en": "See available times"
+  },
+  {
+   "uz": "Abonement faollashdi!",
+   "ru": "Абонемент активирован!",
+   "en": "Pass activated!"
+  },
+  {
+   "uz": "Sovg'a kodi:",
+   "ru": "Код подарка:",
+   "en": "Gift code:"
+  },
+  {
+   "uz": "Do'stingizga yuboring: ilova → Profil → Abonementlarim → «Kod kiritish»",
+   "ru": "Отправьте другу: приложение → Профиль → Мои абонементы → «Ввести код»",
+   "en": "Send it to a friend: app → Profile → My passes → «Enter code»"
+  },
+  {
+   "uz": "Abonement buyurtmasi",
+   "ru": "Заказ абонемента",
+   "en": "Pass order"
+  },
+  {
+   "uz": "To'lovni olgach ilovada faollashtiring.",
+   "ru": "После получения оплаты активируйте в приложении.",
+   "en": "Activate it in the app after receiving payment."
+  },
+  {
+   "uz": "Abonement sotildi:",
+   "ru": "Абонемент продан:",
+   "en": "Pass sold:"
+  },
+  {
+   "uz": "faollashtirildi.",
+   "ru": "активирован.",
+   "en": "activated."
+  },
+  {
+   "uz": "To'lov o'tkazildi:",
+   "ru": "Выплата переведена:",
+   "en": "Payout sent:"
+  },
+  {
+   "uz": "Sovg'angiz qabul qilindi:",
+   "ru": "Ваш подарок принят:",
+   "en": "Your gift was accepted:"
+  },
+  {
+   "uz": "uni faollashtirdi.",
+   "ru": "активировал(а) его.",
+   "en": "activated it."
+  },
+  {
+   "uz": "Eng ko'pi bilan 10 ta abonement",
+   "ru": "Не более 10 абонементов",
+   "en": "At most 10 passes"
+  },
+  {
+   "uz": "Abonement topilmadi yoki tugagan",
+   "ru": "Абонемент не найден или закончился",
+   "en": "Pass not found or used up"
+  },
+  {
+   "uz": "Abonement topilmadi",
+   "ru": "Абонемент не найден",
+   "en": "Pass not found"
+  },
+  {
+   "uz": "Kod topilmadi yoki ishlatilgan",
+   "ru": "Код не найден или уже использован",
+   "en": "Code not found or already used"
+  },
+  {
+   "uz": "O'zingizga sovg'a qila olmaysiz",
+   "ru": "Нельзя подарить самому себе",
+   "en": "You can't gift to yourself"
+  },
+  {
+   "uz": "Kod noto'g'ri",
+   "ru": "Неверный код",
+   "en": "Invalid code"
+  },
+  {
+   "uz": "O'z abonementingizni sotib ola olmaysiz",
+   "ru": "Нельзя купить собственный абонемент",
+   "en": "You can't buy your own pass"
+  },
+  {
+   "uz": "Tasdiqlanmagan buyurtmalar ko'p. Avval ularni yakunlang.",
+   "ru": "Слишком много неподтверждённых заказов. Сначала завершите их.",
+   "en": "Too many unconfirmed orders. Please complete them first."
+  },
+  {
+   "uz": "Allaqachon faollashgan",
+   "ru": "Уже активирован",
+   "en": "Already activated"
+  },
+  {
+   "uz": "Bron qanday qilinadi?",
+   "ru": "Как записаться?",
+   "en": "How do I book?"
+  },
+  {
+   "uz": "Biznesni tanlang → xizmat (kerak bo'lsa bir nechta) → sana va vaqt → «Bron qilish». Tasdiqlangach bot sizga xabar yuboradi va 1 soat oldin eslatadi.",
+   "ru": "Выберите бизнес → услугу (при необходимости несколько) → дату и время → «Записаться». После подтверждения бот пришлёт сообщение и напомнит за 1 час.",
+   "en": "Pick a business → service (several if needed) → date and time → «Book». After confirmation the bot messages you and reminds you 1 hour before."
+  },
+  {
+   "uz": "Bronni bekor qilish yoki ko'chirish mumkinmi?",
+   "ru": "Можно ли отменить или перенести запись?",
+   "en": "Can I cancel or reschedule?"
+  },
+  {
+   "uz": "Ha. «Bronlarim» bo'limida «Ko'chirish» yoki «Bekor» tugmasini bosing. Biznes belgilagan muddatdan keyin (masalan, boshlanishiga 60 daqiqa qolganda) bekor qilib bo'lmaydi.",
+   "ru": "Да. В разделе «Мои записи» нажмите «Перенести» или «Отмена». После срока, установленного бизнесом (например, за 60 минут до начала), отмена недоступна.",
+   "en": "Yes. In «My bookings» tap «Reschedule» or «Cancel». After the deadline set by the business (e.g. 60 minutes before the start) cancelling is not possible."
+  },
+  {
+   "uz": "Kerakli vaqt band bo'lsa nima qilaman?",
+   "ru": "Что делать, если нужное время занято?",
+   "en": "What if the time I need is taken?"
+  },
+  {
+   "uz": "«Bo'sh joy chiqsa xabar bering» tugmasini bosing. Kimdir bronni bekor qilsa, bot sizga darhol yozadi.",
+   "ru": "Нажмите «Сообщите, если освободится место». Если кто-то отменит запись, бот сразу напишет вам.",
+   "en": "Tap «Notify me if a slot opens». If someone cancels, the bot messages you right away."
+  },
+  {
+   "uz": "Depozit nima?",
+   "ru": "Что такое депозит?",
+   "en": "What is a deposit?"
+  },
+  {
+   "uz": "Ba'zi bizneslar bron uchun avans oladi. U xizmat narxidan ushlab qolinadi. To'lov 10 daqiqa ichida qilinishi kerak, aks holda bron bekor bo'ladi. Bekor qilinganda qaytarish biznes bilan kelishiladi.",
+   "ru": "Некоторые бизнесы берут аванс за запись. Он вычитается из стоимости услуги. Оплатить нужно в течение 10 минут, иначе запись отменится. Возврат при отмене согласуется с бизнесом.",
+   "en": "Some businesses take an advance for a booking. It is deducted from the service price. You must pay within 10 minutes, otherwise the booking is cancelled. Refunds on cancellation are agreed with the business."
+  },
+  {
+   "uz": "Abonement va sovg'a sertifikati nima?",
+   "ru": "Что такое абонемент и подарочный сертификат?",
+   "en": "What are a pass and a gift certificate?"
+  },
+  {
+   "uz": "Abonement — bir necha tashrifni oldindan, arzonroq narxda sotib olish. «Sovg'a qilish» ni tanlasangiz, kod olasiz — uni do'stingizga yuboring, u Profil → Abonementlarim bo'limida kiritadi.",
+   "ru": "Абонемент — это покупка нескольких визитов заранее по сниженной цене. Если выберете «Подарить», получите код — отправьте его другу, он введёт его в Профиль → Мои абонементы.",
+   "en": "A pass is buying several visits upfront at a lower price. If you choose «Gift this», you get a code — send it to a friend, who enters it in Profile → My passes."
+  },
+  {
+   "uz": "Biznesimni qanday qo'shaman?",
+   "ru": "Как добавить свой бизнес?",
+   "en": "How do I add my business?"
+  },
+  {
+   "uz": "Profil → «Biznes rejimiga o'tish» → «Yangi biznes». Ma'lumot, xizmat va ish vaqtini kiriting — shundan so'ng mijozlarga ko'rinadi.",
+   "ru": "Профиль → «Перейти в режим бизнеса» → «Новый бизнес». Укажите данные, услуги и часы работы — после этого бизнес станет виден клиентам.",
+   "en": "Profile → «Switch to business mode» → «New business». Enter the details, services and working hours — then it becomes visible to customers."
+  },
+  {
+   "uz": "Pro obuna nima beradi?",
+   "ru": "Что даёт подписка Pro?",
+   "en": "What does Pro give me?"
+  },
+  {
+   "uz": "Ko'proq biznes, usta va rasm, hamda aksiya, sodiqlik dasturi va depozit imkoniyatlari. To'lov Telegram Stars orqali.",
+   "ru": "Больше бизнесов, мастеров и фото, а также акции, программа лояльности и депозиты. Оплата через Telegram Stars.",
+   "en": "More businesses, staff and photos, plus promos, a loyalty program and deposits. Paid with Telegram Stars."
+  },
+  {
+   "uz": "Reklama qanday ishlaydi?",
+   "ru": "Как работает реклама?",
+   "en": "How does advertising work?"
+  },
+  {
+   "uz": "Reklama biznesingizni kategoriya va bosh sahifada eng tepada ko'rsatadi. Biznes → Reklama bo'limida muddatni tanlab, Telegram Stars bilan to'laysiz. Do'st taklif qilsangiz bonus kunlar ham olasiz.",
+   "ru": "Реклама показывает ваш бизнес в самом верху категории и на главной. В разделе Бизнес → Реклама выберите срок и оплатите Telegram Stars. За приглашённых друзей вы получаете бонусные дни.",
+   "en": "Advertising shows your business at the very top of its category and on the home screen. Pick a duration in Business → Advertising and pay with Telegram Stars. Inviting friends earns bonus days."
+  },
+  {
+   "uz": "Ma'lumotlarim xavfsizmi?",
+   "ru": "Мои данные в безопасности?",
+   "en": "Is my data safe?"
+  },
+  {
+   "uz": "Telefon raqamingiz faqat bron qilgan biznesga ko'rinadi. Rasmlar tozalanadi (joylashuv ma'lumoti o'chiriladi). Hisobingizni o'chirish uchun qo'llab-quvvatlashga yozing.",
+   "ru": "Ваш номер телефона виден только бизнесу, в который вы записались. Фото очищаются (данные о местоположении удаляются). Чтобы удалить аккаунт, напишите в поддержку.",
+   "en": "Your phone number is visible only to the business you booked with. Photos are cleaned (location data is removed). To delete your account, contact support."
+  },
+  {
+   "uz": "Adminni bloklab bo'lmaydi",
+   "ru": "Нельзя заблокировать админа",
+   "en": "You can't block an admin"
+  },
+  {
+   "uz": "Aksiya sanasi noto'g'ri",
+   "ru": "Неверная дата акции",
+   "en": "Invalid promo date"
+  },
+  {
+   "uz": "Amal noto'g'ri",
+   "ru": "Неверное действие",
+   "en": "Invalid action"
+  },
+  {
+   "uz": "Holat noto'g'ri",
+   "ru": "Неверный статус",
+   "en": "Invalid status"
+  },
+  {
+   "uz": "ID noto'g'ri",
+   "ru": "Неверный ID",
+   "en": "Invalid ID"
+  },
+  {
+   "uz": "JSON noto'g'ri",
+   "ru": "Неверный JSON",
+   "en": "Invalid JSON"
+  },
+  {
+   "uz": "Eng ko'pi bilan",
+   "ru": "Не более",
+   "en": "At most"
+  },
+  {
+   "uz": "ta rasm",
+   "ru": "фото",
+   "en": "photos"
+  },
+  {
+   "uz": "ta usta",
+   "ru": "мастеров",
+   "en": "staff members"
+  },
+  {
+   "uz": "ta biznes",
+   "ru": "бизнесов",
+   "en": "businesses"
+  },
+  {
+   "uz": "-kun: ish vaqti noto'g'ri",
+   "ru": "-й день: неверное рабочее время",
+   "en": "Day: invalid working hours"
+  },
+  {
+   "uz": "-kun: tanaffus vaqti noto'g'ri",
+   "ru": "-й день: неверное время перерыва",
+   "en": "Day: invalid break time"
+  },
+  {
+   "uz": "Cheksiz biznes, ustalar, rasmlar, aksiya, sodiqlik va depozit imkoniyatlari",
+   "ru": "Больше бизнесов, мастеров, фото, акции, лояльность и депозиты",
+   "en": "More businesses, staff, photos, promos, loyalty and deposits"
+  },
+  {
+   "uz": "Bekor qilish muddati:",
+   "ru": "Срок отмены:",
+   "en": "Cancellation window:"
+  },
+  {
+   "uz": "Nomi:",
+   "ru": "Название:",
+   "en": "Name:"
+  },
+  {
+   "uz": "Ism:",
+   "ru": "Имя:",
+   "en": "Name:"
+  },
+  {
+   "uz": "Telefon:",
+   "ru": "Телефон:",
+   "en": "Phone:"
+  },
+  {
+   "uz": "Tavsif:",
+   "ru": "Описание:",
+   "en": "Description:"
+  },
+  {
+   "uz": "Manzil:",
+   "ru": "Адрес:",
+   "en": "Address:"
+  },
+  {
+   "uz": "Shahar:",
+   "ru": "Город:",
+   "en": "City:"
+  },
+  {
+   "uz": "Sabab:",
+   "ru": "Причина:",
+   "en": "Reason:"
+  },
+  {
+   "uz": "Javob:",
+   "ru": "Ответ:",
+   "en": "Reply:"
+  },
+  {
+   "uz": "Izoh:",
+   "ru": "Комментарий:",
+   "en": "Comment:"
+  },
+  {
+   "uz": "Summa:",
+   "ru": "Сумма:",
+   "en": "Amount:"
+  },
+  {
+   "uz": "Lavozim:",
+   "ru": "Должность:",
+   "en": "Position:"
+  },
+  {
+   "uz": "Xizmat nomi:",
+   "ru": "Название услуги:",
+   "en": "Service name:"
+  },
+  {
+   "uz": "Narx:",
+   "ru": "Цена:",
+   "en": "Price:"
+  },
+  {
+   "uz": "Kenglik:",
+   "ru": "Широта:",
+   "en": "Latitude:"
+  },
+  {
+   "uz": "Uzunlik:",
+   "ru": "Долгота:",
+   "en": "Longitude:"
+  },
+  {
+   "uz": "Sodiqlik:",
+   "ru": "Лояльность:",
+   "en": "Loyalty:"
+  },
+  {
+   "uz": "Qayta eslatma:",
+   "ru": "Напоминание:",
+   "en": "Reminder:"
+  },
+  {
+   "uz": "Vaqt qadami:",
+   "ru": "Шаг времени:",
+   "en": "Time step:"
+  },
+  {
+   "uz": "Ish joylari soni:",
+   "ru": "Рабочие места:",
+   "en": "Workplaces:"
+  },
+  {
+   "uz": "Tashriflar soni:",
+   "ru": "Количество визитов:",
+   "en": "Number of visits:"
+  },
+  {
+   "uz": "Amal qilish muddati:",
+   "ru": "Срок действия:",
+   "en": "Validity:"
+  },
+  {
+   "uz": "Kunlar:",
+   "ru": "Дни:",
+   "en": "Days:"
+  },
+  {
+   "uz": "Oldindan ogohlantirish:",
+   "ru": "Заранее (мин):",
+   "en": "Notice:"
+  },
+  {
+   "uz": "Chegirma foizi:",
+   "ru": "Процент скидки:",
+   "en": "Discount %:"
+  },
+  {
+   "uz": "Depozit foizi:",
+   "ru": "Процент депозита:",
+   "en": "Deposit %:"
+  },
+  {
+   "uz": "Aksiya nomi:",
+   "ru": "Название акции:",
+   "en": "Promo name:"
+  },
+  {
+   "uz": "Necha kun oldin:",
+   "ru": "Дней вперёд:",
+   "en": "Days ahead:"
+  },
+  {
+   "uz": "Davomiyligi (daqiqa):",
+   "ru": "Длительность (мин):",
+   "en": "Duration (min):"
+  }
+ ]
+}

@@ -119,6 +119,37 @@ for (const [c, d] of [['lat', 'REAL'], ['lng', 'REAL'], ['verified', 'INTEGER NO
 // bookings
 for (const [c, d] of [['staff_id', 'INTEGER'], ['staff_name', "TEXT NOT NULL DEFAULT ''"], ['price_orig', 'INTEGER NOT NULL DEFAULT 0'], ['deposit', 'INTEGER NOT NULL DEFAULT 0'], ['expires_at', 'INTEGER NOT NULL DEFAULT 0'], ['pay_note', "TEXT NOT NULL DEFAULT ''"]]) addCol('bookings', c, d);
 addCol('reviews', 'is_hidden', 'INTEGER NOT NULL DEFAULT 0');
+addCol('reviews', 'photo', "TEXT NOT NULL DEFAULT ''");
+addCol('categories', 'name_en', "TEXT NOT NULL DEFAULT ''");
+addCol('businesses', 'rebook_days', 'INTEGER NOT NULL DEFAULT 28');
+addCol('bookings', 'rebook_sent', 'INTEGER NOT NULL DEFAULT 0');
+addCol('bookings', 'package_cp_id', 'INTEGER');
+addCol('bookings', 'service_ids', "TEXT NOT NULL DEFAULT ''");
+addCol('users', 'last_rebook_ts', 'INTEGER NOT NULL DEFAULT 0');
+addCol('users', 'notify_marketing', 'INTEGER NOT NULL DEFAULT 1');
+db.exec(`
+CREATE TABLE IF NOT EXISTS packages(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  business_id INTEGER NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, visits INTEGER NOT NULL, price INTEGER NOT NULL, valid_days INTEGER NOT NULL DEFAULT 90,
+  is_active INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS customer_packages(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  package_id INTEGER NOT NULL REFERENCES packages(id),
+  business_id INTEGER NOT NULL REFERENCES businesses(id),
+  customer_id INTEGER NOT NULL, buyer_id INTEGER NOT NULL,
+  name TEXT NOT NULL, remaining INTEGER NOT NULL, visits INTEGER NOT NULL, price INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending', -- pending | active
+  expires_at INTEGER NOT NULL DEFAULT 0, valid_days INTEGER NOT NULL DEFAULT 90,
+  gift INTEGER NOT NULL DEFAULT 0, code TEXT, redeemed INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_cp_code ON customer_packages(code) WHERE code IS NOT NULL;
+CREATE TABLE IF NOT EXISTS payouts(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, business_id INTEGER NOT NULL, amount INTEGER NOT NULL, note TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL
+);
+`);
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS staff(
@@ -158,6 +189,10 @@ CREATE TABLE IF NOT EXISTS payments(
 );
 `);
 
+addCol('payments', 'fee', 'INTEGER NOT NULL DEFAULT 0');
+addCol('payments', 'business_id', 'INTEGER');
+addCol('payments', 'refunded', 'INTEGER NOT NULL DEFAULT 0');
+
 const CATS = [
   ['sartarosh', 'Sartaroshxona', '💈'], ['guzallik', "Go'zallik saloni", '💅'],
   ['spa', 'Spa va massaj', '🧖'], ['klinika', 'Klinika / Shifokor', '🩺'],
@@ -172,4 +207,6 @@ const CATS = [
 const ins = db.prepare('INSERT INTO categories(id,name,emoji,sort) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, emoji=excluded.emoji, sort=excluded.sort');
 const RU = { sartarosh: 'Барбершоп', guzallik: 'Салон красоты', spa: 'СПА и массаж', klinika: 'Клиника / Врач', stomatolog: 'Стоматология', veterinar: 'Ветеринария', avto: 'Автосервис', avtoyuvish: 'Автомойка', fitnes: 'Фитнес / Спорт', talim: 'Образование / Курсы', yurist: 'Юрист / Нотариус', restoran: 'Ресторан / Кафе', foto: 'Фото / Видео студия', tikuv: 'Ателье', psixolog: 'Психолог / Консультация', xizmat: 'Бытовые услуги', boshqa: 'Другое' };
 CATS.forEach(([id, name, emoji], i) => ins.run(id, name, emoji, i));
+const EN = { sartarosh: 'Barbershop', guzallik: 'Beauty salon', spa: 'Spa & massage', klinika: 'Clinic / Doctor', stomatolog: 'Dentistry', veterinar: 'Veterinary', avto: 'Car service', avtoyuvish: 'Car wash', fitnes: 'Fitness / Sports', talim: 'Education / Courses', yurist: 'Lawyer / Notary', restoran: 'Restaurant / Cafe', foto: 'Photo / Video studio', tikuv: 'Tailor / Atelier', psixolog: 'Psychologist / Counseling', xizmat: 'Home services', boshqa: 'Other' };
+for (const [id, n] of Object.entries(EN)) db.prepare('UPDATE categories SET name_en=? WHERE id=?').run(n, id);
 for (const [id, n] of Object.entries(RU)) db.prepare('UPDATE categories SET name_ru=? WHERE id=?').run(n, id);

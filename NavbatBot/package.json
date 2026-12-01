@@ -4,15 +4,19 @@
   "description": "Navbat — Telegram Mini App: biznes va mijozlar uchun bron (navbat) platformasi",
   "type": "module",
   "private": true,
-  "engines": { "node": ">=22.13" },
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
+    "@sentry/node": "^11.21.0",
     "express": "^4.21.2",
     "express-rate-limit": "^7.5.0",
-    "helmet": "^8.0.0"
+    "helmet": "^8.0.0",
+    "leaflet": "^1.9.4"
   }
 }

@@ -1,0 +1,25 @@
+name: Navbat CI
+on:
+  push:
+    paths: ['NavbatBot/**', '.github/workflows/navbat-ci.yml']
+  pull_request:
+    paths: ['NavbatBot/**']
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: NavbatBot } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: NavbatBot/package-lock.json }
+      - run: npm ci
+      - run: node tools/build-i18n.mjs && git diff --exit-code public/ru.js public/en.js
+      - run: node --check src/server.js && node --check public/app.js
+      - run: npm test
+  docker:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t navbat-bot NavbatBot
+      # Deploy: tayyor imidjni o'z serveringizga (Railway/Fly.io/VPS) yuboring — README «Deploy» bo'limiga qarang.

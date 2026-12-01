@@ -247,3 +247,15 @@ details[open]>summary{border-bottom:1px solid var(--sep);margin-bottom:12px}deta
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .empty h2,.empty b{color:var(--text)}
 .hero .fl span:nth-child(3){display:none}
+
+/* v4 */
+.pill.soon{background:rgba(20,207,192,.15);color:#0fa89a}:root[data-theme=dark] .pill.soon{color:#3ee0cf}
+.nextc{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 14px;padding:14px 16px;border-radius:22px;background:linear-gradient(135deg,rgba(20,207,192,.16),rgba(61,139,255,.16));border:1px solid rgba(20,207,192,.35)}
+.mapbox{position:relative;z-index:0;isolation:isolate;height:58vh;min-height:320px;border-radius:28px;overflow:hidden;box-shadow:var(--shadow-lg);border:1px solid var(--sep)}
+:root[data-theme=dark] .mapbox .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.9)}
+.leaflet-container{font-family:var(--font)}
+.pin{background:none;border:0}.pin span{display:grid;place-items:center;width:44px;height:44px;border-radius:50% 50% 50% 8%;transform:rotate(-45deg);background:var(--grad);font-size:0;box-shadow:0 8px 18px rgba(91,75,255,.5);border:3px solid #fff}
+.pin span::before{content:"";}.pin span.pr{background:linear-gradient(135deg,#ffc53d,#ff7a00)}
+.pin span{font-size:20px}.pin span i{font-style:normal;display:block;transform:rotate(45deg)}
+.codebox{margin-top:10px;padding:12px;border-radius:16px;background:var(--acc-soft);text-align:center}.codebox b{display:block;font-size:26px;letter-spacing:5px;margin-top:2px}
+.rvph{display:block;width:110px;height:110px;object-fit:cover;border-radius:16px;margin-top:8px;cursor:pointer}
