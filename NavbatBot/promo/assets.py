@@ -10,7 +10,7 @@ bg = Image.new('RGB', (W // 4, H // 4), (7, 8, 15)); d = ImageDraw.Draw(bg)
 for (cx, cy, r, c) in [(60, 40, 190, (110, 78, 255)), (230, 190, 170, (47, 140, 255)), (40, 430, 200, (20, 207, 192)), (250, 440, 140, (255, 95, 162))]:
     d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=c)
 bg = bg.filter(ImageFilter.GaussianBlur(46)).resize((W, H), Image.LANCZOS)
-dark = Image.new('RGB', (W, H), (7, 8, 15)); bg = Image.blend(dark, bg, 0.62); bg.save(f'{OUT}/bg.png')
+dark = Image.new('RGB', (W, H), (7, 8, 15)); bg = Image.blend(dark, bg, 0.5); bg.save(f'{OUT}/bg.png')
 
 # 2) Yumaloq burchakli niqob (ekran)
 m = Image.new('L', (PW * 2, PH * 2), 0); ImageDraw.Draw(m).rounded_rectangle((0, 0, PW * 2 - 1, PH * 2 - 1), R * 2, fill=255)
