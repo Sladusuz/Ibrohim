@@ -1,0 +1,54 @@
+# 📅 Navbat — Telegram Mini App (bron / navbat platformasi)
+
+Biznes egalari xizmat, narx va ish vaqtini kiritadi — mijozlar kategoriya bo'yicha topib, bo'sh vaqtga bron qiladi.
+Bot + Mini App + API bitta Node.js serverda ishlaydi (SQLite, tashqi servis shart emas).
+
+## Imkoniyatlar
+**Mijoz:** 17 kategoriya · qidiruv · saralash (reyting / sharhlar / yangi) · xizmat → sana → bo'sh vaqt → bron · sevimlilar · bronni bekor qilish · ulashish havolasi · eslatma (1 soat oldin) · bordimi/yo'qmi so'rovi · 1–5 baho + izoh.
+
+**Biznes egasi** (Profil → «Biznes rejimiga o'tish»; ilova har doim mijoz ko'rinishida ochiladi): bir nechta biznes · xizmatlar (narx, davomiylik) · haftalik ish vaqti + tanaffus · ish joylari soni (parallel xizmat) · avtomatik/qo'lda tasdiqlash · bronlarni tasdiqlash / keldi / kelmadi / bekor · sharhlarga javob · statistika (daromad, kelmaganlar, mashhur xizmatlar) · yangi bron haqida Telegram xabari · **reklama** (Telegram Stars bilan, ro'yxat tepasiga).
+
+**Reyting:** Bayes o'rtachasi `(yig'indi + 3.5·5)/(ovozlar + 5)` — baho yuqori **va** ovozlar ko'p bo'lsa yuqoriga chiqadi; 1 ta "5 yulduz" 100 ta "4.8" dan oshib ketmaydi. Reklama sotib olganlar har doim birinchi, «Reklama» belgisi bilan.
+
+**Admin** (`ADMIN_IDS`): statistika, biznes/foydalanuvchini bloklash, qo'lda reklama berish.
+
+## Xavfsizlik
+- Telegram `initData` HMAC-SHA256 bilan tekshiriladi (soxta/eskirgan so'rovlar rad etiladi), `auth_date` ≤ 24 soat.
+- Barcha SQL parametrli; kirish ma'lumotlari validatsiya qilinadi; chiqishda HTML escape qilinadi (XSS yo'q); qat'iy CSP (helmet).
+- Egalik tekshiruvi (IDOR yo'q): faqat o'z biznesi va bronlari. Rate-limit (IP va foydalanuvchi bo'yicha).
+- Ikki marta bron (race condition) `BEGIN IMMEDIATE` tranzaksiya bilan oldi olingan; kelmaydigan mijozlar (90 kunda 3 marta) cheklanadi.
+- Stars to'lovi: `pre_checkout` + summa/tarif/egasi tekshiruvi + takroriy `charge_id` himoyasi.
+- `DEV_AUTH` faqat lokal sinov uchun va `NODE_ENV=production` da o'chadi.
+
+## Ishga tushirish
+Talab: **Node.js ≥ 22.13** (ichki `node:sqlite` ishlatiladi).
+
+```bash
+cd NavbatBot
+npm install
+cp .env.example .env      # BOT_TOKEN, WEBAPP_URL, ADMIN_IDS ni to'ldiring
+npm start
+```
+
+Mini App **HTTPS** manzilda bo'lishi shart. Variantlar:
+- **Sinov:** `cloudflared tunnel --url http://localhost:3000` → chiqqan `https://….trycloudflare.com` ni `WEBAPP_URL` ga yozing.
+- **Doimiy:** VPS / Railway / Render / Fly.io (`npm start`), domen + HTTPS (Caddy yoki platforma o'zi). `data/` papkasini doimiy diskda saqlang (bazа shu yerda).
+
+`WEBAPP_URL` berilgach bot o'zi menyu tugmasini («📅 Navbat») o'rnatadi. BotFather'da qo'shimcha: `/mybots → Bot Settings → Menu Button` shart emas.
+To'g'ridan-to'g'ri havola uchun `/newapp` orqali Mini App yarating: `t.me/<bot>/<app>?startapp=biz_12` shu biznesni ochadi.
+
+Adminlik uchun Telegram ID ni @userinfobot dan bilib, `ADMIN_IDS` ga yozing, botda `/admin`.
+
+## Tuzilma
+```
+src/server.js   Express + helmet + static
+src/api.js      REST API (mijoz / egasi / admin)
+src/booking.js  slotlar, bron, baho, eslatma-scheduler
+src/bot.js      Telegram bot (long polling), callback, to'lovlar
+src/db.js       SQLite sxema va kategoriyalar
+public/         Mini App (vanilla JS, build kerak emas)
+test/           node --test
+```
+
+## Keyingi qadamlar (g'oyalar)
+Xodimlar (usta) bo'yicha jadval · logotip/galereya yuklash · lokatsiya bo'yicha «yaqin atrofda» · kupon/aksiya · rus/ingliz tillari · to'lovli oldindan bron (Click/Payme).

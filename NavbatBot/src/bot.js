@@ -1,0 +1,120 @@
+import { config } from './config.js';
+import { db } from './db.js';
+import { api, send, esc, appButton } from './tg.js';
+import { touchUser, getUser, isAdmin } from './auth.js';
+import { nowSec } from './time.js';
+import { customerAttend, addReview, askRating, getBusiness, HttpError } from './booking.js';
+
+export let botUsername = '';
+
+export function applyPromotion(bizId, days, stars, chargeId, source = 'stars') {
+  const biz = getBusiness(bizId);
+  if (!biz) return null;
+  const from = Math.max(nowSec(), biz.promoted_until);
+  const until = from + days * 86400;
+  db.prepare('INSERT INTO promotions(business_id,days,stars,charge_id,source,created_at) VALUES(?,?,?,?,?,?)').run(bizId, days, stars, chargeId, source, nowSec());
+  db.prepare('UPDATE businesses SET promoted_until=? WHERE id=?').run(until, bizId);
+  return until;
+}
+
+async function onMessage(m) {
+  if (!m.from || m.chat.type !== 'private') return;
+  if (m.successful_payment) return onPayment(m);
+  touchUser(m.from);
+  const text = (m.text || '').trim();
+  if (text.startsWith('/start')) {
+    const payload = text.split(/\s+/)[1] || '';
+    const biz = /^biz_(\d+)$/.exec(payload);
+    const q = biz ? `?biz=${biz[1]}` : '';
+    return send(m.chat.id,
+      `👋 Salom, <b>${esc(m.from.first_name)}</b>!\n\n<b>Navbat</b> — barcha xizmatlarga onlayn bron qiling: sartaroshxona, klinika, avto servis va boshqalar.\n\n📅 Vaqtni tanlang · ⭐ Baholang · 🏢 O'z biznesingizni qo'shing`,
+      { reply_markup: appButton('🚀 Navbat ilovasini ochish', q) || undefined });
+  }
+  if (text === '/help') {
+    return send(m.chat.id, "ℹ️ <b>Yordam</b>\n\n• Ilovani ochish uchun /start\n• Bronlaringiz: ilova → «Bronlarim»\n• Biznes qo'shish: ilova → Profil → «Biznes rejimi»\n• Reklama: Biznes → Reklama (Telegram Stars)\n\nMuammo bo'lsa, ilovadagi Profil bo'limidan yozing.");
+  }
+  if (text === '/admin' && isAdmin(m.from.id)) {
+    const c = (sql) => db.prepare(sql).get().c;
+    return send(m.chat.id, `🛡 <b>Admin</b>\n👤 Foydalanuvchilar: ${c('SELECT COUNT(*) c FROM users')}\n🏢 Bizneslar: ${c('SELECT COUNT(*) c FROM businesses')}\n📅 Bronlar: ${c('SELECT COUNT(*) c FROM bookings')}`, { reply_markup: appButton('🛡 Admin panel', '?admin=1') });
+  }
+  return send(m.chat.id, 'Ilovani ochish uchun /start ni bosing.', { reply_markup: appButton('🚀 Ochish') });
+}
+
+async function onPayment(m) {
+  const p = m.successful_payment;
+  const parts = String(p.invoice_payload).split(':'); // promo:bizId:planId:userId
+  const plan = config.promoPlans.find((x) => x.id === parts[2]);
+  const dup = db.prepare('SELECT 1 FROM promotions WHERE charge_id=?').get(p.telegram_payment_charge_id);
+  if (parts[0] !== 'promo' || !plan || dup || p.currency !== 'XTR' || p.total_amount !== plan.stars) {
+    console.error('[payment] shubhali to\'lov', p);
+    return send(m.chat.id, "⚠️ To'lovni qayta ishlashda muammo. Admin bilan bog'laning, to'lovingiz saqlangan.");
+  }
+  const until = applyPromotion(Number(parts[1]), plan.days, plan.stars, p.telegram_payment_charge_id);
+  if (!until) return send(m.chat.id, "⚠️ Biznes topilmadi. Admin bilan bog'laning.");
+  return send(m.chat.id, `🚀 <b>Reklama faollashtirildi!</b>\nBizneshingiz ${plan.days} kun davomida ro'yxat tepasida chiqadi.`);
+}
+
+async function onCallback(q) {
+  const [kind, id, val] = String(q.data || '').split(':');
+  const bid = Number(id);
+  touchUser(q.from);
+  const user = getUser.get(q.from.id);
+  const msg = q.message;
+  const edit = (text, markup) => msg && api('editMessageText', { chat_id: msg.chat.id, message_id: msg.message_id, text, parse_mode: 'HTML', reply_markup: markup || { inline_keyboard: [] } }).catch(() => {});
+  try {
+    if (kind === 'att' && Number.isInteger(bid)) {
+      const came = val === '1';
+      customerAttend(user, bid, came);
+      const b = db.prepare('SELECT * FROM bookings WHERE id=?').get(bid);
+      await api('answerCallbackQuery', { callback_query_id: q.id });
+      if (came) { await edit('✅ Rahmat! Endi xizmatni baholang 👇'); askRating(b, getBusiness(b.business_id)); }
+      else await edit("📝 Tushunarli, bu bron «kelmadi» deb belgilandi.");
+    } else if (kind === 'rate' && Number.isInteger(bid)) {
+      addReview(user, bid, Number(val), '');
+      await api('answerCallbackQuery', { callback_query_id: q.id, text: 'Rahmat! Bahoyingiz qabul qilindi ⭐' });
+      await edit(`🙏 Rahmat! Bahoyingiz: ${'⭐'.repeat(Number(val))}\nIzoh qoldirmoqchimisiz?`, appButton('💬 Izoh yozish', `?review=${bid}`));
+    } else await api('answerCallbackQuery', { callback_query_id: q.id });
+  } catch (e) {
+    await api('answerCallbackQuery', { callback_query_id: q.id, text: e instanceof HttpError ? e.message : 'Xatolik', show_alert: true }).catch(() => {});
+  }
+}
+
+async function onPreCheckout(q) {
+  const parts = String(q.invoice_payload).split(':');
+  const plan = config.promoPlans.find((x) => x.id === parts[2]);
+  const ok = parts[0] === 'promo' && plan && q.currency === 'XTR' && q.total_amount === plan.stars && getBusiness(Number(parts[1])) && Number(parts[3]) === q.from.id;
+  await api('answerPreCheckoutQuery', ok ? { pre_checkout_query_id: q.id, ok: true } : { pre_checkout_query_id: q.id, ok: false, error_message: "To'lov ma'lumotlari noto'g'ri" });
+}
+
+export async function startBot() {
+  if (!config.botToken) { console.warn('[bot] BOT_TOKEN yo\'q — bot o\'chiq (faqat API ishlaydi)'); return; }
+  try {
+    const me = await api('getMe');
+    botUsername = me.username;
+    console.log(`[bot] @${botUsername} ulandi`);
+    await api('deleteWebhook', { drop_pending_updates: false });
+    await api('setMyCommands', { commands: [{ command: 'start', description: 'Ilovani ochish' }, { command: 'help', description: 'Yordam' }] });
+    if (config.webappUrl) await api('setChatMenuButton', { menu_button: { type: 'web_app', text: '📅 Navbat', web_app: { url: config.webappUrl } } });
+    else console.warn('[bot] WEBAPP_URL berilmagan — Mini App tugmasi qo\'yilmadi');
+  } catch (e) { console.error('[bot] ishga tushmadi:', e.message); return; }
+
+  let offset = 0;
+  (async function poll() {
+    for (;;) {
+      try {
+        const updates = await api('getUpdates', { offset, timeout: 30, allowed_updates: ['message', 'callback_query', 'pre_checkout_query'] });
+        for (const u of updates) {
+          offset = u.update_id + 1;
+          try {
+            if (u.message) await onMessage(u.message);
+            else if (u.callback_query) await onCallback(u.callback_query);
+            else if (u.pre_checkout_query) await onPreCheckout(u.pre_checkout_query);
+          } catch (e) { console.error('[bot] handler xato:', e); }
+        }
+      } catch (e) {
+        console.warn('[bot] polling xato:', e.message);
+        await new Promise((r) => setTimeout(r, 5000));
+      }
+    }
+  })();
+}
