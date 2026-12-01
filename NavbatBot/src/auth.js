@@ -38,7 +38,7 @@ export function authMiddleware(req, res, next) {
   if (h.startsWith('tma ')) tgUser = validateInitData(h.slice(4));
   else if (config.devAuth && /^\d{1,15}$/.test(req.get('x-dev-user') || '')) {
     const id = Number(req.get('x-dev-user'));
-    tgUser = { id, first_name: `Dev${id}` };
+    tgUser = { id, first_name: String(req.get('x-dev-name') || `Dev${id}`).slice(0, 40) };
   }
   if (!tgUser) return res.status(401).json({ error: 'Avtorizatsiya talab qilinadi. Botdan oching.' });
   touchUser(tgUser);

@@ -97,7 +97,7 @@ async function api(method, path, body) {
   const headers = { 'content-type': 'application/json' };
   if (S.langReady) headers['x-lang'] = LANG;
   if (tg && tg.initData) headers.authorization = 'tma ' + tg.initData;
-  else if (QS.get('dev')) headers['x-dev-user'] = QS.get('dev');
+  else if (QS.get('dev')) { headers['x-dev-user'] = QS.get('dev'); if (QS.get('name')) headers['x-dev-name'] = QS.get('name'); }
   let r;
   try { r = await fetch('/api' + path, { method, headers, body: body ? JSON.stringify(body) : undefined }); }
   catch { throw new Error("Internet bilan muammo. Qayta urinib ko'ring."); }

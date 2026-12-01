@@ -7,3 +7,4 @@ data/
 .dev.vars
 .wrangler/
 src/static-gen.js
+promo/out/
