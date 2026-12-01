@@ -17,6 +17,20 @@ export function applyPromotion(bizId, days, stars, chargeId, source = 'stars') {
   return until;
 }
 
+const LANG_KB = (payload) => ({ inline_keyboard: [[
+  { text: "🇺🇿 O'zbekcha", callback_data: `lang:uz:${payload}` }, { text: '🇷🇺 Русский', callback_data: `lang:ru:${payload}` }, { text: '🇬🇧 English', callback_data: `lang:en:${payload}` }]] });
+/** Tilni tanlash (uchala tilda, tarjimasiz) */
+function langChooser(chatId, payload) {
+  return send(chatId, "🌐 <b>Tilni tanlang · Выберите язык · Choose your language</b>", { noTr: true, reply_markup: LANG_KB(String(payload || '').slice(0, 30)) });
+}
+/** Salomlashuv: inline tugma + doimiy menyu tugmasi */
+async function welcome(chatId, firstName, payload) {
+  const biz = /^biz_(\d+)$/.exec(payload || '');
+  const q = biz ? `?biz=${biz[1]}` : '';
+  await send(chatId, `👋 Salom, <b>${esc(firstName)}</b>!\n\n<b>Navbat</b> — barcha xizmatlarga onlayn bron qiling: sartaroshxona, klinika, avto servis va boshqalar.\n\n📅 Vaqtni tanlang · ⭐ Baholang · 🏢 O'z biznesingizni qo'shing`, { reply_markup: appButton('🚀 Navbat ilovasini ochish', q) || undefined });
+  if (config.webappUrl) await send(chatId, '👇 Ilova menyusi pastda doim turadi', { reply_markup: { keyboard: [[{ text: '📅 Navbat', web_app: { url: config.webappUrl } }]], resize_keyboard: true, is_persistent: true } });
+}
+
 async function onMessage(m) {
   if (!m.from || m.chat.type !== 'private') return;
   if (m.successful_payment) return onPayment(m);
@@ -28,14 +42,11 @@ async function onMessage(m) {
     if (ref && Number(ref[1]) !== m.from.id) {
       db.prepare('UPDATE users SET referred_by=? WHERE id=? AND referred_by IS NULL AND created_at>?').run(Number(ref[1]), m.from.id, nowSec() - 300);
     }
-    const biz = /^biz_(\d+)$/.exec(payload);
-    const q = biz ? `?biz=${biz[1]}` : '';
-    return send(m.chat.id,
-      `👋 Salom, <b>${esc(m.from.first_name)}</b>!\n\n<b>Navbat</b> — barcha xizmatlarga onlayn bron qiling: sartaroshxona, klinika, avto servis va boshqalar.\n\n📅 Vaqtni tanlang · ⭐ Baholang · 🏢 O'z biznesingizni qo'shing`,
-      { reply_markup: appButton('🚀 Navbat ilovasini ochish', q) || undefined }).then(() => config.webappUrl && send(m.chat.id, '👇 Ilova menyusi pastda doim turadi', {
-        reply_markup: { keyboard: [[{ text: '📅 Navbat', web_app: { url: config.webappUrl } }]], resize_keyboard: true, is_persistent: true },
-      }));
+    const lastLang = db.prepare('SELECT lang_set FROM users WHERE id=?').get(m.from.id);
+    if (!lastLang || !lastLang.lang_set) return langChooser(m.chat.id, payload);
+    return welcome(m.chat.id, m.from.first_name, payload);
   }
+  if (text === '/lang') return langChooser(m.chat.id, '');
   if (text === '/myid') return send(m.chat.id, `🆔 Sizning Telegram ID: <code>${m.from.id}</code>`);
   if (text === '/help') {
     return send(m.chat.id, "ℹ️ <b>Yordam</b>\n\n• Ilovani ochish uchun /start\n• Bronlaringiz: ilova → «Bronlarim»\n• Biznes qo'shish: ilova → Profil → «Biznes rejimi»\n• Reklama: Biznes → Reklama (Telegram Stars)\n\nMuammo bo'lsa, ilovadagi Profil bo'limidan yozing.");
@@ -95,6 +106,14 @@ async function onPayment(m) {
 
 async function onCallback(q) {
   const [kind, id, val] = String(q.data || '').split(':');
+  if (kind === 'lang' && ['uz', 'ru', 'en'].includes(id)) {
+    touchUser(q.from);
+    db.prepare('UPDATE users SET lang=?, lang_set=1 WHERE id=?').run(id, q.from.id);
+    await api('answerCallbackQuery', { callback_query_id: q.id }).catch(() => {});
+    if (q.message) await api('deleteMessage', { chat_id: q.message.chat.id, message_id: q.message.message_id }).catch(() => {});
+    await send(q.from.id, { uz: "✅ Til: O'zbekcha", ru: '✅ Язык: Русский', en: '✅ Language: English' }[id], { noTr: true });
+    return welcome(q.from.id, q.from.first_name, val || '');
+  }
   const bid = Number(id);
   touchUser(q.from);
   const user = getUser.get(q.from.id);
@@ -172,9 +191,9 @@ export async function initBot({ webhookUrl = '' } = {}) {
     botUsername = me.username;
     console.log(`[bot] @${botUsername} ulandi`);
     const cmds = {
-      uz: [{ command: 'start', description: 'Ilovani ochish' }, { command: 'help', description: 'Yordam' }],
-      ru: [{ command: 'start', description: 'Открыть приложение' }, { command: 'help', description: 'Помощь' }],
-      en: [{ command: 'start', description: 'Open the app' }, { command: 'help', description: 'Help' }],
+      uz: [{ command: 'start', description: 'Ilovani ochish' }, { command: 'lang', description: 'Tilni o\'zgartirish' }, { command: 'help', description: 'Yordam' }],
+      ru: [{ command: 'start', description: 'Открыть приложение' }, { command: 'lang', description: 'Сменить язык' }, { command: 'help', description: 'Помощь' }],
+      en: [{ command: 'start', description: 'Open the app' }, { command: 'lang', description: 'Change language' }, { command: 'help', description: 'Help' }],
     };
     await api('setMyCommands', { commands: cmds.uz });
     await api('setMyCommands', { commands: cmds.ru, language_code: 'ru' });

@@ -184,7 +184,7 @@ export function markDepositPaid(bookingId, userId, amountTiyin) {
 const OWNER_TRANSITIONS = { pending: ['confirmed', 'cancelled'], confirmed: ['completed', 'no_show', 'cancelled'] };
 
 export function ownerSetStatus(booking, biz, status) {
-  if (!(OWNER_TRANSITIONS[booking.status] || []).includes(status)) fail(400, `Holatni "${status}" ga o'zgartirib bo'lmaydi`);
+  if (!(OWNER_TRANSITIONS[booking.status] || []).includes(status)) fail(400, "Bu holatga o'tkazib bo'lmaydi");
   if ((status === 'completed' || status === 'no_show') && booking.start_ts > nowSec()) fail(400, 'Bron vaqti hali kelmagan');
   db.prepare('UPDATE bookings SET status=?, cancelled_by=? WHERE id=?').run(status, status === 'cancelled' ? 'business' : null, booking.id);
   const t = fmtDateTime(booking.start_ts);

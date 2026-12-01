@@ -162,3 +162,14 @@ test('eng yaqin bo\'sh vaqt, ko\'p xizmat, abonement va takroriy eslatma', async
   assert.equal(runRebook(), 1);
   assert.equal(runRebook(), 0); // ikkinchi marta yuborilmaydi
 });
+
+test('qidiruv: kirill/lotin/inglizcha, imlo xatosi va sinonimlar', async () => {
+  const { searchBusinesses, bustSearch, canon } = await import('../src/search.js');
+  db.prepare("UPDATE businesses SET name='Barber Pro', category_id='sartarosh' WHERE id=1").run();
+  bustSearch();
+  const ids = (q) => (searchBusinesses(q) || []).map((r) => r.id);
+  for (const q of ['barber', 'БАРБЕР', 'Барбер про', 'парикмахер', 'sartarosh', 'Sartaroshxona', 'haircut', 'стрижка', 'soch', 'berber', 'barbr', 'soqol', 'барбершоп']) assert.ok(ids(q).includes(1), `topilmadi: ${q}`);
+  assert.ok(!ids('stomatolog').includes(1));
+  assert.ok(!ids('klinika').includes(1));
+  assert.equal(canon("Go'zallik"), canon('Гозаллик'));
+});

@@ -109,6 +109,7 @@ function addCol(table, col, def) {
 }
 // users
 addCol('users', 'lang', "TEXT NOT NULL DEFAULT 'uz'");
+addCol('users', 'lang_set', 'INTEGER NOT NULL DEFAULT 0');
 addCol('users', 'pro_until', 'INTEGER NOT NULL DEFAULT 0');
 addCol('users', 'referred_by', 'INTEGER');
 addCol('users', 'bonus_days', 'INTEGER NOT NULL DEFAULT 0');

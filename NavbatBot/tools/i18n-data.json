@@ -3206,6 +3206,66 @@
    "uz": "Davomiyligi (daqiqa):",
    "ru": "Длительность (мин):",
    "en": "Duration (min):"
+  },
+  {
+   "uz": "Barcha natijalarni ko'rish",
+   "ru": "Показать все результаты",
+   "en": "Show all results"
+  },
+  {
+   "uz": "Ilova menyusi pastda doim turadi",
+   "ru": "Меню приложения всегда внизу",
+   "en": "The app menu is always at the bottom"
+  },
+  {
+   "uz": "Sizning Telegram ID:",
+   "ru": "Ваш Telegram ID:",
+   "en": "Your Telegram ID:"
+  },
+  {
+   "uz": "Tilni o'zgartirish",
+   "ru": "Сменить язык",
+   "en": "Change language"
+  },
+  {
+   "uz": "Bu holatga o'tkazib bo'lmaydi",
+   "ru": "Нельзя перевести в этот статус",
+   "en": "This status change is not allowed"
+  },
+  {
+   "uz": "ta bron bor. Avval ularni yakunlang yoki bekor qiling.",
+   "ru": "записей. Сначала завершите или отмените их.",
+   "en": "bookings. Complete or cancel them first."
+  },
+  {
+   "uz": "ta faol bron bor. Avval ularni bekor qiling.",
+   "ru": "активных записей. Сначала отмените их.",
+   "en": "active bookings. Cancel them first."
+  },
+  {
+   "uz": "Admin bilan bog'laning.",
+   "ru": "Свяжитесь с админом.",
+   "en": "Contact the admin."
+  },
+  {
+   "uz": "Tasdiqlash so'rovi:",
+   "ru": "Запрос на подтверждение:",
+   "en": "Verification request:"
+  },
+  {
+   "uz": "To'lov ma'lumotlari noto'g'ri yoki muddati tugagan",
+   "ru": "Данные платежа неверны или срок истёк",
+   "en": "Payment details are invalid or expired"
+  },
+  {
+   "uz": "7 kunlik jadval kerak",
+   "ru": "Нужен график на 7 дней",
+   "en": "A 7-day schedule is required"
+  },
+  {
+   "uz": "Turi noto'g'ri",
+   "ru": "Неверный тип",
+   "en": "Invalid type"
   }
  ]
 }

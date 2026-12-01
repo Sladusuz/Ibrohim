@@ -259,3 +259,15 @@ details[open]>summary{border-bottom:1px solid var(--sep);margin-bottom:12px}deta
 .pin span{font-size:20px}.pin span i{font-style:normal;display:block;transform:rotate(45deg)}
 .codebox{margin-top:10px;padding:12px;border-radius:16px;background:var(--acc-soft);text-align:center}.codebox b{display:block;font-size:26px;letter-spacing:5px;margin-top:2px}
 .rvph{display:block;width:110px;height:110px;object-fit:cover;border-radius:16px;margin-top:8px;cursor:pointer}
+
+/* v5: tez tugmalar, qidiruv takliflari, til tanlash */
+.quick{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0 4px}
+.qk{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 6px 12px;border-radius:20px;background:var(--card);border:1px solid var(--sep);box-shadow:var(--shadow);backdrop-filter:blur(18px);cursor:pointer;text-align:center;transition:transform .35s var(--spring)}
+.qk:active{transform:scale(.94)}.qk .qi{display:grid;place-items:center;width:44px;height:44px;border-radius:15px;font-size:22px;background:var(--acc-soft)}
+.qk b{font-size:12.5px;font-weight:700;line-height:1.15;word-break:break-word}
+.sugbox{margin-top:12px}.sugbox .item{display:flex;align-items:center;gap:12px;padding:11px 14px}
+.sg-i{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;font-size:19px;flex:none;background:var(--g)}
+.langp{text-align:center;padding-top:9vh}.langp .lp-ic{font-size:64px;animation:flt 3s ease-in-out infinite alternate}.langp h1{margin:8px 0 4px}.langp p{margin:0 0 26px}
+.lcard{display:flex;align-items:center;gap:14px;width:100%;padding:18px 20px;margin-bottom:12px;border-radius:22px;border:1px solid var(--sep);background:var(--card);backdrop-filter:blur(20px);box-shadow:var(--shadow);font-size:18px;cursor:pointer;transition:transform .35s var(--spring)}
+.lcard:active{transform:scale(.96)}.lcard span{font-size:30px}.lcard b{flex:1;text-align:left}.lcard i{font-style:normal;color:var(--hint);font-size:24px}
+.chip{flex:none}

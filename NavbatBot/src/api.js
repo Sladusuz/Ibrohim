@@ -7,6 +7,7 @@ import { db } from './db.js';
 import { authMiddleware } from './auth.js';
 import { api as tgApi, notifyAdmins, send, esc, appButton } from './tg.js';
 import { putImage, removeImage } from './storage.js';
+import { searchBusinesses, matchCategories, suggestServices, bustSearch } from './search.js';
 import { captureError } from '#monitor';
 import { botUsername, applyPromotion } from './bot.js';
 import { nowSec, todayStr, addDays, dayStart, validDate, validHHMM, toMin } from './time.js';
@@ -100,7 +101,7 @@ router.use((req, res, next) => (req.method === 'GET' ? next() : writeLimit(req, 
 
 // ---------- Profil ----------
 router.get('/me', wrap((req) => ({
-  user: { id: req.user.id, first_name: req.user.first_name, last_name: req.user.last_name, username: req.user.username, phone: req.user.phone, city: req.user.city, is_admin: req.user.is_admin, lang: req.user.lang, notify_marketing: req.user.notify_marketing, pro_until: req.user.pro_until, bonus_days: req.user.bonus_days },
+  user: { id: req.user.id, first_name: req.user.first_name, last_name: req.user.last_name, username: req.user.username, phone: req.user.phone, city: req.user.city, is_admin: req.user.is_admin, lang: req.user.lang, lang_set: req.user.lang_set, notify_marketing: req.user.notify_marketing, pro_until: req.user.pro_until, bonus_days: req.user.bonus_days },
   pro: isPro(req.user.id), pro_plans: config.proPlans, limits: config.limits, payments: !!config.paymentToken,
   support: config.supportUsername, commission: config.commissionPercent,
   referrals: db.prepare('SELECT COUNT(*) c FROM users WHERE referred_by=?').get(req.user.id).c,
@@ -111,7 +112,7 @@ router.put('/me', wrap((req) => {
   const phone = str(req.body.phone, 0, 20, 'Telefon');
   if (phone && !phoneRe.test(phone)) fail(400, "Telefon raqami noto'g'ri");
   db.prepare('UPDATE users SET phone=?, city=? WHERE id=?').run(phone, str(req.body.city, 0, 60, 'Shahar'), req.user.id);
-  if (LANGS.includes(req.body.lang)) db.prepare('UPDATE users SET lang=? WHERE id=?').run(req.body.lang, req.user.id);
+  if (LANGS.includes(req.body.lang)) db.prepare('UPDATE users SET lang=?, lang_set=1 WHERE id=?').run(req.body.lang, req.user.id);
   if (req.body.notify_marketing !== undefined) db.prepare('UPDATE users SET notify_marketing=? WHERE id=?').run(req.body.notify_marketing ? 1 : 0, req.user.id);
   return { ok: true };
 }));
@@ -128,7 +129,12 @@ router.get('/businesses', wrap((req) => {
   const geo = req.query.lat !== undefined && Math.abs(gl) <= 90 && Math.abs(gn) <= 180 && Number.isFinite(gl) && Number.isFinite(gn) ? { lat: gl, lng: gn } : null;
   if (req.query.category) { where.push('b.category_id=?'); args.push(String(req.query.category)); }
   if (req.query.city) { where.push('b.city LIKE ? ESCAPE \'\\\''); args.push(like(String(req.query.city).slice(0, 60))); }
-  if (req.query.q) { where.push('(b.name LIKE ? ESCAPE \'\\\' OR b.description LIKE ? ESCAPE \'\\\' OR b.address LIKE ? ESCAPE \'\\\' OR EXISTS(SELECT 1 FROM services s WHERE s.business_id=b.id AND s.is_active=1 AND s.name LIKE ? ESCAPE \'\\\'))'); const l = like(String(req.query.q).slice(0, 60)); args.push(l, l, l, l); }
+  let ranked = null;
+  if (req.query.q) {
+    ranked = searchBusinesses(String(req.query.q).slice(0, 60)) || [];
+    if (!ranked.length) return [];
+    where.push(`b.id IN (${ranked.map((r) => r.id).join(',')})`);
+  }
   if (req.query.fav === '1') { where.push('EXISTS(SELECT 1 FROM favorites f WHERE f.business_id=b.id AND f.user_id=?)'); args.push(req.user.id); }
   if (req.query.open === '1') where.push(openNowSql());
   if (req.query.geo === '1') where.push('b.lat IS NOT NULL');
@@ -138,8 +144,22 @@ router.get('/businesses', wrap((req) => {
   const sort = req.query.sort === 'near' && geo ? `CASE WHEN b.lat IS NULL THEN 1 ELSE 0 END, ((b.lat-${geo.lat})*(b.lat-${geo.lat})+(b.lng-${geo.lng})*(b.lng-${geo.lng})*${c2})` : req.query.sort === 'price' ? 'min_price ASC' : req.query.sort === 'new' ? 'b.id DESC' : req.query.sort === 'reviews' ? 'b.rating_count DESC, score DESC' : 'score DESC, b.rating_count DESC, b.id DESC';
   const limit = Math.min(Math.max(parseInt(req.query.limit) || 20, 1), req.query.geo === '1' ? 150 : 50);
   const offset = Math.max(parseInt(req.query.offset) || 0, 0);
-  const rows = db.prepare(`${sql}${where.length ? ' AND ' + where.join(' AND ') : ''} ORDER BY promoted DESC, ${sort} LIMIT ? OFFSET ?`).all(...args, limit, offset);
+  let rows = db.prepare(`${sql}${where.length ? ' AND ' + where.join(' AND ') : ''} ORDER BY promoted DESC, ${sort} LIMIT ? OFFSET ?`).all(...args, ranked ? 300 : limit, ranked ? 0 : offset);
+  if (ranked) { // qidiruvda avval mosligi, keyin odatiy tartib (reklama, reyting)
+    const sc = new Map(ranked.map((r) => [r.id, r.score]));
+    rows = rows.map((r, i) => ({ r, i })).sort((a, b) => (sc.get(b.r.id) - sc.get(a.r.id)) || (a.i - b.i)).map((x) => x.r).slice(offset, offset + limit);
+  }
   return rows.map((r) => ({ ...shape(r, geo), next_ts: req.query.geo === '1' ? null : nextSlot(getBusiness(r.id)) }));
+}));
+
+router.get('/search/suggest', wrap((req) => {
+  const q = String(req.query.q || '').slice(0, 40).trim();
+  if (q.length < 2) return { categories: [], businesses: [], services: [] };
+  const cats = db.prepare(`SELECT c.id, ${catCol(req.lang)} AS name, c.emoji FROM categories c ORDER BY c.sort`).all();
+  const ids = (searchBusinesses(q) || []).slice(0, 5).map((r) => r.id);
+  const businesses = ids.length ? db.prepare(`SELECT b.id,b.name,b.emoji,c.emoji AS cat_emoji,${catCol(req.lang)} AS cat_name FROM businesses b JOIN categories c ON c.id=b.category_id WHERE b.id IN (${ids.join(',')})`).all()
+    .sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)) : [];
+  return { categories: matchCategories(q, cats).slice(0, 4), businesses, services: suggestServices(q) };
 }));
 
 router.get('/businesses/:id', wrap((req) => {
@@ -211,6 +231,7 @@ router.post('/bookings/:id/review', wrap((req) => ({ ok: true, rating: addReview
 
 // ---------- Biznes egasi ----------
 function owned(req) {
+  if (req.method !== 'GET') bustSearch();
   const b = getBusiness(id(req.params.id));
   if (!b || b.owner_id !== req.user.id) fail(404, 'Biznes topilmadi');
   return b;

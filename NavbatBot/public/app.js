@@ -248,8 +248,9 @@ V.home = async () => {
   const hr = (((new Date().getUTCHours() + S.tz / 60) % 24) + 24) % 24;
   const greet = hr < 5 ? 'Xayrli tun' : hr < 12 ? 'Xayrli tong' : hr < 18 ? 'Xayrli kun' : 'Xayrli kech';
   app.innerHTML = `<div class="hero"><i class="orb o1"></i><i class="orb o2"></i><i class="orb o3"></i><div class="fl"><span>💈</span><span>🩺</span></div><div class="hero-in"><p>${greet}</p><h1>${esc(S.me.user.first_name)} 👋</h1><p>Qaysi xizmat kerak? Bir necha soniyada bron qiling.</p>
-  <form class="search" data-form="search"><input name="q" placeholder="Xizmat yoki biznes qidirish" maxlength="60" autocomplete="off" enterkeyhint="search"></form></div></div>
-  <div class="chips" style="margin-top:12px"><span class="chip" data-a="openMap">🗺 Xaritada ko'rish</span><span class="chip" data-a="nearHome">📍 Yaqin atrofda</span><span class="chip" data-a="myPkgs">🎟 Abonementlarim</span></div>
+  <form class="search" data-form="search"><input name="q" placeholder="Xizmat yoki biznes qidirish" maxlength="60" autocomplete="off" enterkeyhint="search" data-sug></form></div></div>
+  <div id="sug"></div>
+  <div class="quick"><div class="qk" data-a="openMap"><span class="qi">🗺</span><b>Xarita</b></div><div class="qk" data-a="nearHome"><span class="qi">📍</span><b>Yaqin</b></div><div class="qk" data-a="myPkgs"><span class="qi">🎟</span><b>Abonementlar</b></div></div>
   <h2>Kategoriyalar</h2><div class="cats" id="cats">${cats.map((c, i) => `<div class="cat" data-a="cat" data-id="${esc(c.id)}" ${i > 6 ? 'data-more hidden' : ''}><div class="e" ${gs(c.id)}>${c.emoji}</div>${esc(c.name.split(' / ')[0])}</div>`).join('')}<div class="cat" data-a="allcats"><div class="e" style="--g:var(--card2);box-shadow:var(--shadow)">⋯</div>Barchasi</div></div>
   ${ads.length ? `<h2>🚀 Tavsiya etiladi</h2><div class="car">${ads.map(promoCard).join('')}</div>` : ''}
   <h2>🏆 Reytingda yetakchilar</h2>${rest.length ? blist(rest.map(bizCard).join('')) : empty('🏪', "Hozircha bizneslar yo'q.<br>Birinchi bo'lib o'z biznesingizni qo'shing:<br>Profil → Biznes rejimi")}`;
@@ -639,6 +640,7 @@ const A = {
   aVerify: guard(async ({ id, v }) => { await api('POST', `/admin/businesses/${id}/verify`, { verified: v === '1' }); A.reload(); }),
   aPro: guard(async ({ id }) => { const d = prompt('Necha kun Pro?', '30'); if (!d) return; await api('POST', `/admin/users/${id}/pro`, { days: Number(d) }); toast('Berildi'); }),
   openMap: () => push('map'),
+  searchQ: ({ q }) => push('list', { q }),
   nearHome: guard(async () => { S.pos = await getPos(); push('list', { sort: 'near' }); }),
   mapNear: guard(async () => { S.pos = await getPos(); show('map'); }),
   bookNext: () => { const svc = [...S.biz.services].sort((a, b) => a.duration_min - b.duration_min)[0]; bookSheet(svc, ymd(S.biz.next_ts)); },
@@ -764,6 +766,42 @@ document.addEventListener('submit', (e) => {
   F[form.dataset.form](Object.fromEntries(new FormData(form)), form);
 });
 
+/* ---------- Qidiruv takliflari ---------- */
+let _sugT = null, _sugN = 0;
+document.addEventListener('input', (e) => {
+  if (!e.target.matches || !e.target.matches('input[data-sug]')) return;
+  clearTimeout(_sugT);
+  const v = e.target.value.trim(), n = ++_sugN;
+  if (v.length < 2) { const b = $('#sug'); if (b) b.innerHTML = ''; return; }
+  _sugT = setTimeout(async () => {
+    try {
+      const r = await api('GET', '/search/suggest?q=' + encodeURIComponent(v));
+      const box = $('#sug'); if (!box || n !== _sugN) return;
+      const rows = [
+        ...r.categories.map((c) => `<div class="item clickable row" data-a="cat" data-id="${esc(c.id)}"><span class="sg-i" ${gs(c.id)}>${c.emoji}</span><div class="grow"><b>${esc(c.name)}</b><div class="small muted">Kategoriya</div></div></div>`),
+        ...r.businesses.map((b) => `<div class="item clickable row" data-a="biz" data-id="${b.id}"><span class="sg-i" style="background:var(--acc-soft)">${esc(b.emoji || b.cat_emoji)}</span><div class="grow"><b>${esc(b.name)}</b><div class="small muted">${esc(b.cat_name)}</div></div></div>`),
+        ...r.services.map((x) => `<div class="item clickable row" data-a="searchQ" data-q="${esc(x)}"><span class="sg-i" style="background:var(--acc-soft)">🔎</span><b>${esc(x)}</b></div>`),
+        `<div class="item clickable row" data-a="searchQ" data-q="${esc(v)}"><span class="sg-i" style="background:var(--acc-soft)">🔍</span><div class="grow"><b>${esc(v)}</b><div class="small muted">Barcha natijalarni ko'rish</div></div></div>`,
+      ];
+      box.innerHTML = `<div class="group sugbox">${rows.join('')}</div>`;
+    } catch { /* takliflar ixtiyoriy */ }
+  }, 220);
+});
+
+function pickLang() {
+  return new Promise((resolve) => {
+    tabsEl.hidden = true;
+    app.innerHTML = `<div class="langp" translate="no"><div class="lp-ic">🌐</div><h1>Tilni tanlang</h1><p class="muted">Выберите язык · Choose your language</p>
+      ${[['uz', '🇺🇿', "O'zbekcha"], ['ru', '🇷🇺', 'Русский'], ['en', '🇬🇧', 'English']].map(([c, f, n]) => `<button class="lcard" data-lang="${c}"><span>${f}</span><b>${n}</b><i>›</i></button>`).join('')}</div>`;
+    reveal();
+    app.querySelectorAll('[data-lang]').forEach((b) => { b.onclick = guard(async () => {
+      const l = b.dataset.lang;
+      await api('PUT', '/me', { phone: S.me.user.phone || '', city: S.me.user.city || '', lang: l });
+      setLang(l); S.me.user.lang = l; S.me.user.lang_set = 1; haptic(); resolve();
+    }); });
+  });
+}
+
 /* ---------- Ishga tushirish ---------- */
 (async function init() {
   try {
@@ -771,6 +809,7 @@ document.addEventListener('submit', (e) => {
     setLang(S.me.user.lang); S.langReady = true;
     S.tz = S.me.tz; S.today = S.me.today; S.plans = S.me.plans;
     S.cats = await api('GET', '/categories');
+    if (!S.me.user.lang_set) { await pickLang(); S.cats = await api('GET', '/categories'); }
   } catch (e) {
     app.innerHTML = `<div class="empty"><span class="e">🔒</span>${esc(e.message)}<br><br><small>Bu ilova Telegram ichida ochilishi kerak.</small></div>`; return;
   }
