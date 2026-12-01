@@ -3,6 +3,8 @@ import { db } from './db.js';
 import { api, send, esc, appButton } from './tg.js';
 import { touchUser, getUser, isAdmin } from './auth.js';
 import { nowSec, fmtDateTime } from './time.js';
+import { subPrice, extendSub } from './subs.js';
+import { notifyAdmins } from './tg.js';
 import { customerAttend, addReview, askRating, getBusiness, markDepositPaid, activatePackage, HttpError } from './booking.js';
 
 export let botUsername = '';
@@ -27,20 +29,20 @@ function langChooser(chatId, payload) {
 export const BOT_TEXT = {
   uz: {
     open: '🚀 Navbat ilovasini ochish', hint: '👇 Ilova menyusi pastda doim turadi',
-    caption: (n) => `👋 Salom, <b>${n}</b>!\n\n<b>Navbat</b> — Telegram ichidagi onlayn bron va navbat platformasi.\n\n✅ 17 ta kategoriya: sartaroshxona, klinika, stomatologiya, avto servis, fitnes va boshqalar\n✅ Bo'sh vaqtni ko'ring, ustani tanlang, bir bosishda bron qiling\n✅ Eslatmalar, halol baho va sharhlar\n✅ Abonement, aksiya va sodiqlik dasturi\n✅ Biznes egalari uchun: jadval, ustalar, statistika, reklama\n\n🌐 O'zbek · Русский · English\n\nBoshlash uchun pastdagi tugmani bosing 👇`,
-    description: "📅 Navbat — Telegram ichidagi onlayn bron va navbat platformasi.\n\n✂️ Sartaroshxona, klinika, stomatologiya, avto servis, fitnes va jami 17 ta kategoriyada bir necha soniyada vaqt band qiling.\n🔔 Eslatmalar · ⭐ Halol reytinglar · 🌐 O'zbek, Русский, English\n🏢 Biznesingiz bormi? Jadval, ustalar, abonement va statistikani avtomatlashtiring.\n\nBoshlash uchun START ni bosing 👇",
+    caption: (n) => `👋 Salom, <b>${n}</b>!\n\n<b>Navbat</b> — Telegram ichidagi onlayn bron va navbat platformasi.\n\n✅ 17 ta kategoriya: sartaroshxona, klinika, stomatologiya, avto servis, fitnes va boshqalar\n✅ Bo'sh vaqtni ko'ring, ustani tanlang, bir bosishda bron qiling\n✅ Eslatmalar, halol baho va sharhlar\n✅ Abonement, aksiya va sodiqlik dasturi\n✅ Biznes egalari uchun: jadval, ustalar, statistika, reklama\n\n💚 Mijozlar uchun butunlay bepul. Biznesga — 1-oy bepul, keyin 300 000 so'm / oy.\n\n🌐 O'zbek · Русский · English\n\nBoshlash uchun pastdagi tugmani bosing 👇`,
+    description: "📅 Navbat — Telegram ichidagi onlayn bron va navbat platformasi.\n\n✂️ Sartaroshxona, klinika, stomatologiya, avto servis, fitnes va jami 17 ta kategoriyada bir necha soniyada vaqt band qiling.\n🔔 Eslatmalar · ⭐ Halol reytinglar · 🌐 O'zbek, Русский, English\n💚 Mijozlar uchun butunlay bepul.\n🏢 Biznesingiz bormi? Birinchi oy bepul, keyin oyiga 300 000 so'm.\n\nBoshlash uchun START ni bosing 👇",
     short: "Navbat — barcha sohalar uchun onlayn bron va navbat boshqaruvi. Tez, ishonchli, 3 tilda.",
   },
   ru: {
     open: '🚀 Открыть Navbat', hint: '👇 Меню приложения всегда внизу',
-    caption: (n) => `👋 Привет, <b>${n}</b>!\n\n<b>Navbat</b> — платформа онлайн-записи и управления очередью прямо в Telegram.\n\n✅ 17 категорий: барбершопы, клиники, стоматология, автосервис, фитнес и другое\n✅ Смотрите свободное время, выбирайте мастера, записывайтесь в одно касание\n✅ Напоминания, честные оценки и отзывы\n✅ Абонементы, акции и программа лояльности\n✅ Для бизнеса: расписание, мастера, статистика, реклама\n\n🌐 O'zbek · Русский · English\n\nНажмите кнопку ниже, чтобы начать 👇`,
-    description: "📅 Navbat — платформа онлайн-записи и управления очередью прямо в Telegram.\n\n✂️ Барбершопы, клиники, стоматологии, автосервисы, фитнес и всего 17 категорий — запись за несколько секунд.\n🔔 Напоминания · ⭐ Честные рейтинги · 🌐 O'zbek, Русский, English\n🏢 Есть бизнес? Автоматизируйте расписание, мастеров, абонементы и статистику.\n\nНажмите START, чтобы начать 👇",
+    caption: (n) => `👋 Привет, <b>${n}</b>!\n\n<b>Navbat</b> — платформа онлайн-записи и управления очередью прямо в Telegram.\n\n✅ 17 категорий: барбершопы, клиники, стоматология, автосервис, фитнес и другое\n✅ Смотрите свободное время, выбирайте мастера, записывайтесь в одно касание\n✅ Напоминания, честные оценки и отзывы\n✅ Абонементы, акции и программа лояльности\n✅ Для бизнеса: расписание, мастера, статистика, реклама\n\n💚 Для клиентов — бесплатно. Бизнесу — первый месяц бесплатно, затем 300 000 сум / мес.\n\n🌐 O'zbek · Русский · English\n\nНажмите кнопку ниже, чтобы начать 👇`,
+    description: "📅 Navbat — платформа онлайн-записи и управления очередью прямо в Telegram.\n\n✂️ Барбершопы, клиники, стоматологии, автосервисы, фитнес и всего 17 категорий — запись за несколько секунд.\n🔔 Напоминания · ⭐ Честные рейтинги · 🌐 O'zbek, Русский, English\n💚 Для клиентов — полностью бесплатно.\n🏢 Есть бизнес? Первый месяц бесплатно, затем 300 000 сум в месяц.\n\nНажмите START, чтобы начать 👇",
     short: 'Navbat — онлайн-запись и управление очередью для любого бизнеса. Быстро, надёжно, на 3 языках.',
   },
   en: {
     open: '🚀 Open Navbat', hint: '👇 The app menu is always below',
-    caption: (n) => `👋 Hello, <b>${n}</b>!\n\n<b>Navbat</b> is an online booking and queue platform right inside Telegram.\n\n✅ 17 categories: barbershops, clinics, dentists, car service, fitness and more\n✅ See free times, pick a specialist, book in one tap\n✅ Reminders, honest ratings and reviews\n✅ Passes, promotions and a loyalty program\n✅ For businesses: schedule, staff, analytics, advertising\n\n🌐 O'zbek · Русский · English\n\nTap the button below to get started 👇`,
-    description: "📅 Navbat — online booking and queue management right inside Telegram.\n\n✂️ Barbershops, clinics, dentists, car service, fitness and 17 categories in total — book in seconds.\n🔔 Reminders · ⭐ Honest ratings · 🌐 O'zbek, Русский, English\n🏢 Own a business? Automate your schedule, staff, passes and analytics.\n\nPress START to begin 👇",
+    caption: (n) => `👋 Hello, <b>${n}</b>!\n\n<b>Navbat</b> is an online booking and queue platform right inside Telegram.\n\n✅ 17 categories: barbershops, clinics, dentists, car service, fitness and more\n✅ See free times, pick a specialist, book in one tap\n✅ Reminders, honest ratings and reviews\n✅ Passes, promotions and a loyalty program\n✅ For businesses: schedule, staff, analytics, advertising\n\n💚 Free for customers. Businesses: first month free, then 300,000 UZS / month.\n\n🌐 O'zbek · Русский · English\n\nTap the button below to get started 👇`,
+    description: "📅 Navbat — online booking and queue management right inside Telegram.\n\n✂️ Barbershops, clinics, dentists, car service, fitness and 17 categories in total — book in seconds.\n🔔 Reminders · ⭐ Honest ratings · 🌐 O'zbek, Русский, English\n💚 Completely free for customers.\n🏢 Own a business? First month free, then 300,000 UZS per month.\n\nPress START to begin 👇",
     short: 'Navbat — online booking and queue management for any business. Fast, secure, in 3 languages.',
   },
 };
@@ -91,7 +93,7 @@ async function onMessage(m) {
 async function onPayment(m) {
   const p = m.successful_payment;
   const parts = String(p.invoice_payload).split(':');
-  const dup = db.prepare('SELECT 1 FROM payments WHERE charge_id=?').get(p.telegram_payment_charge_id) || db.prepare('SELECT 1 FROM promotions WHERE charge_id=?').get(p.telegram_payment_charge_id);
+  const dup = db.prepare('SELECT 1 FROM payments WHERE charge_id=?').get(p.telegram_payment_charge_id) || db.prepare('SELECT 1 FROM promotions WHERE charge_id=?').get(p.telegram_payment_charge_id) || db.prepare('SELECT 1 FROM sub_payments WHERE charge_id=?').get(p.telegram_payment_charge_id);
   const bad = () => { console.error("[payment] shubhali to'lov", p); return send(m.chat.id, "⚠️ To'lovni qayta ishlashda muammo. Admin bilan bog'laning, to'lovingiz saqlangan."); };
   if (dup) return bad();
   const rec = (kind, ref, bizId = null) => {
@@ -100,6 +102,13 @@ async function onPayment(m) {
     db.prepare('INSERT INTO payments(charge_id,kind,user_id,ref_id,amount,currency,created_at,fee,business_id) VALUES(?,?,?,?,?,?,?,?,?)').run(p.telegram_payment_charge_id, kind, m.from.id, ref, amt, p.currency, nowSec(), fee, bizId);
   };
 
+  if (parts[0] === 'sub') {
+    const months = Number(parts[2]), biz = getBusiness(Number(parts[1]));
+    if (!biz || biz.owner_id !== m.from.id || p.currency !== 'UZS' || !(months >= 1 && months <= 12) || p.total_amount !== subPrice() * months * 100) return bad();
+    const until = extendSub(biz.id, 30 * months, { amount: subPrice() * months, method: 'telegram', charge: p.telegram_payment_charge_id });
+    notifyAdmins(`💰 <b>Obuna to'lovi</b>: ${esc(biz.name)} (#${biz.id}) — ${(subPrice() * months).toLocaleString('ru-RU')} so'm`);
+    return until ? null : bad();
+  }
   if (parts[0] === 'promo') {
     const plan = config.promoPlans.find((x) => x.id === parts[2]);
     if (!plan || p.currency !== 'XTR' || p.total_amount !== plan.stars) return bad();
@@ -172,7 +181,7 @@ async function onInline(q) {
   const l = `%${term.replace(/[\\%_]/g, (m) => '\\' + m)}%`;
   const rows = db.prepare(`SELECT b.id,b.name,b.city,b.address,b.emoji,b.rating_sum,b.rating_count,c.name AS cat,c.emoji AS cat_emoji,
     (SELECT file FROM photos p WHERE p.business_id=b.id ORDER BY p.sort,p.id LIMIT 1) AS cover FROM businesses b JOIN categories c ON c.id=b.category_id
-    WHERE b.is_active=1 AND b.is_blocked=0 AND EXISTS(SELECT 1 FROM services s WHERE s.business_id=b.id AND s.is_active=1)
+    WHERE b.is_active=1 AND b.is_blocked=0 AND (b.sub_free=1 OR b.sub_until>${nowSec()}) AND EXISTS(SELECT 1 FROM services s WHERE s.business_id=b.id AND s.is_active=1)
     ${term ? "AND (b.name LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\' OR c.name_ru LIKE ? ESCAPE '\\' OR c.name_en LIKE ? ESCAPE '\\' OR b.city LIKE ? ESCAPE '\\' OR EXISTS(SELECT 1 FROM services s WHERE s.business_id=b.id AND s.is_active=1 AND s.name LIKE ? ESCAPE '\\'))" : ''}
     ORDER BY (b.rating_sum+3.5*5)/(b.rating_count+5) DESC, b.rating_count DESC LIMIT 12`).all(...(term ? [l, l, l, l, l, l] : []));
   const results = rows.map((b) => {
@@ -191,7 +200,8 @@ async function onInline(q) {
 async function onPreCheckout(q) {
   const parts = String(q.invoice_payload).split(':');
   let ok = false;
-  if (parts[0] === 'promo') { const plan = config.promoPlans.find((x) => x.id === parts[2]); ok = plan && q.currency === 'XTR' && q.total_amount === plan.stars && getBusiness(Number(parts[1])) && Number(parts[3]) === q.from.id; }
+  if (parts[0] === 'sub') { const months = Number(parts[2]), biz = getBusiness(Number(parts[1])); ok = !!biz && biz.owner_id === q.from.id && q.currency === 'UZS' && months >= 1 && months <= 12 && q.total_amount === subPrice() * months * 100; }
+  else if (parts[0] === 'promo') { const plan = config.promoPlans.find((x) => x.id === parts[2]); ok = plan && q.currency === 'XTR' && q.total_amount === plan.stars && getBusiness(Number(parts[1])) && Number(parts[3]) === q.from.id; }
   else if (parts[0] === 'pro') { const plan = config.proPlans.find((x) => x.id === parts[2]); ok = plan && q.currency === 'XTR' && q.total_amount === plan.stars && Number(parts[1]) === q.from.id; }
   else if (parts[0] === 'pkg') { const cp = db.prepare('SELECT * FROM customer_packages WHERE id=?').get(Number(parts[1])); ok = cp && cp.status === 'pending' && q.currency === 'UZS' && cp.price * 100 === q.total_amount && cp.buyer_id === q.from.id; }
   else if (parts[0] === 'dep') { const b = db.prepare('SELECT * FROM bookings WHERE id=?').get(Number(parts[1])); ok = b && b.status === 'awaiting_payment' && b.expires_at > nowSec() && q.currency === 'UZS' && b.deposit * 100 === q.total_amount && b.customer_id === q.from.id; }

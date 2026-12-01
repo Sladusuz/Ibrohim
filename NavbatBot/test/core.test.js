@@ -29,7 +29,7 @@ test('initData: to\'g\'ri imzo qabul, soxta/eskirgan rad etiladi', () => {
 
 // Fixture
 touchUser({ id: 1, first_name: 'Owner' }); touchUser({ id: 2, first_name: 'C1' }); touchUser({ id: 3, first_name: 'C2' });
-db.prepare("INSERT INTO businesses(id,owner_id,category_id,name,min_notice_min,created_at) VALUES(1,1,'sartarosh','B',0,?)").run(nowSec());
+db.prepare("INSERT INTO businesses(id,owner_id,category_id,name,min_notice_min,created_at,sub_free) VALUES(1,1,'sartarosh','B',0,?,1)").run(nowSec());
 for (let d = 0; d < 7; d++) db.prepare("INSERT INTO work_hours(business_id,weekday,is_off,open,close,break_start,break_end) VALUES(1,?,0,'09:00','18:00','13:00','14:00')").run(d);
 db.prepare("INSERT INTO services(id,business_id,name,price,duration_min) VALUES(1,1,'Soch',50000,30)").run();
 const day = addDays(todayStr(), 2);
@@ -107,7 +107,9 @@ test('ustalar: bir vaqtga bir nechta usta, band usta rad etiladi; narx: aksiya v
   assert.throws(() => createBooking(getUser.get(9), { business_id: 1, service_id: 1, ts: t.ts }), (e) => e.status === 409);
   // Pro bo'lmagan egada aksiya ishlamaydi, Pro bo'lsa ishlaydi
   db.prepare('UPDATE businesses SET promo_percent=20, loyalty_every=3 WHERE id=1').run();
+  db.prepare('UPDATE businesses SET sub_free=0, sub_until=0 WHERE owner_id=1').run(); // obunasiz egada aksiya ishlamaydi
   assert.equal(priceFor(biz(), svc, 9).price, 50000);
+  db.prepare('UPDATE businesses SET sub_free=1 WHERE owner_id=1').run();
   db.prepare('UPDATE users SET pro_until=? WHERE id=1').run(nowSec() + 1000);
   assert.equal(priceFor(biz(), svc, 9).price, 40000);
   db.prepare("UPDATE bookings SET status='completed' WHERE customer_id=9").run();
@@ -172,4 +174,26 @@ test('qidiruv: kirill/lotin/inglizcha, imlo xatosi va sinonimlar', async () => {
   assert.ok(!ids('stomatolog').includes(1));
   assert.ok(!ids('klinika').includes(1));
   assert.equal(canon("Go'zallik"), canon('Гозаллик'));
+});
+
+test('obuna: yangi biznesga 30 kun bepul (faqat birinchisiga), muddati o\'tsa yashirinadi va bron yopiladi', async () => {
+  const { startTrialFor, extendSub, subStatus, runSubReminders } = await import('../src/subs.js');
+  touchUser({ id: 50, first_name: 'Owner50' });
+  const mk = (id) => db.prepare("INSERT INTO businesses(id,owner_id,category_id,name,created_at) VALUES(?,50,'xizmat','Obuna test',?)").run(id, nowSec());
+  mk(50); const t1 = startTrialFor(50, 50);
+  assert.equal(t1.trial, true); assert.equal(subStatus(db.prepare('SELECT * FROM businesses WHERE id=50').get()).state, 'trial');
+  mk(51); assert.equal(startTrialFor(50, 51).trial, false); // ikkinchi biznesga bepul davr yo'q
+  assert.equal(subStatus(db.prepare('SELECT * FROM businesses WHERE id=51').get()).state, 'expired');
+  const until = extendSub(51, 30, { amount: 300000, method: 'manual' });
+  assert.ok(until > nowSec() + 29 * 86400);
+  assert.equal(subStatus(db.prepare('SELECT * FROM businesses WHERE id=51').get()).state, 'active');
+  db.prepare('UPDATE businesses SET sub_until=? WHERE id=50').run(nowSec() - 10);
+  assert.equal(subStatus(db.prepare('SELECT * FROM businesses WHERE id=50').get()).state, 'expired');
+  db.prepare("INSERT INTO services(id,business_id,name,price,duration_min) VALUES(90,50,'x',1000,30)").run();
+  const d = addDays(todayStr(), 1);
+  db.prepare("INSERT INTO work_hours(business_id,weekday,is_off,open,close) VALUES(50,?,0,'09:00','18:00')").run(((new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7));
+  assert.throws(() => createBooking(getUser.get(2), { business_id: 50, service_id: 90, ts: 1 }), (e) => e.status === 403 || e.status === 409 || e.status === 400);
+  runSubReminders(); // xatosiz ishlaydi
+  const b50 = db.prepare('SELECT sub_notified FROM businesses WHERE id=50').get();
+  assert.equal(b50.sub_notified, 0);
 });

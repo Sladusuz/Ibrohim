@@ -123,6 +123,22 @@ for (const [c, d] of [['lat', 'REAL'], ['lng', 'REAL'], ['verified', 'INTEGER NO
 // bookings
 for (const [c, d] of [['staff_id', 'INTEGER'], ['staff_name', "TEXT NOT NULL DEFAULT ''"], ['price_orig', 'INTEGER NOT NULL DEFAULT 0'], ['deposit', 'INTEGER NOT NULL DEFAULT 0'], ['expires_at', 'INTEGER NOT NULL DEFAULT 0'], ['pay_note', "TEXT NOT NULL DEFAULT ''"]]) addCol('bookings', c, d);
 addCol('reviews', 'is_hidden', 'INTEGER NOT NULL DEFAULT 0');
+addCol('businesses', 'sub_until', 'INTEGER NOT NULL DEFAULT 0');
+addCol('businesses', 'sub_free', 'INTEGER NOT NULL DEFAULT 0');
+addCol('businesses', 'sub_notified', 'INTEGER NOT NULL DEFAULT 99');
+addCol('businesses', 'sub_request', 'INTEGER NOT NULL DEFAULT 0');
+addCol('users', 'trial_used', 'INTEGER NOT NULL DEFAULT 0');
+db.exec(`
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sub_payments(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  business_id INTEGER NOT NULL, owner_id INTEGER NOT NULL,
+  method TEXT NOT NULL, -- trial | telegram | manual | admin
+  days INTEGER NOT NULL, amount INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '',
+  charge_id TEXT UNIQUE, paid_until INTEGER NOT NULL, created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_subpay_biz ON sub_payments(business_id);
+`);
 addCol('reviews', 'photo', "TEXT NOT NULL DEFAULT ''");
 addCol('categories', 'name_en', "TEXT NOT NULL DEFAULT ''");
 addCol('businesses', 'rebook_days', 'INTEGER NOT NULL DEFAULT 28');
@@ -199,6 +215,16 @@ CREATE TABLE IF NOT EXISTS payments(
 addCol('payments', 'fee', 'INTEGER NOT NULL DEFAULT 0');
 addCol('payments', 'business_id', 'INTEGER');
 addCol('payments', 'refunded', 'INTEGER NOT NULL DEFAULT 0');
+
+{ // mavjud bizneslarga bepul davr (obuna tizimi joriy qilinganda)
+  const rows = db.prepare('SELECT id,owner_id FROM businesses WHERE sub_until=0 AND sub_free=0 AND created_at IS NOT NULL AND id IN (SELECT id FROM businesses WHERE sub_until=0) AND NOT EXISTS (SELECT 1 FROM sub_payments p WHERE p.business_id=businesses.id)').all();
+  const nowTs = Math.floor(Date.now() / 1000), until = nowTs + (Number(config.trialDays) || 30) * 86400;
+  for (const r of rows) {
+    db.prepare('UPDATE businesses SET sub_until=? WHERE id=?').run(until, r.id);
+    db.prepare("INSERT INTO sub_payments(business_id,owner_id,method,days,amount,note,paid_until,created_at) VALUES(?,?,'trial',?,0,'Mavjud biznes: bepul davr',?,?)").run(r.id, r.owner_id, config.trialDays, until, nowTs);
+    db.prepare('UPDATE users SET trial_used=1 WHERE id=?').run(r.owner_id);
+  }
+}
 
 const CATS = [
   ['sartarosh', 'Sartaroshxona', '💈'], ['guzallik', "Go'zallik saloni", '💅'],

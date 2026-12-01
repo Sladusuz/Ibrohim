@@ -2,6 +2,7 @@ import { config } from './config.js';
 import { db, tx } from './db.js';
 import { nowSec, dayStart, validDate, todayStr, addDays, weekday, toMin, fmtDateTime } from './time.js';
 import { send, esc, appButton } from './tg.js';
+import { runSubReminders } from './subs.js';
 
 export class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -13,7 +14,8 @@ const holdSql = () => `(status IN ('pending','confirmed') OR (status='awaiting_p
 const LIVE = ['pending', 'confirmed'];
 
 export const getBusiness = (id) => db.prepare('SELECT * FROM businesses WHERE id=?').get(id);
-export const isPro = (userId) => !!db.prepare('SELECT 1 FROM users WHERE id=? AND pro_until>?').get(userId, nowSec());
+/** Faol obunasi (bepul davr ham) bor egalar barcha imkoniyatlardan foydalanadi */
+export const isPro = (userId) => !!db.prepare('SELECT 1 FROM users WHERE id=? AND pro_until>?').get(userId, nowSec()) || !!db.prepare('SELECT 1 FROM businesses WHERE owner_id=? AND (sub_free=1 OR sub_until>?) LIMIT 1').get(userId, nowSec());
 export const activeStaff = (bizId) => db.prepare('SELECT * FROM staff WHERE business_id=? AND is_active=1 ORDER BY id').all(bizId);
 
 /* ---------------- Narx: aksiya va sodiqlik ---------------- */
@@ -118,6 +120,7 @@ export function activatePackage(cpId) {
 export function createBooking(user, { business_id, service_id, service_ids, ts, note, staff_id, package_cp_id }) {
   const biz = getBusiness(business_id);
   if (!biz || !biz.is_active || biz.is_blocked) fail(404, 'Biznes topilmadi');
+  if (!biz.sub_free && biz.sub_until <= nowSec()) fail(403, 'Bu biznes hozircha bron qabul qilmaydi');
   if (biz.owner_id === user.id) fail(400, "O'z biznesingizga bron qila olmaysiz");
   const ids = Array.isArray(service_ids) && service_ids.length ? [...new Set(service_ids.map(Number))].slice(0, 4) : [Number(service_id)];
   const list = ids.map((i) => db.prepare('SELECT * FROM services WHERE id=? AND business_id=? AND is_active=1').get(i, biz.id));
@@ -323,15 +326,16 @@ export function runScheduler() {
   }
   db.prepare('DELETE FROM waitlist WHERE date<?').run(todayStr());
   runRebook(now);
+  runSubReminders(now);
 }
 
 /** Oxirgi tashrifdan keyin "qayta bron qilasizmi?" eslatmasi (haftasiga ko'pi bilan 1 ta) */
 export function runRebook(now = nowSec()) {
   const rows = db.prepare(`SELECT k.*, b.name AS biz_name, b.rebook_days FROM bookings k JOIN businesses b ON b.id=k.business_id JOIN users u ON u.id=k.customer_id
-    WHERE k.status='completed' AND k.rebook_sent=0 AND b.rebook_days>0 AND b.is_active=1 AND b.is_blocked=0 AND u.notify_marketing=1 AND u.last_rebook_ts<?
+    WHERE k.status='completed' AND k.rebook_sent=0 AND b.rebook_days>0 AND b.is_active=1 AND b.is_blocked=0 AND (b.sub_free=1 OR b.sub_until>? ) AND u.notify_marketing=1 AND u.last_rebook_ts<?
     AND k.end_ts < ? - b.rebook_days*86400 AND k.end_ts > ? - 120*86400
     AND NOT EXISTS (SELECT 1 FROM bookings x WHERE x.customer_id=k.customer_id AND x.business_id=k.business_id AND x.end_ts>k.end_ts AND x.status IN ('pending','confirmed','awaiting_payment','completed'))
-    ORDER BY k.end_ts DESC LIMIT 40`).all(now - 7 * 86400, now, now);
+    ORDER BY k.end_ts DESC LIMIT 40`).all(now, now - 7 * 86400, now, now);
   const seen = new Set();
   for (const b of rows) {
     if (seen.has(b.customer_id)) continue;

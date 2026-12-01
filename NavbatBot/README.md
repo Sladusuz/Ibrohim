@@ -53,6 +53,13 @@ curl -X POST https://<worker>.workers.dev/tg-setup/<maxfiy-kalit>   # kalit = sh
 - Lokal sinov: `.dev.vars` yarating (`BOT_TOKEN=`, `DEV_AUTH=1`) va `npm run cf:dev`.
 - Oddiy server (VPS/Docker) uchun avvalgidek `npm start` yoki `Dockerfile`.
 
+## 💳 Obuna modeli va admin panel
+- **Mijozlar uchun Navbat butunlay bepul.** Faqat biznes egalari to'laydi.
+- Egasining **birinchi biznesiga 30 kun bepul** davr beriladi; keyin **oyiga 300 000 so'm**. Narx va bepul davr admin paneldan o'zgartiriladi (Sozlamalar).
+- Obuna tugasa biznes mijozlarga ko'rinmaydi va yangi bron qabul qilmaydi; to'lovdan keyin qayta faollashadi. 7 / 3 / 1 kun qolganda va tugaganda egasiga bot xabar yuboradi.
+- To'lov: Telegram Payments (`PAYMENT_PROVIDER_TOKEN`, Click/Payme) ulangan bo'lsa — ilova ichida; ulanmagan bo'lsa — egasi «To'lov qildim» bosadi, admin panelda «To'lov qabul qilindi (+30 kun)» bilan tasdiqlaydi. To'lov ko'rsatmasi (karta raqami va h.k.) Sozlamalarda yoziladi.
+- **Admin panel** (`/panel`, `ADMIN_PANEL_PASSWORD`): umumiy ko'rsatkichlar va grafiklar, obuna statistikasi (MRR, tushum), bizneslar (qidiruv, filtr, obunani uzaytirish/bepul qilish/tugatish, bloklash, tasdiqlash, reklama, egasiga xabar), foydalanuvchilar, bronlar, to'lovlar, shikoyatlar, sozlamalar va CSV eksport.
+
 ## Xavfsizlik
 - Telegram `initData` HMAC-SHA256 bilan tekshiriladi (soxta/eskirgan so'rovlar rad etiladi), `auth_date` ≤ 24 soat.
 - Barcha SQL parametrli; kirish ma'lumotlari validatsiya qilinadi; chiqishda HTML escape qilinadi (XSS yo'q); qat'iy CSP (helmet).

@@ -7,6 +7,7 @@ import { db } from './db.js';
 import { authMiddleware } from './auth.js';
 import { api as tgApi, notifyAdmins, send, esc, appButton } from './tg.js';
 import { putImage, removeImage } from './storage.js';
+import { subPrice, trialDays, payInstructions, subStatus, startTrialFor, extendSub, isLive } from './subs.js';
 import { searchBusinesses, matchCategories, suggestServices, bustSearch } from './search.js';
 import { captureError } from '#monitor';
 import { botUsername, applyPromotion } from './bot.js';
@@ -82,7 +83,7 @@ const LIST_SQL = (uid, now, lang = 'uz') => ({
   (SELECT MIN(price) FROM services s WHERE s.business_id=b.id AND s.is_active=1) AS min_price,
   EXISTS(SELECT 1 FROM favorites f WHERE f.business_id=b.id AND f.user_id=${uid}) AS is_fav
   FROM businesses b JOIN categories c ON c.id=b.category_id
-  WHERE b.is_active=1 AND b.is_blocked=0 AND EXISTS(SELECT 1 FROM services s WHERE s.business_id=b.id AND s.is_active=1)`,
+  WHERE b.is_active=1 AND b.is_blocked=0 AND (b.sub_free=1 OR b.sub_until>${now}) AND EXISTS(SELECT 1 FROM services s WHERE s.business_id=b.id AND s.is_active=1)`,
 });
 const km = (la1, lo1, la2, lo2) => { const R = 6371, d = Math.PI / 180, a = Math.sin(((la2 - la1) * d) / 2) ** 2 + Math.cos(la1 * d) * Math.cos(la2 * d) * Math.sin(((lo2 - lo1) * d) / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(a)); };
 const shape = (r, geo) => ({ ...r, verified: !!r.verified, distance_km: geo && r.lat != null ? Math.round(km(geo.lat, geo.lng, r.lat, r.lng) * 10) / 10 : null, rating: r.rating_count ? Math.round((r.rating_sum / r.rating_count) * 10) / 10 : null, promoted: !!r.promoted, open_now: !!r.open_now, is_fav: !!r.is_fav, rating_sum: undefined });
@@ -102,6 +103,7 @@ router.use((req, res, next) => (req.method === 'GET' ? next() : writeLimit(req, 
 // ---------- Profil ----------
 router.get('/me', wrap((req) => ({
   user: { id: req.user.id, first_name: req.user.first_name, last_name: req.user.last_name, username: req.user.username, phone: req.user.phone, city: req.user.city, is_admin: req.user.is_admin, lang: req.user.lang, lang_set: req.user.lang_set, notify_marketing: req.user.notify_marketing, pro_until: req.user.pro_until, bonus_days: req.user.bonus_days },
+  sub: { price: subPrice(), trial_days: trialDays(), instructions: payInstructions(), online: !!config.paymentToken, trial_used: !!req.user.trial_used },
   pro: isPro(req.user.id), pro_plans: config.proPlans, limits: config.limits, payments: !!config.paymentToken,
   support: config.supportUsername, commission: config.commissionPercent,
   referrals: db.prepare('SELECT COUNT(*) c FROM users WHERE referred_by=?').get(req.user.id).c,
@@ -198,7 +200,7 @@ router.get('/businesses/:id', wrap((req) => {
 
 router.get('/businesses/:id/slots', wrap((req) => {
   const biz = getBusiness(id(req.params.id));
-  if (!biz || !biz.is_active || biz.is_blocked) fail(404, 'Biznes topilmadi');
+  if (!biz || !biz.is_active || biz.is_blocked || !isLive(biz)) fail(404, 'Biznes topilmadi');
   const sids = String(req.query.services || req.query.service || '').split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 4);
   const found = sids.map((i) => db.prepare('SELECT * FROM services WHERE id=? AND business_id=? AND is_active=1').get(i, biz.id));
   if (!found.length || found.some((x) => !x)) fail(404, 'Xizmat topilmadi');
@@ -243,7 +245,7 @@ router.get('/owner/businesses', wrap((req) => db.prepare(`
   SELECT b.*, ${catCol(req.lang)} AS cat_name, c.emoji AS cat_emoji, CASE WHEN b.promoted_until>? THEN 1 ELSE 0 END promoted,
   (SELECT COUNT(*) FROM bookings k WHERE k.business_id=b.id AND k.status='pending') AS pending_count
   FROM businesses b JOIN categories c ON c.id=b.category_id WHERE b.owner_id=? ORDER BY b.id`).all(nowSec(), req.user.id)
-  .map((b) => ({ ...b, promoted: !!b.promoted, rating: b.rating_count ? Math.round((b.rating_sum / b.rating_count) * 10) / 10 : null }))));
+  .map((b) => ({ ...b, sub: { ...subStatus(b), price: subPrice(), request: !!b.sub_request }, promoted: !!b.promoted, rating: b.rating_count ? Math.round((b.rating_sum / b.rating_count) * 10) / 10 : null }))));
 
 router.post('/owner/businesses', wrap((req) => {
   const n = db.prepare('SELECT COUNT(*) c FROM businesses WHERE owner_id=?').get(req.user.id).c;
@@ -254,8 +256,10 @@ router.post('/owner/businesses', wrap((req) => {
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(req.user.id, v.category_id, v.name, v.description, v.address, v.city, v.phone, v.emoji, v.slot_step, v.capacity, v.auto_confirm, v.min_notice_min, v.max_days_ahead, v.cancel_before_min, v.is_active, nowSec());
   const bid = Number(r.lastInsertRowid);
   setExtra(bid, v);
+  const trial = startTrialFor(req.user.id, bid);
   for (let d = 0; d < 7; d++) defaultHours.run(bid, d, d === 6 ? 1 : 0, '09:00', '18:00');
-  return { id: bid };
+  if (trial.trial) notifyAdmins(`🆕 Yangi biznes: <b>${esc(v.name)}</b> (#${bid}) — ${trial.days} kun bepul davr`);
+  return { id: bid, trial };
 }));
 router.put('/owner/businesses/:id', wrap((req) => {
   const b = owned(req); const v = bizInput(req.body, req.user);
@@ -275,7 +279,7 @@ router.delete('/owner/businesses/:id', wrap((req) => {
 router.get('/owner/businesses/:id/full', wrap((req) => {
   const b = owned(req);
   return {
-    business: { ...b, promoted: b.promoted_until > nowSec() },
+    business: { ...b, promoted: b.promoted_until > nowSec(), sub: { ...subStatus(b), price: subPrice(), request: !!b.sub_request } },
     services: db.prepare('SELECT * FROM services WHERE business_id=? AND is_active=1 ORDER BY id').all(b.id),
     hours: db.prepare('SELECT * FROM work_hours WHERE business_id=? ORDER BY weekday').all(b.id),
     reviews: db.prepare('SELECT r.id,r.rating,r.comment,r.reply,r.created_at,u.first_name FROM reviews r JOIN users u ON u.id=r.customer_id WHERE r.business_id=? AND r.is_hidden=0 ORDER BY r.id DESC LIMIT 50').all(b.id),
@@ -657,6 +661,25 @@ router.post('/packages/redeem', wrap((req) => {
   if (cp.buyer_id === req.user.id) fail(400, "O'zingizga sovg'a qila olmaysiz");
   db.prepare('UPDATE customer_packages SET customer_id=?, redeemed=1 WHERE id=?').run(req.user.id, cp.id);
   send(cp.buyer_id, `🎁 Sovg'angiz qabul qilindi: <b>${esc(cp.name)}</b> — ${esc(req.user.first_name)} uni faollashtirdi.`);
+  return { ok: true };
+}));
+
+// ---------- Obuna (1-oy bepul, keyin oyiga to'lov) ----------
+router.post('/owner/businesses/:id/subscribe', wrap(async (req) => {
+  const b = owned(req);
+  const months = int(req.body.months || 1, 1, 12, 'Oylar');
+  if (!config.paymentToken) fail(503, "Onlayn to'lov hozircha ulanmagan. To'lovni ko'rsatilgan usulda amalga oshirib, «To'lov qildim» tugmasini bosing.");
+  const amount = subPrice() * months;
+  const link = await tgApi('createInvoiceLink', {
+    title: `Navbat obunasi: ${months} oy`.slice(0, 32), description: `«${b.name}» biznesi uchun ${months} oylik obuna`.slice(0, 255),
+    payload: `sub:${b.id}:${months}:${req.user.id}`, provider_token: config.paymentToken, currency: 'UZS', prices: [{ label: `${months} oylik obuna`, amount: amount * 100 }],
+  });
+  return { link, amount };
+}));
+router.post('/owner/businesses/:id/sub-request', wrap((req) => {
+  const b = owned(req);
+  db.prepare('UPDATE businesses SET sub_request=1 WHERE id=?').run(b.id);
+  notifyAdmins(`💳 <b>To'lov so'rovi</b>\n🏢 ${esc(b.name)} (#${b.id})\n👤 ${esc(req.user.first_name)}${req.user.username ? ` @${esc(req.user.username)}` : ''} (ID ${req.user.id})\n💰 ${subPrice().toLocaleString('ru-RU')} so'm — tasdiqlash uchun admin panelga kiring`);
   return { ok: true };
 }));
 

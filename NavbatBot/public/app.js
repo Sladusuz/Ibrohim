@@ -424,6 +424,7 @@ V.packages = async () => {
 };
 
 const FAQ = [
+  ['Navbat narxi qancha?', () => `Mijozlar uchun Navbat butunlay bepul. Biznes egalari uchun birinchi oy bepul, keyin obuna — oyiga ${Number(S.me.sub.price).toLocaleString('ru-RU')} so'm. Obuna tugasa biznes mijozlarga ko'rinmaydi va to'lovdan keyin yana faollashadi.`],
   ['Bron qanday qilinadi?', 'Biznesni tanlang → xizmat (kerak bo\'lsa bir nechta) → sana va vaqt → «Bron qilish». Tasdiqlangach bot sizga xabar yuboradi va 1 soat oldin eslatadi.'],
   ['Bronni bekor qilish yoki ko\'chirish mumkinmi?', 'Ha. «Bronlarim» bo\'limida «Ko\'chirish» yoki «Bekor» tugmasini bosing. Biznes belgilagan muddatdan keyin (masalan, boshlanishiga 60 daqiqa qolganda) bekor qilib bo\'lmaydi.'],
   ['Kerakli vaqt band bo\'lsa nima qilaman?', '«Bo\'sh joy chiqsa xabar bering» tugmasini bosing. Kimdir bronni bekor qilsa, bot sizga darhol yozadi.'],
@@ -435,7 +436,7 @@ const FAQ = [
   ['Ma\'lumotlarim xavfsizmi?', 'Telefon raqamingiz faqat bron qilgan biznesga ko\'rinadi. Rasmlar tozalanadi (joylashuv ma\'lumoti o\'chiriladi). Hisobingizni o\'chirish uchun qo\'llab-quvvatlashga yozing.'],
 ];
 V.help = async () => {
-  app.innerHTML = `${backBtn()}<h1>❓ Yordam</h1>${FAQ.map(([q, a]) => `<details><summary>${q}</summary><div>${a}</div></details>`).join('')}
+  app.innerHTML = `${backBtn()}<h1>❓ Yordam</h1>${FAQ.map(([q, a]) => `<details><summary>${q}</summary><div>${typeof a === 'function' ? a() : a}</div></details>`).join('')}
   ${S.me.support ? `<a class="btn block" style="margin-top:6px" target="_blank" rel="noopener" href="https://t.me/${esc(S.me.support)}">💬 Qo'llab-quvvatlashga yozish</a>` : ''}`;
 };
 
@@ -466,9 +467,15 @@ V.profile = async () => {
   ${u.is_admin ? '<button class="btn ghost block" data-a="admin" style="margin-bottom:10px">🛡 Admin panel</button>' : ''}
   <div class="card small muted">🔒 Ma'lumotlaringiz faqat bron qilgan biznesga ko'rinadi. Navbat v3.0 · <a href="#" data-a="copyRef" data-l="${esc(refLink)}">taklif havolasini nusxalash</a></div>`;
 };
+const SUBL = { trial: 'Bepul davr', active: 'Faol', expired: 'Muddati tugagan', free: 'Bepul' };
+const subTag = (sub) => (sub ? `<span class="st ${sub.state === 'expired' ? 'cancelled' : sub.state === 'trial' ? 'pending' : 'completed'}">${sub.state === 'trial' ? '🎁' : sub.state === 'active' ? '✅' : sub.state === 'free' ? '♾' : '⛔'} ${SUBL[sub.state]}${sub.days_left > 0 && sub.state !== 'free' ? ` · ${sub.days_left} kun qoldi` : ''}</span>` : '');
+const subPriceTxt = () => `${Number(S.me.sub.price).toLocaleString('ru-RU')} so'm / oy`;
 function proCard() {
-  if (S.me.pro) return `<div class="card pro"><h3>👑 Navbat Pro</h3><p class="small" style="margin:4px 0 10px">Faol: <b>${proUntil()}</b> gacha</p><button class="btn ghost sm" data-a="proSheet">Uzaytirish</button></div>`;
-  return `<div class="card pro"><h3>👑 Navbat Pro</h3><p class="small" style="margin:4px 0 10px">Cheksiz usta va rasmlar · aksiya · sodiqlik dasturi · depozit · ko'p biznes</p><button class="btn sm" data-a="proSheet">Pro'ga o'tish</button></div>`;
+  return `<div class="card pro"><h3>💳 Obuna</h3><p class="small" style="margin:4px 0 0">Mijozlar uchun butunlay bepul. Biznes: birinchi oy bepul, keyin ${subPriceTxt()}.</p></div>`;
+}
+function subBanner(list) {
+  const need = (list || []).filter((b) => b.sub && (b.sub.state === 'expired' || (b.sub.state !== 'free' && b.sub.days_left <= 7)));
+  return need.map((b) => `<div class="card" style="border:1px solid var(--${b.sub.state === 'expired' ? 'bad' : 'warn'})"><b>${b.sub.state === 'expired' ? '⛔ Obunangiz tugagan — biznes mijozlarga ko‘rinmaydi' : `⏳ Obunangiz tugashiga ${b.sub.days_left} kun qoldi`}</b><div class="small muted">${esc(b.name)}</div><button class="btn sm" style="margin-top:10px" data-a="subSheet" data-id="${b.id}">💳 Obunani yangilash</button></div>`).join('');
 }
 /* ---------- Biznes egasi ---------- */
 V.o_today = async ({ bizId, date } = {}) => {
@@ -488,7 +495,7 @@ V.o_today = async ({ bizId, date } = {}) => {
     return '';
   };
   const p = dayParts(date);
-  app.innerHTML = `<h1>📋 Bronlar</h1>
+  app.innerHTML = `<h1>📋 Bronlar</h1>${subBanner(list)}
   ${list.length > 1 ? `<select data-a="obiz">${list.map((x) => `<option value="${x.id}" ${x.id === b.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select><div style="height:10px"></div>` : ''}
   ${pend.length ? `<div class="card" style="border:1px solid var(--warn)">⏳ <b>${pend.length} ta</b> bron tasdiqlashni kutmoqda</div>` : ''}
   <div class="row between card"><button class="btn ghost sm" data-a="odate" data-d="${addDay(date, -1)}">‹</button><div style="text-align:center"><b>${p.n}.${p2(p.m)}</b> · ${DAYS[(new Date(date + 'T12:00:00Z').getUTCDay() + 6) % 7]}${date === S.today ? ' <span class="badge">Bugun</span>' : ''}</div><button class="btn ghost sm" data-a="odate" data-d="${addDay(date, 1)}">›</button></div>
@@ -501,7 +508,7 @@ V.o_today = async ({ bizId, date } = {}) => {
 
 V.o_biz = async () => {
   const list = await api('GET', '/owner/businesses');
-  app.innerHTML = `<h1>🏢 Biznesim</h1>${proCard()}<div class="card clickable row between" data-a="ledger"><b>💰 To'lovlar va hisob</b><span class="muted">›</span></div>${list.map((b) => `<div class="card clickable" data-a="editBiz" data-id="${b.id}"><div class="row"><div class="avatar" ${gs(b.category_id)}>${esc(b.emoji || b.cat_emoji)}</div><div class="grow"><h3>${esc(b.name)}</h3><div class="small muted">${esc(b.cat_name)} · ${b.is_active ? 'Faol' : "O'chirilgan"}${b.is_blocked ? ' · 🚫 Bloklangan' : ''}</div><div class="small">${stars(b.rating)} <span class="muted">(${b.rating_count})</span> ${b.promoted ? '<span class="badge">Reklama</span>' : ''}${b.pending_count ? ` <span class="st pending">${b.pending_count} kutmoqda</span>` : ''}</div></div>›</div></div>`).join('') || empty('🏢', "Biznes yo'q")}
+  app.innerHTML = `<h1>🏢 Biznesim</h1>${subBanner(list)}${proCard()}<div class="card clickable row between" data-a="ledger"><b>💰 To'lovlar va hisob</b><span class="muted">›</span></div>${list.map((b) => `<div class="card clickable" data-a="editBiz" data-id="${b.id}"><div class="row"><div class="avatar" ${gs(b.category_id)}>${esc(b.emoji || b.cat_emoji)}</div><div class="grow"><h3>${esc(b.name)}</h3><div class="small muted">${esc(b.cat_name)} · ${b.is_active ? 'Faol' : "O'chirilgan"}${b.is_blocked ? ' · 🚫 Bloklangan' : ''}</div><div class="small" style="margin:2px 0">${subTag(b.sub)}</div><div class="small">${stars(b.rating)} <span class="muted">(${b.rating_count})</span> ${b.promoted ? '<span class="badge">Reklama</span>' : ''}${b.pending_count ? ` <span class="st pending">${b.pending_count} kutmoqda</span>` : ''}</div></div>›</div></div>`).join('') || empty('🏢', "Biznes yo'q")}
   <button class="btn block" data-a="newBiz">➕ Yangi biznes qo'shish</button>`;
 };
 
@@ -547,6 +554,7 @@ V.o_edit = async ({ id }) => {
   const b = f.business; S.edit = f;
   const hasSvc = f.services.length;
   app.innerHTML = `${backBtn()}<h1>${esc(b.emoji)} ${esc(b.name)}${b.verified ? ' <span class="vf">✓</span>' : ''}</h1>
+  <div class="card row between wrap"><div><b>💳 Obuna</b><div style="margin-top:4px">${subTag(b.sub)}</div></div><button class="btn sm" data-a="subSheet" data-id="${b.id}">${b.sub.state === 'expired' ? 'To\'lash' : 'Uzaytirish'}</button></div>
   ${!hasSvc ? '<div class="card" style="border:1px solid var(--warn)">⚠️ Xizmat qo\'shilmaguncha biznes mijozlarga ko\'rinmaydi.</div>' : ''}
   <details open><summary>✂️ Xizmatlar (${f.services.length})</summary><div>${f.services.map((s) => `<div class="svc" style="padding:8px 0"><div class="grow"><b>${esc(s.name)}</b><div class="small muted">⏱ ${s.duration_min} daq · ${money(s.price)}</div></div><button class="btn ghost sm" data-a="svcEdit" data-id="${s.id}">✏️</button><button class="btn danger sm" data-a="svcDel" data-id="${s.id}">🗑</button></div>`).join('')}<button class="btn block" style="margin-top:10px" data-a="svcEdit" data-id="0">➕ Xizmat qo'shish</button></div></details>
   <details><summary>👤 Ustalar (${f.staff.length})</summary><div><p class="small muted" style="margin-top:0">Ustalar qo'shilsa, mijoz ustani tanlaydi va har birining alohida jadvali bo'ladi. ${me.pro ? '' : `Bepul tarifda ${me.limits.freeStaff} tagacha.`}</p>
@@ -615,7 +623,26 @@ const A = {
   }),
   shareRef: () => { const url = `https://t.me/${S.me.bot}?start=ref_${S.me.user.id}`; const text = "Navbat — onlayn bron ilovasi 📅"; if (tg) tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`); else navigator.clipboard?.writeText(url).then(() => toast('Havola nusxalandi')); },
   copyRef: ({ l }) => { navigator.clipboard?.writeText(l).then(() => toast('Havola nusxalandi')); },
-  proSheet: () => openSheet(`<h2>👑 Navbat Pro</h2><div class="card"><div>✅ Cheksiz ustalar (${S.me.limits.proStaff} tagacha)</div><div>✅ ${S.me.limits.proPhotos} tagacha rasm</div><div>✅ ${S.me.limits.proBusinesses} tagacha biznes</div><div>✅ Aksiya va chegirmalar</div><div>✅ Sodiqlik dasturi («har 5-tashrif bepul»)</div><div>✅ Depozit olish ${S.me.payments ? '' : '(to\'lov tizimi ulangandan keyin)'}</div></div>
+  proSheet: () => A.subSheet({ id: String((S.edit && S.edit.business && S.edit.business.id) || (S.owned && S.owned[0] && S.owned[0].id) || '') }),
+  subSheet: guard(async ({ id }) => {
+    const list = await api('GET', '/owner/businesses'); S.owned = list;
+    const b = list.find((x) => x.id === Number(id)) || list[0];
+    if (!b) return toast("Avval biznes qo'shing");
+    S.me = await api('GET', '/me');
+    const sub = b.sub, price = S.me.sub.price, online = S.me.sub.online;
+    openSheet(`<h2>💳 Obuna</h2><div class="card"><b>${esc(b.name)}</b><div style="margin-top:6px">${subTag(sub)}</div>${sub.until ? `<div class="small muted" style="margin-top:6px">${dmy(sub.until)} gacha</div>` : ''}</div>
+    <div class="card"><b>Obunaga nimalar kiradi</b><div>✅ Mijozlarga ko'rinish va cheksiz bron</div><div>✅ Ustalar, rasmlar, abonementlar</div><div>✅ Aksiya, sodiqlik dasturi, depozit</div><div>✅ Statistika va hisob</div><div>✅ Bot orqali eslatmalar</div><div class="small muted" style="margin-top:8px">Mijozlar uchun Navbat butunlay bepul.</div></div>
+    ${online ? [1, 3, 12].map((m) => `<div class="plan"><div><b>${m} oy</b><div class="small muted">${(price * m).toLocaleString('ru-RU')} so'm</div></div><button class="btn sm" data-a="paySub" data-id="${b.id}" data-m="${m}">To'lash</button></div>`).join('')
+      : `<div class="card"><b>To'lov</b><p class="small" style="white-space:pre-line">${esc(S.me.sub.instructions || "To'lov usuli uchun administrator bilan bog'laning.")}</p><div class="small muted">Summa: ${price.toLocaleString('ru-RU')} so'm / oy</div>
+      ${S.me.support ? `<a class="btn ghost block" style="margin-top:10px" target="_blank" rel="noopener" href="https://t.me/${esc(S.me.support)}">💬 Administratorga yozish</a>` : ''}
+      ${b.sub.request ? '<p class="small">⏳ So\'rovingiz adminga yuborilgan. To\'lov tasdiqlangach obuna faollashadi.</p>' : `<button class="btn block" style="margin-top:10px" data-a="subReq" data-id="${b.id}">✅ To'lov qildim</button>`}</div>`}`);
+  }),
+  paySub: guard(async ({ id, m }) => {
+    const { link } = await api('POST', `/owner/businesses/${id}/subscribe`, { months: Number(m) });
+    if (tg && tg.openInvoice) tg.openInvoice(link, (st) => { if (st === 'paid') { closeSheet(); confetti(); toast('✅ Obuna faollashtirilmoqda…'); setTimeout(() => A.reload(), 1800); } }); else window.open(link, '_blank');
+  }),
+  subReq: guard(async ({ id }) => { await api('POST', `/owner/businesses/${id}/sub-request`); closeSheet(); toast("So'rov adminga yuborildi ✅"); A.reload(); }),
+  proSheetOld: () => openSheet(`<h2>👑 Navbat Pro</h2><div class="card"><div>✅ Cheksiz ustalar (${S.me.limits.proStaff} tagacha)</div><div>✅ ${S.me.limits.proPhotos} tagacha rasm</div><div>✅ ${S.me.limits.proBusinesses} tagacha biznes</div><div>✅ Aksiya va chegirmalar</div><div>✅ Sodiqlik dasturi («har 5-tashrif bepul»)</div><div>✅ Depozit olish ${S.me.payments ? '' : '(to\'lov tizimi ulangandan keyin)'}</div></div>
     ${S.me.pro_plans.map((p) => `<div class="plan"><div><b>${p.days} kun</b><div class="small muted">${p.stars} ⭐ Stars</div></div><button class="btn sm" data-a="buyPro" data-plan="${p.id}">Sotib olish</button></div>`).join('')}`),
   buyPro: guard(async ({ plan }) => {
     const { link } = await api('POST', '/pro/buy', { plan });
@@ -749,7 +776,7 @@ const F = {
     const id = form.dataset.id;
     const body = { ...d, auto_confirm: form.auto_confirm.checked, is_active: form.is_active ? form.is_active.checked : true, promo_first_only: form.promo_first_only ? form.promo_first_only.checked : false };
     if (id) { await api('PUT', '/owner/businesses/' + id, body); toast('Saqlandi ✅'); A.reload(); }
-    else { const r = await api('POST', '/owner/businesses', body); toast('Biznes yaratildi! Endi xizmat qo\'shing'); S.stack.pop(); push('o_edit', { id: r.id }); }
+    else { const r = await api('POST', '/owner/businesses', body); toast(r.trial && r.trial.trial ? `🎁 ${r.trial.days} kun bepul davr boshlandi! Endi xizmat qo'shing` : "Biznes yaratildi. Mijozlarga ko'rinishi uchun obunani to'lang"); S.stack.pop(); push('o_edit', { id: r.id }); }
   }),
   svc: guard(async (d, form) => { const id = form.dataset.id; const base = `/owner/businesses/${S.edit.business.id}/services`; await api(id ? 'PUT' : 'POST', id ? `${base}/${id}` : base, d); closeSheet(); A.reload(); }),
   hours: guard(async (_d, form) => {
@@ -819,9 +846,11 @@ function pickLang() {
   const sp = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || '';
   const biz = QS.get('biz') || (/^biz_(\d+)$/.exec(sp) || [])[1];
   if (QS.get('owner')) { S.mode = 'owner'; S.tab = 'o_today'; }
-  await show(S.mode === 'owner' ? 'o_today' : 'home');
+  if (QS.get('sub')) { S.mode = 'owner'; S.tab = 'o_biz'; }
+  await show(S.mode === 'owner' ? (S.tab === 'o_biz' ? 'o_biz' : 'o_today') : 'home');
   if (biz && S.mode === 'client') push('biz', { id: Number(biz) });
   else if (QS.get('review')) { S.tab = 'bookings'; show('bookings').then(() => reviewSheet(Number(QS.get('review')))); }
   else if (QS.get('admin') && S.me.user.is_admin) push('admin');
   else if (QS.get('packages')) push('packages');
+  else if (QS.get('sub')) A.subSheet({ id: '' });
 })();

@@ -47,7 +47,7 @@ export function buildIndex() {
   const rows = db.prepare(`SELECT b.id,b.name,b.description,b.address,b.city,b.category_id,c.name AS c_uz,c.name_ru AS c_ru,c.name_en AS c_en,
     (SELECT group_concat(s.name,' ') FROM services s WHERE s.business_id=b.id AND s.is_active=1) AS svc
     FROM businesses b JOIN categories c ON c.id=b.category_id
-    WHERE b.is_active=1 AND b.is_blocked=0 AND EXISTS(SELECT 1 FROM services s WHERE s.business_id=b.id AND s.is_active=1)`).all()
+    WHERE b.is_active=1 AND b.is_blocked=0 AND (b.sub_free=1 OR b.sub_until>${nowSec()}) AND EXISTS(SELECT 1 FROM services s WHERE s.business_id=b.id AND s.is_active=1)`).all()
     .map((r) => ({ id: r.id, cat: r.category_id, f: [
       { w: 3, ws: words(r.name) }, { w: 2, ws: words(`${r.c_uz} ${r.c_ru} ${r.c_en} ${SYN[r.category_id] || ''}`) },
       { w: 2, ws: words(r.svc || '') }, { w: 1, ws: words(`${r.city} ${r.address} ${r.description}`) }] }));

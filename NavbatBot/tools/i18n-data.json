@@ -42,10 +42,37 @@
   "Davomiyligi (daqiqa):",
   "ta rasm",
   "ta usta",
-  "ta biznes"
+  "ta biznes",
+  "Obuna",
+  "Obunani yangilash",
+  "To'lov:"
  ],
  "rx": {
   "ru": [
+   [
+    "/(\\d+) kun qoldi/g",
+    "осталось $1 дн."
+   ],
+   [
+    "/tugashiga (\\d+) kun qoldi/g",
+    "осталось $1 дн."
+   ],
+   [
+    "/([\\d][\\d\\s]*?)\\s*so'm \\/ oy/g",
+    "$1 сум / мес"
+   ],
+   [
+    "/oyiga ([\\d][\\d\\s]*?)\\s*so'm/g",
+    "$1 сум в месяц"
+   ],
+   [
+    "/(\\d+) oy\\b/g",
+    "$1 мес."
+   ],
+   [
+    "/(\\d+) kun bepul davr/g",
+    "$1 дн. бесплатный период"
+   ],
    [
     "/(\\d+) hafta oldin borgan edingiz\\./g",
     "$1 нед. назад."
@@ -156,6 +183,30 @@
    ]
   ],
   "en": [
+   [
+    "/(\\d+) kun qoldi/g",
+    "$1 days left"
+   ],
+   [
+    "/tugashiga (\\d+) kun qoldi/g",
+    "$1 days"
+   ],
+   [
+    "/([\\d][\\d\\s]*?)\\s*so'm \\/ oy/g",
+    "$1 UZS / month"
+   ],
+   [
+    "/oyiga ([\\d][\\d\\s]*?)\\s*so'm/g",
+    "$1 UZS per month"
+   ],
+   [
+    "/(\\d+) oy\\b/g",
+    "$1 mo"
+   ],
+   [
+    "/(\\d+) kun bepul davr/g",
+    "$1-day free trial"
+   ],
    [
     "/\\bToshkent\\b/g",
     "Tashkent"
@@ -3266,6 +3317,186 @@
    "uz": "Turi noto'g'ri",
    "ru": "Неверный тип",
    "en": "Invalid type"
+  },
+  {
+   "uz": "Bepul davr",
+   "ru": "Бесплатный период",
+   "en": "Free trial"
+  },
+  {
+   "uz": "Muddati tugagan",
+   "ru": "Срок истёк",
+   "en": "Expired"
+  },
+  {
+   "uz": "Obuna",
+   "ru": "Подписка",
+   "en": "Subscription"
+  },
+  {
+   "uz": "Obunani yangilash",
+   "ru": "Продлить подписку",
+   "en": "Renew subscription"
+  },
+  {
+   "uz": "Obunani to'lash",
+   "ru": "Оплатить подписку",
+   "en": "Pay subscription"
+  },
+  {
+   "uz": "Mijozlar uchun butunlay bepul. Biznes: birinchi oy bepul, keyin",
+   "ru": "Для клиентов полностью бесплатно. Бизнес: первый месяц бесплатно, затем",
+   "en": "Completely free for customers. Business: first month free, then"
+  },
+  {
+   "uz": "Obunangiz tugagan — biznes mijozlarga ko‘rinmaydi",
+   "ru": "Подписка истекла — бизнес не виден клиентам",
+   "en": "Your subscription has expired — the business is hidden from customers"
+  },
+  {
+   "uz": "Obunangiz tugashiga",
+   "ru": "Подписка:",
+   "en": "Your subscription:"
+  },
+  {
+   "uz": "Obunaga nimalar kiradi",
+   "ru": "Что входит в подписку",
+   "en": "What the subscription includes"
+  },
+  {
+   "uz": "Mijozlarga ko'rinish va cheksiz bron",
+   "ru": "Видимость для клиентов и неограниченные записи",
+   "en": "Visibility to customers and unlimited bookings"
+  },
+  {
+   "uz": "Ustalar, rasmlar, abonementlar",
+   "ru": "Мастера, фото, абонементы",
+   "en": "Staff, photos, passes"
+  },
+  {
+   "uz": "Aksiya, sodiqlik dasturi, depozit",
+   "ru": "Акции, программа лояльности, депозит",
+   "en": "Promotions, loyalty program, deposits"
+  },
+  {
+   "uz": "Statistika va hisob",
+   "ru": "Статистика и баланс",
+   "en": "Statistics and balance"
+  },
+  {
+   "uz": "Bot orqali eslatmalar",
+   "ru": "Напоминания через бота",
+   "en": "Reminders via the bot"
+  },
+  {
+   "uz": "Mijozlar uchun Navbat butunlay bepul.",
+   "ru": "Для клиентов Navbat полностью бесплатен.",
+   "en": "Navbat is completely free for customers."
+  },
+  {
+   "uz": "To'lov usuli uchun administrator bilan bog'laning.",
+   "ru": "Для способа оплаты свяжитесь с администратором.",
+   "en": "Contact the administrator for payment details."
+  },
+  {
+   "uz": "Administratorga yozish",
+   "ru": "Написать администратору",
+   "en": "Message the administrator"
+  },
+  {
+   "uz": "So'rovingiz adminga yuborilgan. To'lov tasdiqlangach obuna faollashadi.",
+   "ru": "Ваша заявка отправлена админу. После подтверждения оплаты подписка активируется.",
+   "en": "Your request was sent to the admin. The subscription activates once payment is confirmed."
+  },
+  {
+   "uz": "To'lov qildim",
+   "ru": "Я оплатил(а)",
+   "en": "I've paid"
+  },
+  {
+   "uz": "So'rov adminga yuborildi ✅",
+   "ru": "Заявка отправлена админу ✅",
+   "en": "Request sent to the admin ✅"
+  },
+  {
+   "uz": "Obuna faollashtirilmoqda…",
+   "ru": "Подписка активируется…",
+   "en": "Activating subscription…"
+  },
+  {
+   "uz": "bepul davr boshlandi! Endi xizmat qo'shing",
+   "ru": "бесплатный период начался! Теперь добавьте услуги",
+   "en": "free trial started! Now add services"
+  },
+  {
+   "uz": "Biznes yaratildi. Mijozlarga ko'rinishi uchun obunani to'lang",
+   "ru": "Бизнес создан. Чтобы он стал виден клиентам, оплатите подписку",
+   "en": "Business created. Pay the subscription to make it visible to customers"
+  },
+  {
+   "uz": "Navbat narxi qancha?",
+   "ru": "Сколько стоит Navbat?",
+   "en": "How much does Navbat cost?"
+  },
+  {
+   "uz": "Mijozlar uchun Navbat butunlay bepul. Biznes egalari uchun birinchi oy bepul, keyin obuna —",
+   "ru": "Для клиентов Navbat полностью бесплатен. Для владельцев бизнеса первый месяц бесплатно, затем подписка —",
+   "en": "Navbat is completely free for customers. For business owners the first month is free, then the subscription is"
+  },
+  {
+   "uz": "Obuna tugasa biznes mijozlarga ko'rinmaydi va to'lovdan keyin yana faollashadi.",
+   "ru": "Если подписка закончится, бизнес скрывается от клиентов и снова активируется после оплаты.",
+   "en": "If the subscription ends, the business is hidden from customers and becomes active again after payment."
+  },
+  {
+   "uz": "Obuna faollashtirildi!",
+   "ru": "Подписка активирована!",
+   "en": "Subscription activated!"
+  },
+  {
+   "uz": "Biznesingiz mijozlarga ko'rinadi.",
+   "ru": "Ваш бизнес виден клиентам.",
+   "en": "Your business is visible to customers."
+  },
+  {
+   "uz": "To'lov:",
+   "ru": "Платёж:",
+   "en": "Payment:"
+  },
+  {
+   "uz": "Obuna muddati tugadi",
+   "ru": "Срок подписки истёк",
+   "en": "Subscription expired"
+  },
+  {
+   "uz": "Biznesingiz mijozlarga ko'rinmaydi va yangi bron qabul qilinmaydi. Davom ettirish:",
+   "ru": "Ваш бизнес не виден клиентам, новые записи не принимаются. Продлить:",
+   "en": "Your business is hidden from customers and new bookings are not accepted. Renew:"
+  },
+  {
+   "uz": "Uzilishsiz ishlash uchun obunani yangilang:",
+   "ru": "Чтобы работать без перерывов, продлите подписку:",
+   "en": "To keep working without interruption, renew your subscription:"
+  },
+  {
+   "uz": "Bu biznes hozircha bron qabul qilmaydi",
+   "ru": "Этот бизнес сейчас не принимает записи",
+   "en": "This business is not accepting bookings right now"
+  },
+  {
+   "uz": "Onlayn to'lov hozircha ulanmagan. To'lovni ko'rsatilgan usulda amalga oshirib, «To'lov qildim» tugmasini bosing.",
+   "ru": "Онлайн-оплата пока не подключена. Оплатите указанным способом и нажмите «Я оплатил(а)».",
+   "en": "Online payment is not connected yet. Pay using the shown method and tap «I've paid»."
+  },
+  {
+   "uz": "Mijozlar uchun butunlay bepul.",
+   "ru": "Для клиентов полностью бесплатно.",
+   "en": "Completely free for customers."
+  },
+  {
+   "uz": "Davom ettirish:",
+   "ru": "Продлить:",
+   "en": "Renew:"
   }
  ]
 }
