@@ -109,6 +109,9 @@ const guard = (fn) => async (...a) => { try { return await fn(...a); } catch (e)
 const loading = () => { app.innerHTML = '<div class="sk" style="height:44px;width:55%"></div><div class="sk" style="height:130px"></div><div class="sk" style="height:84px"></div><div class="sk" style="height:84px"></div><div class="sk" style="height:84px"></div>'; };
 const CATG = { sartarosh: ['#5e5ce6', '#0a84ff'], guzallik: ['#ff6bb5', '#ff2d6f'], spa: ['#30d5c8', '#34c759'], klinika: ['#ff6b6b', '#ff375f'], stomatolog: ['#64d2ff', '#0a84ff'], veterinar: ['#ffb340', '#ff7a00'], avto: ['#8e8e93', '#48484a'], avtoyuvish: ['#5ac8fa', '#007aff'], fitnes: ['#ff9f0a', '#ff453a'], talim: ['#bf5af2', '#5e5ce6'], yurist: ['#5a5a85', '#1c1c3a'], restoran: ['#ff8a3d', '#ff2d55'], foto: ['#af52de', '#ff2d92'], tikuv: ['#c4a27a', '#8a6540'], psixolog: ['#32ade6', '#5e5ce6'], xizmat: ['#34c759', '#1f9a47'], boshqa: ['#a2a2ff', '#6c6cff'] };
 const gs = (cat) => { const [a, b] = CATG[cat] || CATG.boshqa; return `style="--g:linear-gradient(135deg,${a},${b});--sh:${b}59"`; };
+const gsx = (cat, extra = '') => gs(cat).replace(/"$/, ';' + extra + '"');
+const catPhoto = (id) => { const c = S.cats && S.cats.find((x) => x.id === id); return c && c.photo ? `/uploads/cat-${id}.jpg` : null; };
+const bgImg = (url, shade = '') => `background-image:${shade ? shade + ',' : ''}url(${url});background-size:cover;background-position:center`;
 const ICON = {
   home: '<path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   bookings: '<rect x="3.5" y="5" width="17" height="15.5" rx="3.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
@@ -226,7 +229,7 @@ const bizAv = (b, cls = '') => (b.cover ? `<div class="avatar img ${cls}" style=
 const blist = (rows, id = '') => `<div class="blist" ${id ? `id="${id}"` : ''}>${rows}</div>`;
 function bizCard(b) {
   return `<div class="bcard clickable" data-a="biz" data-id="${b.id}">
-    <div class="bc-cover" ${b.cover ? `style="background-image:url(${photoUrl(b.cover)})"` : gs(b.category_id)}>${b.cover ? '' : `<span class="big">${esc(b.emoji || b.cat_emoji)}</span>`}
+    <div class="bc-cover" ${b.cover ? `style="${bgImg(photoUrl(b.cover))}"` : catPhoto(b.category_id) ? gsx(b.category_id, bgImg(catPhoto(b.category_id))) : gs(b.category_id)}>${b.cover || catPhoto(b.category_id) ? '' : `<span class="big">${esc(b.emoji || b.cat_emoji)}</span>`}
       <div class="bc-tags">${b.promoted ? '<span class="badge">Reklama</span>' : ''}${b.promo_percent ? `<span class="pill sale">−${b.promo_percent}%</span>` : ''}</div>
       <button class="fav glassb" data-a="fav" data-id="${b.id}" aria-label="Sevimli">${b.is_fav ? '❤️' : '🤍'}</button>
       <span class="bc-rate">${b.rating ? '★ ' + b.rating.toFixed(1) + (b.rating_count ? ` · ${b.rating_count}` : '') : '✨ Yangi'}</span></div>
@@ -234,7 +237,7 @@ function bizCard(b) {
       <div class="small muted" style="margin-top:3px">${esc(b.cat_name)}${b.city ? ' · ' + esc(b.city) : ''}${b.distance_km != null ? ` · 📍 ${b.distance_km} km` : ''}</div>
       <div class="row small wrap" style="margin-top:8px;gap:8px">${b.min_price !== null ? `<span class="muted">${money(b.min_price)} dan</span>` : ''}${b.next_ts ? `<span class="pill soon">⚡ ${fmtNext(b.next_ts)}</span>` : ''}</div></div></div>`;
 }
-const promoCard = (b) => `<div class="promo" data-a="biz" data-id="${b.id}" ${b.cover ? `style="background-image:linear-gradient(180deg,rgba(0,0,0,.05),rgba(0,0,0,.6)),url(${photoUrl(b.cover)});background-size:cover;background-position:center"` : gs(b.category_id)}><span class="big">${b.cover ? '' : esc(b.emoji || b.cat_emoji)}</span><span class="badge">Reklama</span><b>${esc(b.name)}${vf(b)}</b><span>${b.rating ? '★ ' + b.rating.toFixed(1) + ' · ' : ''}${b.min_price !== null ? money(b.min_price) + ' dan' : esc(b.cat_name)}</span></div>`;
+const promoCard = (b) => { const cp = !b.cover && catPhoto(b.category_id); const shade = 'linear-gradient(180deg,rgba(0,0,0,.05),rgba(0,0,0,.6))'; return `<div class="promo" data-a="biz" data-id="${b.id}" ${b.cover ? `style="${bgImg(photoUrl(b.cover), shade)}"` : cp ? gsx(b.category_id, bgImg(cp, shade)) : gs(b.category_id)}><span class="big">${b.cover || cp ? '' : esc(b.emoji || b.cat_emoji)}</span><span class="badge">Reklama</span><b>${esc(b.name)}${vf(b)}</b><span>${b.rating ? '★ ' + b.rating.toFixed(1) + ' · ' : ''}${b.min_price !== null ? money(b.min_price) + ' dan' : esc(b.cat_name)}</span></div>`; };
 const grp = (rows, id = '') => `<div class="group" ${id ? `id="${id}"` : ''}>${rows}</div>`;
 const empty = (e, t) => `<div class="empty"><span class="e">${e}</span>${t}</div>`;
 const backBtn = () => '<button class="back" data-a="back">Orqaga</button>';
@@ -251,7 +254,7 @@ V.home = async () => {
   <form class="search" data-form="search"><input name="q" placeholder="Xizmat yoki biznes qidirish" maxlength="60" autocomplete="off" enterkeyhint="search" data-sug></form></div></div>
   <div id="sug"></div>
   <div class="quick"><div class="qk" data-a="openMap"><span class="qi">🗺</span><b>Xarita</b></div><div class="qk" data-a="nearHome"><span class="qi">📍</span><b>Yaqin</b></div><div class="qk" data-a="myPkgs"><span class="qi">🎟</span><b>Abonementlar</b></div></div>
-  <h2>Kategoriyalar</h2><div class="cats" id="cats">${cats.map((c, i) => `<div class="cat" data-a="cat" data-id="${esc(c.id)}" ${i > 6 ? 'data-more hidden' : ''}><div class="e" ${gs(c.id)}>${c.emoji}</div>${esc(c.name.split(' / ')[0])}</div>`).join('')}<div class="cat" data-a="allcats"><div class="e" style="--g:var(--card2);box-shadow:var(--shadow)">⋯</div>Barchasi</div></div>
+  <h2>Kategoriyalar</h2><div class="cats" id="cats">${cats.map((c, i) => { const ph = c.photo ? `/uploads/cat-${c.id}.jpg` : ''; return `<div class="cat ph ${ph ? '' : 'noph'}" data-a="cat" data-id="${esc(c.id)}" ${i > 4 ? 'data-more hidden' : ''} ${gsx(c.id, ph ? bgImg(ph) : '')}><span class="ce">${c.emoji}</span><b>${esc(c.name.split(' / ')[0])}</b></div>`; }).join('')}<div class="cat ph noph all" data-a="allcats"><span class="ce">⋯</span><b>Barchasi</b></div></div>
   ${ads.length ? `<h2>🚀 Tavsiya etiladi</h2><div class="car">${ads.map(promoCard).join('')}</div>` : ''}
   <h2>🏆 Reytingda yetakchilar</h2>${rest.length ? blist(rest.map(bizCard).join('')) : empty('🏪', "Hozircha bizneslar yo'q.<br>Birinchi bo'lib o'z biznesingizni qo'shing:<br>Profil → Biznes rejimi")}`;
 };
@@ -291,7 +294,7 @@ V.biz = async ({ id, tab = 'svc' }) => {
         <p class="small muted">${b.auto_confirm ? '⚡ Bron darhol tasdiqlanadi' : '⏳ Bron biznes tasdiqlagandan keyin kuchga kiradi'}<br>↩️ Boshlanishiga ${b.cancel_before_min} daqiqa qolguncha bekor qilish yoki ko'chirish mumkin</p>
         <button class="btn danger sm" data-a="report" data-t="business" data-id="${b.id}">🚩 Shikoyat qilish</button></div>`;
   const hasPh = b.photos.length;
-  app.innerHTML = `${backBtn()}<div class="cover" ${gs(b.category_id)}><div class="cvbg" ${hasPh ? `style="background-image:url(${photoUrl(b.photos[0].file)})"` : ''}></div>${hasPh ? '' : `<span class="big">${esc(b.emoji || b.cat_emoji)}</span>`}<button class="fav favb" data-a="fav" data-id="${b.id}" aria-label="Sevimli">${b.is_fav ? '❤️' : '🤍'}</button>
+  app.innerHTML = `${backBtn()}<div class="cover" ${gs(b.category_id)}><div class="cvbg" ${hasPh ? `style="background-image:url(${photoUrl(b.photos[0].file)})"` : catPhoto(b.category_id) ? `style="background-image:url(${catPhoto(b.category_id)})"` : ''}></div>${hasPh || catPhoto(b.category_id) ? '' : `<span class="big">${esc(b.emoji || b.cat_emoji)}</span>`}<button class="fav favb" data-a="fav" data-id="${b.id}" aria-label="Sevimli">${b.is_fav ? '❤️' : '🤍'}</button>
     <div>${b.verified ? '<span class="glass">✓ Tasdiqlangan</span>' : ''}${b.promoted ? '<span class="glass">🚀 Reklama</span>' : ''}${b.distance_km != null ? `<span class="glass">📍 ${b.distance_km} km</span>` : ''}</div>
     <h1>${esc(b.name)}</h1><div class="sub">${esc(b.cat_name)}${b.city ? ' · ' + esc(b.city) : ''}</div></div>
   <div class="pull"><div class="stat3"><div><b>${b.rating ? b.rating.toFixed(1) : '—'}</b><span>Reyting</span></div><div><b>${total}</b><span>Sharhlar</span></div><div><b>${b.open_now ? '🟢' : '⚪'}</b><span>${b.open_now ? 'Ochiq' : 'Yopiq'}</span></div></div>

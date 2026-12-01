@@ -119,7 +119,7 @@ router.put('/me', wrap((req) => {
 
 // ---------- Katalog ----------
 router.get('/categories', wrap((req) => db.prepare(`
-  SELECT c.id,${catCol(req.lang)} AS name,c.emoji,(SELECT COUNT(*) FROM businesses b WHERE b.category_id=c.id AND b.is_active=1 AND b.is_blocked=0 AND EXISTS(SELECT 1 FROM services s WHERE s.business_id=b.id AND s.is_active=1)) AS count
+  SELECT c.id,${catCol(req.lang)} AS name,c.emoji,EXISTS(SELECT 1 FROM files f WHERE f.name='cat-'||c.id||'.jpg') AS photo,(SELECT COUNT(*) FROM businesses b WHERE b.category_id=c.id AND b.is_active=1 AND b.is_blocked=0 AND EXISTS(SELECT 1 FROM services s WHERE s.business_id=b.id AND s.is_active=1)) AS count
   FROM categories c ORDER BY c.sort`).all()));
 
 router.get('/businesses', wrap((req) => {

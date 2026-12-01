@@ -5,6 +5,7 @@ import { lazyLimit } from './ratelimit.js';
 import { config } from './config.js';
 import { db } from './db.js';
 import { nowSec, todayStr, addDays, dayStart } from './time.js';
+import { missingCatImages, CAT_PROMPTS } from './catimg.js';
 
 const secret = () => crypto.createHash('sha256').update(`${config.botToken}|${config.panelPassword}`).digest();
 const sign = (exp) => crypto.createHmac('sha256', secret()).update(`panel.${exp}`).digest('hex');
@@ -46,6 +47,7 @@ panel.get('/api/overview', (req, res) => {
       pro: c('SELECT COUNT(*) c FROM users WHERE pro_until>?', now), promoted: c('SELECT COUNT(*) c FROM businesses WHERE promoted_until>?', now),
       active_biz_30d: c('SELECT COUNT(DISTINCT business_id) c FROM bookings WHERE created_at>=?', since),
       active_users_30d: c('SELECT COUNT(DISTINCT customer_id) c FROM bookings WHERE created_at>=?', since),
+      cat_images: Object.keys(CAT_PROMPTS).length - missingCatImages().length, cat_images_total: Object.keys(CAT_PROMPTS).length,
       open_reports: c("SELECT COUNT(*) c FROM reports WHERE status='open'"),
       gmv30: one("SELECT COALESCE(SUM(price),0) s FROM bookings WHERE status='completed' AND start_ts>=?", since).s,
       stars: one('SELECT COALESCE(SUM(stars),0) s FROM promotions').s,
