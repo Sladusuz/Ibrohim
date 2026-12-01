@@ -16,7 +16,7 @@ export function serveStatic(request) {
   const f = FILES[p];
   if (!f) return null;
   const h = { 'content-type': f.t, 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin' };
-  h['cache-control'] = /^\/(fonts|vendor)\//.test(p) ? 'public, max-age=31536000, immutable' : p.endsWith('.html') ? 'no-cache' : 'public, max-age=300';
+  h['cache-control'] = /^\/(fonts|vendor)\//.test(p) ? 'public, max-age=31536000, immutable' : (p.endsWith('.html') || /^\/panel\.(js|css)$/.test(p)) ? 'no-cache' : 'public, max-age=300';
   if (p.endsWith('.html')) h['content-security-policy'] = CSP;
   return new Response(request.method === 'HEAD' ? null : body(f), { headers: h });
 }
