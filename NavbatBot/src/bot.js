@@ -24,11 +24,41 @@ function langChooser(chatId, payload) {
   return send(chatId, "🌐 <b>Tilni tanlang · Выберите язык · Choose your language</b>", { noTr: true, reply_markup: LANG_KB(String(payload || '').slice(0, 30)) });
 }
 /** Salomlashuv: inline tugma + doimiy menyu tugmasi */
+export const BOT_TEXT = {
+  uz: {
+    open: '🚀 Navbat ilovasini ochish', hint: '👇 Ilova menyusi pastda doim turadi',
+    caption: (n) => `👋 Salom, <b>${n}</b>!\n\n<b>Navbat</b> — Telegram ichidagi onlayn bron va navbat platformasi.\n\n✅ 17 ta kategoriya: sartaroshxona, klinika, stomatologiya, avto servis, fitnes va boshqalar\n✅ Bo'sh vaqtni ko'ring, ustani tanlang, bir bosishda bron qiling\n✅ Eslatmalar, halol baho va sharhlar\n✅ Abonement, aksiya va sodiqlik dasturi\n✅ Biznes egalari uchun: jadval, ustalar, statistika, reklama\n\n🌐 O'zbek · Русский · English\n\nBoshlash uchun pastdagi tugmani bosing 👇`,
+    description: "📅 Navbat — Telegram ichidagi onlayn bron va navbat platformasi.\n\n✂️ Sartaroshxona, klinika, stomatologiya, avto servis, fitnes va jami 17 ta kategoriyada bir necha soniyada vaqt band qiling.\n🔔 Eslatmalar · ⭐ Halol reytinglar · 🌐 O'zbek, Русский, English\n🏢 Biznesingiz bormi? Jadval, ustalar, abonement va statistikani avtomatlashtiring.\n\nBoshlash uchun START ni bosing 👇",
+    short: "Navbat — barcha sohalar uchun onlayn bron va navbat boshqaruvi. Tez, ishonchli, 3 tilda.",
+  },
+  ru: {
+    open: '🚀 Открыть Navbat', hint: '👇 Меню приложения всегда внизу',
+    caption: (n) => `👋 Привет, <b>${n}</b>!\n\n<b>Navbat</b> — платформа онлайн-записи и управления очередью прямо в Telegram.\n\n✅ 17 категорий: барбершопы, клиники, стоматология, автосервис, фитнес и другое\n✅ Смотрите свободное время, выбирайте мастера, записывайтесь в одно касание\n✅ Напоминания, честные оценки и отзывы\n✅ Абонементы, акции и программа лояльности\n✅ Для бизнеса: расписание, мастера, статистика, реклама\n\n🌐 O'zbek · Русский · English\n\nНажмите кнопку ниже, чтобы начать 👇`,
+    description: "📅 Navbat — платформа онлайн-записи и управления очередью прямо в Telegram.\n\n✂️ Барбершопы, клиники, стоматологии, автосервисы, фитнес и всего 17 категорий — запись за несколько секунд.\n🔔 Напоминания · ⭐ Честные рейтинги · 🌐 O'zbek, Русский, English\n🏢 Есть бизнес? Автоматизируйте расписание, мастеров, абонементы и статистику.\n\nНажмите START, чтобы начать 👇",
+    short: 'Navbat — онлайн-запись и управление очередью для любого бизнеса. Быстро, надёжно, на 3 языках.',
+  },
+  en: {
+    open: '🚀 Open Navbat', hint: '👇 The app menu is always below',
+    caption: (n) => `👋 Hello, <b>${n}</b>!\n\n<b>Navbat</b> is an online booking and queue platform right inside Telegram.\n\n✅ 17 categories: barbershops, clinics, dentists, car service, fitness and more\n✅ See free times, pick a specialist, book in one tap\n✅ Reminders, honest ratings and reviews\n✅ Passes, promotions and a loyalty program\n✅ For businesses: schedule, staff, analytics, advertising\n\n🌐 O'zbek · Русский · English\n\nTap the button below to get started 👇`,
+    description: "📅 Navbat — online booking and queue management right inside Telegram.\n\n✂️ Barbershops, clinics, dentists, car service, fitness and 17 categories in total — book in seconds.\n🔔 Reminders · ⭐ Honest ratings · 🌐 O'zbek, Русский, English\n🏢 Own a business? Automate your schedule, staff, passes and analytics.\n\nPress START to begin 👇",
+    short: 'Navbat — online booking and queue management for any business. Fast, secure, in 3 languages.',
+  },
+};
+/** Salomlashuv: banner rasm + professional tavsif + inline tugma, so'ng doimiy menyu tugmasi */
 async function welcome(chatId, firstName, payload) {
   const biz = /^biz_(\d+)$/.exec(payload || '');
   const q = biz ? `?biz=${biz[1]}` : '';
-  await send(chatId, `👋 Salom, <b>${esc(firstName)}</b>!\n\n<b>Navbat</b> — barcha xizmatlarga onlayn bron qiling: sartaroshxona, klinika, avto servis va boshqalar.\n\n📅 Vaqtni tanlang · ⭐ Baholang · 🏢 O'z biznesingizni qo'shing`, { reply_markup: appButton('🚀 Navbat ilovasini ochish', q) || undefined });
-  if (config.webappUrl) await send(chatId, '👇 Ilova menyusi pastda doim turadi', { reply_markup: { keyboard: [[{ text: '📅 Navbat', web_app: { url: config.webappUrl } }]], resize_keyboard: true, is_persistent: true } });
+  const lg = (db.prepare('SELECT lang FROM users WHERE id=?').get(chatId) || {}).lang || 'uz';
+  const T = BOT_TEXT[lg] || BOT_TEXT.uz;
+  const caption = T.caption(esc(firstName));
+  const markup = appButton(T.open, q);
+  let sent = null;
+  if (config.webappUrl) {
+    try { sent = await api('sendPhoto', { chat_id: chatId, photo: `${config.webappUrl}/img/navbat-banner.jpg`, caption, parse_mode: 'HTML', ...(markup ? { reply_markup: markup } : {}) }); }
+    catch (e) { console.warn('[bot] banner yuborilmadi:', e.message); }
+  }
+  if (!sent) await send(chatId, caption, { noTr: true, reply_markup: markup || undefined });
+  if (config.webappUrl) await send(chatId, T.hint, { noTr: true, reply_markup: { keyboard: [[{ text: '📅 Navbat', web_app: { url: config.webappUrl } }]], resize_keyboard: true, is_persistent: true } });
 }
 
 async function onMessage(m) {
@@ -198,6 +228,11 @@ export async function initBot({ webhookUrl = '' } = {}) {
     await api('setMyCommands', { commands: cmds.uz });
     await api('setMyCommands', { commands: cmds.ru, language_code: 'ru' });
     await api('setMyCommands', { commands: cmds.en, language_code: 'en' });
+    for (const [code, T] of Object.entries(BOT_TEXT)) {
+      const extra = code === 'uz' ? {} : { language_code: code };
+      await api('setMyDescription', { description: T.description, ...extra }).catch((e) => console.warn('[bot] description:', e.message));
+      await api('setMyShortDescription', { short_description: T.short, ...extra }).catch((e) => console.warn('[bot] short:', e.message));
+    }
     if (config.webappUrl) await api('setChatMenuButton', { menu_button: { type: 'web_app', text: '📅 Navbat', web_app: { url: config.webappUrl } } });
     else console.warn("[bot] WEBAPP_URL berilmagan — Mini App tugmasi qo'yilmadi");
     if (webhookUrl) await api('setWebhook', { url: webhookUrl, secret_token: webhookSecret(), allowed_updates: ALLOWED, max_connections: 20 });
