@@ -31,6 +31,7 @@ export const config = {
   s3: { endpoint: (env.S3_ENDPOINT || '').replace(/\/+$/, ''), bucket: env.S3_BUCKET || '', key: env.S3_ACCESS_KEY || '', secret: env.S3_SECRET_KEY || '', region: env.S3_REGION || 'auto', publicUrl: (env.S3_PUBLIC_URL || '').replace(/\/+$/, '') },
   subPrice: Number(env.SUB_PRICE_UZS) || 300000,
   trialDays: Number(env.TRIAL_DAYS) || 30,
+  adminBotPassword: env.ADMIN_BOT_PASSWORD || '',
   sentryDsn: env.SENTRY_DSN || '',
   panelPassword: env.ADMIN_PANEL_PASSWORD || '',
   supportUsername: (env.SUPPORT_USERNAME || '').replace(/^@/, ''),

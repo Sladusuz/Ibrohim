@@ -43,6 +43,7 @@ export CLOUDFLARE_API_TOKEN=...  CLOUDFLARE_ACCOUNT_ID=...
 npm run cf:deploy                                  # i18n + statik fayllar + wrangler deploy
 echo -n "BOT_TOKEN" | npx wrangler secret put BOT_TOKEN
 echo -n "parol"     | npx wrangler secret put ADMIN_PANEL_PASSWORD
+echo -n "parol"     | npx wrangler secret put ADMIN_BOT_PASSWORD   # botda: /admin parol
 # Telegram webhook va menyu tugmasini o'rnatish (bir marta):
 curl -X POST https://<worker>.workers.dev/tg-setup/<maxfiy-kalit>   # kalit = sha256("wh:"+BOT_TOKEN) ning dastlabki 32 belgisi
 ```
@@ -58,7 +59,7 @@ curl -X POST https://<worker>.workers.dev/tg-setup/<maxfiy-kalit>   # kalit = sh
 - Egasining **birinchi biznesiga 30 kun bepul** davr beriladi; keyin **oyiga 300 000 so'm**. Narx va bepul davr admin paneldan o'zgartiriladi (Sozlamalar).
 - Obuna tugasa biznes mijozlarga ko'rinmaydi va yangi bron qabul qilmaydi; to'lovdan keyin qayta faollashadi. 7 / 3 / 1 kun qolganda va tugaganda egasiga bot xabar yuboradi.
 - To'lov: Telegram Payments (`PAYMENT_PROVIDER_TOKEN`, Click/Payme) ulangan bo'lsa — ilova ichida; ulanmagan bo'lsa — egasi «To'lov qildim» bosadi, admin panelda «To'lov qabul qilindi (+30 kun)» bilan tasdiqlaydi. To'lov ko'rsatmasi (karta raqami va h.k.) Sozlamalarda yoziladi.
-- **Admin panel** (`/panel`, `ADMIN_PANEL_PASSWORD`): umumiy ko'rsatkichlar va grafiklar, obuna statistikasi (MRR, tushum), bizneslar (qidiruv, filtr, obunani uzaytirish/bepul qilish/tugatish, bloklash, tasdiqlash, reklama, egasiga xabar), foydalanuvchilar, bronlar, to'lovlar, shikoyatlar, sozlamalar va CSV eksport.
+- **Admin panel** (`/panel` — telefon va kompyuterga moslashgan; botda `/admin <ADMIN_BOT_PASSWORD>` yuborilsa admin huquqi beriladi va panel Telegram ichida ochiladi, yoki `ADMIN_PANEL_PASSWORD` bilan brauzerdan kiriladi): umumiy ko'rsatkichlar va grafiklar, obuna statistikasi (MRR, tushum), bizneslar (qidiruv, filtr, obunani uzaytirish/bepul qilish/tugatish, bloklash, tasdiqlash, reklama, egasiga xabar), foydalanuvchilar, bronlar, to'lovlar, shikoyatlar, sozlamalar va CSV eksport.
 
 ## Xavfsizlik
 - Telegram `initData` HMAC-SHA256 bilan tekshiriladi (soxta/eskirgan so'rovlar rad etiladi), `auth_date` ≤ 24 soat.

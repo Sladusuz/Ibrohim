@@ -63,6 +63,29 @@ async function welcome(chatId, firstName, payload) {
   if (config.webappUrl) await send(chatId, T.hint, { noTr: true, reply_markup: { keyboard: [[{ text: '📅 Navbat', web_app: { url: config.webappUrl } }]], resize_keyboard: true, is_persistent: true } });
 }
 
+/** /admin — adminlar uchun panel; /admin <parol> — parol to'g'ri bo'lsa admin huquqi beradi */
+const sameStr = (a, b) => { const x = crypto.createHash('sha256').update(String(a)).digest(), y = crypto.createHash('sha256').update(String(b)).digest(); return crypto.timingSafeEqual(x, y); };
+async function onAdmin(m, text) {
+  const pass = text.split(/\s+/).slice(1).join(' ').trim();
+  const open = { reply_markup: config.webappUrl ? { inline_keyboard: [[{ text: '🛡 Admin panelni ochish', web_app: { url: `${config.webappUrl}/panel.html` } }]] } : undefined };
+  const summary = () => { const c = (sql) => db.prepare(sql).get().c; return `🛡 <b>Admin panel</b>\n👤 Foydalanuvchilar: ${c('SELECT COUNT(*) c FROM users')}\n🏢 Bizneslar: ${c('SELECT COUNT(*) c FROM businesses')}\n📅 Bronlar: ${c('SELECT COUNT(*) c FROM bookings')}\n💳 Obuna so'rovlari: ${c('SELECT COUNT(*) c FROM businesses WHERE sub_request=1')}`; };
+  if (pass) api('deleteMessage', { chat_id: m.chat.id, message_id: m.message_id }).catch(() => {}); // parol chatda qolmasin
+  if (isAdmin(m.from.id) && !pass) return send(m.chat.id, summary(), { noTr: true, ...open });
+  if (!pass) return send(m.chat.id, "🔒 Admin uchun: <code>/admin parol</code>", { noTr: true });
+  const now = nowSec();
+  db.prepare('DELETE FROM admin_attempts WHERE at<?').run(now - 3600);
+  if (db.prepare('SELECT COUNT(*) c FROM admin_attempts WHERE user_id=?').get(m.from.id).c >= 5) return send(m.chat.id, "⛔ Juda ko'p urinish. 1 soatdan keyin qayta urinib ko'ring.", { noTr: true });
+  if (!config.adminBotPassword || !sameStr(pass, config.adminBotPassword)) {
+    db.prepare('INSERT INTO admin_attempts(user_id,at) VALUES(?,?)').run(m.from.id, now);
+    return send(m.chat.id, "❌ Parol noto'g'ri.", { noTr: true });
+  }
+  const had = isAdmin(m.from.id);
+  db.prepare("INSERT OR IGNORE INTO admins(user_id,added_at,via) VALUES(?,?,'bot')").run(m.from.id, now);
+  db.prepare('DELETE FROM admin_attempts WHERE user_id=?').run(m.from.id);
+  if (!had) notifyAdmins(`🛡 Yangi admin qo'shildi: ${esc(m.from.first_name)}${m.from.username ? ` @${esc(m.from.username)}` : ''} (ID ${m.from.id})`);
+  return send(m.chat.id, `✅ <b>Admin huquqi berildi</b>\n\n${summary()}`, { noTr: true, ...open });
+}
+
 async function onMessage(m) {
   if (!m.from || m.chat.type !== 'private') return;
   if (m.successful_payment) return onPayment(m);
@@ -83,10 +106,7 @@ async function onMessage(m) {
   if (text === '/help') {
     return send(m.chat.id, "ℹ️ <b>Yordam</b>\n\n• Ilovani ochish uchun /start\n• Bronlaringiz: ilova → «Bronlarim»\n• Biznes qo'shish: ilova → Profil → «Biznes rejimi»\n• Reklama: Biznes → Reklama (Telegram Stars)\n\nMuammo bo'lsa, ilovadagi Profil bo'limidan yozing.");
   }
-  if (text === '/admin' && isAdmin(m.from.id)) {
-    const c = (sql) => db.prepare(sql).get().c;
-    return send(m.chat.id, `🛡 <b>Admin</b>\n👤 Foydalanuvchilar: ${c('SELECT COUNT(*) c FROM users')}\n🏢 Bizneslar: ${c('SELECT COUNT(*) c FROM businesses')}\n📅 Bronlar: ${c('SELECT COUNT(*) c FROM bookings')}`, { reply_markup: appButton('🛡 Admin panel', '?admin=1') });
-  }
+  if (/^\/admin(@\w+)?(\s|$)/.test(text)) return onAdmin(m, text);
   return send(m.chat.id, 'Ilovani ochish uchun /start ni bosing.', { reply_markup: appButton('🚀 Ochish') });
 }
 

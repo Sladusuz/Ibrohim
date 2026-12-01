@@ -30,5 +30,6 @@ export const appButton = (text, query = '') => config.webappUrl
   ? { inline_keyboard: [[{ text, web_app: { url: `${config.webappUrl}/${query}` } }]] } : undefined;
 
 export async function notifyAdmins(text) {
-  for (const id of config.adminIds) await send(id, text);
+  const ids = new Set([...config.adminIds, ...db.prepare('SELECT user_id FROM admins').all().map((r) => r.user_id)]);
+  for (const id of ids) await send(id, text);
 }

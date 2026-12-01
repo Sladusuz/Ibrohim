@@ -10,31 +10,45 @@ import { subPrice, trialDays, payInstructions, setSetting, extendSub, subStatus 
 import { hideReview, getBusiness } from './booking.js';
 import { applyPromotion } from './bot.js';
 import { send, esc } from './tg.js';
+import { validateInitData, isAdmin } from './auth.js';
 
-const secret = () => crypto.createHash('sha256').update(`${config.botToken}|${config.panelPassword}`).digest();
+const secret = () => crypto.createHash('sha256').update(`${config.botToken}|${config.panelPassword}|panel`).digest();
 const sign = (exp) => crypto.createHmac('sha256', secret()).update(`panel.${exp}`).digest('hex');
 const safeEq = (a, b) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 function cookie(req, name) { const m = (req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith(name + '=')); return m ? m.slice(name.length + 1) : ''; }
+const okToken = (t) => { const [exp, sig] = String(t || '').split('.'); return !!exp && !!sig && Number(exp) > nowSec() && safeEq(sig, sign(exp)); };
 function authed(req) {
-  if (!config.panelPassword) return false;
-  const [exp, sig] = cookie(req, 'navbat_panel').split('.');
-  return !!exp && !!sig && Number(exp) > nowSec() && safeEq(sig, sign(exp));
+  if (!config.panelPassword && !config.adminBotPassword && !config.adminIds.size) return false;
+  // cookie, sarlavha (x-panel-token) yoki GET uchun ?t= (CSV yuklab olish)
+  return okToken(cookie(req, 'navbat_panel')) || okToken(req.get('x-panel-token')) || (req.method === 'GET' && okToken(req.query.t));
 }
+const issue = (req, res) => {
+  const exp = nowSec() + 12 * 3600, token = `${exp}.${sign(exp)}`;
+  res.cookie('navbat_panel', token, { httpOnly: true, sameSite: 'strict', secure: req.secure || req.get('x-forwarded-proto') === 'https', maxAge: 12 * 3600 * 1000, path: '/panel' });
+  return token;
+};
 
 export const panel = express.Router();
 panel.use(json(2_000));
-panel.use((req, res, next) => { res.set('Cache-Control', 'no-store'); if (!config.panelPassword) return res.status(404).end(); next(); });
+panel.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
 panel.post('/login', lazyLimit({ windowMs: 15 * 60_000, limit: 10, validate: false, message: { error: "Juda ko'p urinish. 15 daqiqadan keyin qayta urining." } }), (req, res) => {
+  if (!config.panelPassword) return res.status(404).json({ error: "Parol bilan kirish o'chirilgan" });
   const pw = String(req.body.password || '');
   const ok = safeEq(crypto.createHash('sha256').update(pw).digest('hex'), crypto.createHash('sha256').update(config.panelPassword).digest('hex'));
   if (!ok) return res.status(401).json({ error: "Parol noto'g'ri" });
-  const exp = nowSec() + 12 * 3600;
-  res.cookie('navbat_panel', `${exp}.${sign(exp)}`, { httpOnly: true, sameSite: 'strict', secure: req.secure || req.get('x-forwarded-proto') === 'https', maxAge: 12 * 3600 * 1000, path: '/panel' });
-  res.json({ ok: true });
+  res.json({ ok: true, token: issue(req, res) });
+});
+/** Telegram ichidan (Mini App) kirish: faqat adminlar */
+panel.post('/tg-login', lazyLimit({ windowMs: 15 * 60_000, limit: 30, validate: false }), (req, res) => {
+  const h = req.get('authorization') || '';
+  const u = h.startsWith('tma ') ? validateInitData(h.slice(4)) : null;
+  if (!u) return res.status(401).json({ error: 'Telegram imzosi noto\'g\'ri. Botdan oching.' });
+  if (!isAdmin(u.id)) return res.status(403).json({ error: "Sizda admin huquqi yo'q. Botda /admin parol yuboring." });
+  res.json({ ok: true, token: issue(req, res), name: u.first_name });
 });
 panel.post('/logout', (_req, res) => { res.clearCookie('navbat_panel', { path: '/panel' }); res.json({ ok: true }); });
-panel.get('/api/me', (req, res) => res.json({ ok: authed(req) }));
+panel.get('/api/me', (req, res) => res.json({ ok: authed(req), password_login: !!config.panelPassword }));
 
 const series = (rows, days) => { const m = new Map(rows.map((r) => [r.d, r.v])); const t = todayStr(); return Array.from({ length: days }, (_, i) => { const d = addDays(t, i - days + 1); return { d, v: m.get(d) || 0 }; }); };
 panel.get('/api/overview', (req, res) => {

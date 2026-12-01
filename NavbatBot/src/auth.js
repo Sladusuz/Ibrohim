@@ -30,7 +30,7 @@ export const getUser = db.prepare('SELECT * FROM users WHERE id=?');
 export function touchUser(u) {
   upsert.run(u.id, String(u.first_name || '').slice(0, 64), String(u.last_name || '').slice(0, 64), String(u.username || '').slice(0, 64), nowSec(), (() => { const c = String(u.language_code || '').toLowerCase(); return /^(ru|be|uk|kk|ky|tg)/.test(c) ? 'ru' : /^en/.test(c) ? 'en' : 'uz'; })());
 }
-export const isAdmin = (id) => config.adminIds.has(id);
+export const isAdmin = (id) => config.adminIds.has(id) || !!db.prepare('SELECT 1 FROM admins WHERE user_id=?').get(id);
 
 export function authMiddleware(req, res, next) {
   let tgUser = null;

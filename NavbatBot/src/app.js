@@ -55,7 +55,7 @@ export async function createApp() {
   }
   app.use('/api', api);
   app.use('/panel', panel);
-  app.get('/panel', (_q, res) => (config.panelPassword ? res.redirect('/panel.html') : res.status(404).end()));
+  app.get('/panel', (_q, res) => res.redirect('/panel.html'));
   if (!IS_CF) {
     const path = await import('node:path');
     app.use(express.static(path.join(config.root, 'public'), { maxAge: '5m', extensions: ['html'] }));
