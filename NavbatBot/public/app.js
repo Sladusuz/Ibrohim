@@ -2,6 +2,8 @@
 /* Navbat — Telegram Mini App (vanilla JS, build talab qilinmaydi) */
 const tg = window.Telegram && Telegram.WebApp;
 if (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor('secondary_bg_color'); } catch {} }
+const applyTheme = () => { const d = tg && tg.colorScheme ? tg.colorScheme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; document.documentElement.dataset.theme = d ? 'dark' : 'light'; try { tg && tg.setHeaderColor(d ? '#000000' : '#f2f2f7'); tg && tg.setBackgroundColor(d ? '#000000' : '#f2f2f7'); } catch {} };
+applyTheme(); if (tg) tg.onEvent('themeChanged', applyTheme);
 const QS = new URLSearchParams(location.search);
 const $ = (s) => document.querySelector(s);
 const app = $('#app'), tabsEl = $('#tabs'), sheetEl = $('#sheet');
@@ -10,7 +12,7 @@ const S = { me: null, mode: 'client', tab: 'home', stack: [], tz: 300, today: ''
 const DAYS = ['Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba', 'Yakshanba'];
 const DS = ['Du', 'Se', 'Chor', 'Pay', 'Ju', 'Sha', 'Yak'];
 const ST = { pending: 'Kutilmoqda', confirmed: 'Tasdiqlangan', completed: 'Yakunlandi', no_show: 'Kelmadi', cancelled: 'Bekor qilindi', expired: "Muddati o'tdi" };
-const SORTS = [['rating', '⭐ Reyting'], ['reviews', '💬 Sharhlar'], ['new', '🆕 Yangi']];
+const SORTS = [['rating', '🏆 Reyting'], ['reviews', '💬 Sharhlar'], ['price', '💰 Arzon'], ['new', '🆕 Yangi']];
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = (n) => (n ? `${Number(n).toLocaleString('ru-RU')} so'm` : 'Bepul');
@@ -39,8 +41,18 @@ async function api(method, path, body) {
   return j;
 }
 const guard = (fn) => async (...a) => { try { return await fn(...a); } catch (e) { toast(e.message); haptic('heavy'); } };
-const loading = () => { app.innerHTML = '<div class="boot"><div class="spinner"></div></div>'; };
-
+const loading = () => { app.innerHTML = '<div class="sk" style="height:44px;width:55%"></div><div class="sk" style="height:130px"></div><div class="sk" style="height:84px"></div><div class="sk" style="height:84px"></div><div class="sk" style="height:84px"></div>'; };
+const CATG = { sartarosh: ['#5e5ce6', '#0a84ff'], guzallik: ['#ff6bb5', '#ff2d6f'], spa: ['#30d5c8', '#34c759'], klinika: ['#ff6b6b', '#ff375f'], stomatolog: ['#64d2ff', '#0a84ff'], veterinar: ['#ffb340', '#ff7a00'], avto: ['#8e8e93', '#48484a'], avtoyuvish: ['#5ac8fa', '#007aff'], fitnes: ['#ff9f0a', '#ff453a'], talim: ['#bf5af2', '#5e5ce6'], yurist: ['#5a5a85', '#1c1c3a'], restoran: ['#ff8a3d', '#ff2d55'], foto: ['#af52de', '#ff2d92'], tikuv: ['#c4a27a', '#8a6540'], psixolog: ['#32ade6', '#5e5ce6'], xizmat: ['#34c759', '#1f9a47'], boshqa: ['#a2a2ff', '#6c6cff'] };
+const gs = (cat) => { const [a, b] = CATG[cat] || CATG.boshqa; return `style="--g:linear-gradient(135deg,${a},${b});--sh:${b}59"`; };
+const ICON = {
+  home: '<path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  bookings: '<rect x="3.5" y="5" width="17" height="15.5" rx="3.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  favs: '<path d="M12 20s-7.5-4.6-9-9.6C2 6.9 4.3 4.5 7 4.5c1.9 0 3.4 1 5 3 1.6-2 3.1-3 5-3 2.7 0 5 2.4 4 5.9-1.5 5-9 9.6-9 9.6z"/>',
+  profile: '<circle cx="12" cy="8" r="4"/><path d="M4 20.5c1-4 4-6 8-6s7 2 8 6"/>',
+  o_today: '<rect x="4" y="3.5" width="16" height="17" rx="3.5"/><path d="M8 9h8M8 13h8M8 17h5"/>',
+  o_biz: '<path d="M4 20V6a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v14M14 10h5a1 1 0 0 1 1 1v9M2.5 20h19M8 9h2M8 13h2M8 17h2"/>',
+  o_stats: '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
+};
 /* ---------- Sheet ---------- */
 function openSheet(html) { sheetEl.innerHTML = `<div class="sheet"><div class="grab"></div>${html}</div>`; sheetEl.hidden = false; }
 function closeSheet() { sheetEl.hidden = true; sheetEl.innerHTML = ''; }
@@ -49,12 +61,12 @@ function ask(text) { return new Promise((res) => { if (tg && tg.showConfirm) tg.
 
 /* ---------- Navigatsiya ---------- */
 const TABS = {
-  client: [['home', '🏠', 'Asosiy'], ['bookings', '📅', 'Bronlarim'], ['favs', '❤️', 'Sevimli'], ['profile', '👤', 'Profil']],
-  owner: [['o_today', '📋', 'Bronlar'], ['o_biz', '🏢', 'Biznesim'], ['o_stats', '📊', 'Statistika'], ['profile', '👤', 'Profil']],
+  client: [['home', 'Asosiy'], ['bookings', 'Bronlarim'], ['favs', 'Sevimli'], ['profile', 'Profil']],
+  owner: [['o_today', 'Bronlar'], ['o_biz', 'Biznesim'], ['o_stats', 'Statistika'], ['profile', 'Profil']],
 };
 function drawTabs() {
   tabsEl.hidden = S.stack.length > 0;
-  tabsEl.innerHTML = TABS[S.mode].map(([id, i, t]) => `<button data-a="tab" data-id="${id}" class="${S.tab === id ? 'on' : ''}"><span class="i">${i}</span>${t}${id === 'o_today' && S.pending ? `<span class="dot">${S.pending}</span>` : ''}</button>`).join('');
+  tabsEl.innerHTML = TABS[S.mode].map(([id, t]) => `<button data-a="tab" data-id="${id}" class="${S.tab === id ? 'on' : ''}"><svg viewBox="0 0 24 24">${ICON[id]}</svg>${t}${id === 'o_today' && S.pending ? `<span class="dot">${S.pending}</span>` : ''}</button>`).join('');
   if (tg) { if (S.stack.length) tg.BackButton.show(); else tg.BackButton.hide(); }
 }
 async function show(view, params = {}, push = false) {
@@ -72,40 +84,44 @@ function back() {
 if (tg) tg.BackButton.onClick(back);
 
 /* ---------- Umumiy komponentlar ---------- */
+const openPill = (b) => (b.open_now ? '<span class="pill open">● Hozir ochiq</span>' : '<span class="pill closed">Yopiq</span>');
 function bizCard(b) {
-  return `<div class="card clickable" data-a="biz" data-id="${b.id}"><div class="row">
-    <div class="avatar">${esc(b.emoji || b.cat_emoji)}</div>
+  return `<div class="item clickable" data-a="biz" data-id="${b.id}"><div class="row">
+    <div class="avatar" ${gs(b.category_id)}>${esc(b.emoji || b.cat_emoji)}</div>
     <div class="grow"><div class="row between"><h3>${esc(b.name)}</h3><button class="fav" data-a="fav" data-id="${b.id}" aria-label="Sevimli">${b.is_fav ? '❤️' : '🤍'}</button></div>
     <div class="small muted">${esc(b.cat_name)}${b.city ? ' · ' + esc(b.city) : ''}</div>
-    <div class="row small" style="margin-top:4px">${stars(b.rating)}${b.rating_count ? `<span class="muted">(${b.rating_count})</span>` : ''}
-    ${b.min_price !== null ? `<span class="muted">· ${money(b.min_price)} dan</span>` : ''}${b.promoted ? '<span class="badge">Reklama</span>' : ''}</div></div></div></div>`;
+    <div class="row small wrap" style="gap:6px;margin-top:4px">${stars(b.rating)}${b.rating_count ? `<span class="muted">(${b.rating_count})</span>` : ''}${b.min_price !== null ? `<span class="muted">· ${money(b.min_price)} dan</span>` : ''}${openPill(b)}${b.promoted ? '<span class="badge">Reklama</span>' : ''}</div></div></div></div>`;
 }
+const promoCard = (b) => `<div class="promo" data-a="biz" data-id="${b.id}" ${gs(b.category_id)}><span class="big">${esc(b.emoji || b.cat_emoji)}</span><span class="badge">Reklama</span><b>${esc(b.name)}</b><span>${b.rating ? '★ ' + b.rating.toFixed(1) + ' · ' : ''}${b.min_price !== null ? money(b.min_price) + ' dan' : esc(b.cat_name)}</span></div>`;
+const grp = (rows, id = '') => `<div class="group" ${id ? `id="${id}"` : ''}>${rows}</div>`;
 const empty = (e, t) => `<div class="empty"><span class="e">${e}</span>${t}</div>`;
-const backBtn = () => '<button class="back" data-a="back">‹ Orqaga</button>';
+const backBtn = () => '<button class="back" data-a="back">Orqaga</button>';
 
 /* ---------- Mijoz ko'rinishlari ---------- */
 const V = {};
 V.home = async () => {
   const [cats, top] = await Promise.all([api('GET', '/categories'), api('GET', '/businesses?limit=12')]);
   S.cats = cats;
-  const ads = top.filter((b) => b.promoted);
-  app.innerHTML = `<h1>👋 Salom, ${esc(S.me.user.first_name)}!</h1>
-  <form class="search" data-form="search"><input name="q" placeholder="🔍 Xizmat yoki biznes qidirish" maxlength="60" autocomplete="off"></form>
-  <h2>Kategoriyalar</h2><div class="cats">${cats.map((c) => `<div class="cat" data-a="cat" data-id="${esc(c.id)}"><span class="e">${c.emoji}</span>${esc(c.name)}<small>${c.count} ta</small></div>`).join('')}</div>
-  ${ads.length ? `<h2>🚀 Tavsiya etiladi</h2>${ads.map(bizCard).join('')}` : ''}
-  <h2>🏆 Reytingda yetakchilar</h2>${top.filter((b) => !b.promoted).map(bizCard).join('') || empty('🏪', "Hozircha bizneslar yo'q.<br>Birinchi bo'lib o'z biznesingizni qo'shing: Profil → Biznes rejimi")}`;
+  const ads = top.filter((b) => b.promoted), rest = top.filter((b) => !b.promoted);
+  const hr = (((new Date().getUTCHours() + S.tz / 60) % 24) + 24) % 24;
+  const greet = hr < 5 ? 'Xayrli tun' : hr < 12 ? 'Xayrli tong' : hr < 18 ? 'Xayrli kun' : 'Xayrli kech';
+  app.innerHTML = `<div class="hero"><p>${greet}</p><h1>${esc(S.me.user.first_name)} 👋</h1><p>Qaysi xizmat kerak? Bir necha soniyada bron qiling.</p>
+  <form class="search" data-form="search" style="margin:0"><input name="q" placeholder="Xizmat yoki biznes qidirish" maxlength="60" autocomplete="off" enterkeyhint="search"></form></div>
+  <h2>Kategoriyalar</h2><div class="cats" id="cats">${cats.map((c, i) => `<div class="cat" data-a="cat" data-id="${esc(c.id)}" ${i > 6 ? 'data-more hidden' : ''}><div class="e" ${gs(c.id)}>${c.emoji}</div>${esc(c.name.split(' / ')[0])}</div>`).join('')}<div class="cat" data-a="allcats"><div class="e" style="--g:var(--card2);box-shadow:var(--shadow)">⋯</div>Barchasi</div></div>
+  ${ads.length ? `<h2>🚀 Tavsiya etiladi</h2><div class="car">${ads.map(promoCard).join('')}</div>` : ''}
+  <h2>🏆 Reytingda yetakchilar</h2>${rest.length ? grp(rest.map(bizCard).join('')) : empty('🏪', "Hozircha bizneslar yo'q.<br>Birinchi bo'lib o'z biznesingizni qo'shing:<br>Profil → Biznes rejimi")}`;
 };
-V.list = async ({ category, q, fav, sort = 'rating', offset = 0 }) => {
-  const prm = new URLSearchParams({ sort, offset, limit: 20 });
-  if (category) prm.set('category', category); if (q) prm.set('q', q); if (fav) prm.set('fav', '1');
-  const rows = await api('GET', '/businesses?' + prm);
-  const cat = S.cats.find((c) => c.id === category);
-  const title = fav ? '❤️ Sevimlilar' : q ? `🔍 «${esc(q)}»` : cat ? `${cat.emoji} ${esc(cat.name)}` : 'Bizneslar';
-  app.innerHTML = `${fav ? '' : backBtn()}<h1>${title}</h1>
-  <div class="chips">${SORTS.map(([k, t]) => `<span class="chip ${sort === k ? 'on' : ''}" data-a="sort" data-k="${k}">${t}</span>`).join('')}</div>
-  ${rows.map(bizCard).join('') || empty(fav ? '💔' : '🔎', fav ? "Sevimli bizneslar yo'q" : 'Hech narsa topilmadi')}
+const listQS = (l, offset) => { const p = new URLSearchParams({ sort: l.sort, offset, limit: 20 }); if (l.category) p.set('category', l.category); if (l.q) p.set('q', l.q); if (l.fav) p.set('fav', '1'); if (l.open) p.set('open', '1'); if (l.minrating) p.set('minrating', l.minrating); return p; };
+V.list = async (l) => {
+  l = { sort: 'rating', offset: 0, open: 0, minrating: 0, ...l };
+  const rows = await api('GET', '/businesses?' + listQS(l, 0));
+  const cat = S.cats.find((c) => c.id === l.category);
+  const title = l.fav ? 'Sevimlilar' : l.q ? `«${esc(l.q)}»` : cat ? esc(cat.name) : 'Bizneslar';
+  app.innerHTML = `${l.fav ? '' : backBtn()}<h1>${cat ? cat.emoji + ' ' : ''}${title}</h1>
+  <div class="chips">${[['open', '🟢 Hozir ochiq', l.open], ['rate', '⭐ 4+', l.minrating], ...SORTS.map(([k, t]) => ['sort:' + k, t, l.sort === k])].map(([k, t, on]) => `<span class="chip ${on ? 'on' : ''}" data-a="filt" data-k="${k}">${t}</span>`).join('')}</div>
+  ${rows.length ? grp(rows.map(bizCard).join(''), 'glist') : empty(l.fav ? '💔' : '🔎', l.fav ? "Sevimli bizneslar yo'q" : 'Hech narsa topilmadi')}
   ${rows.length === 20 ? `<button class="btn ghost block" data-a="more">Yana ko'rsatish</button>` : ''}`;
-  S.list = { category, q, fav, sort, offset };
+  S.list = l;
 };
 V.favs = () => V.list({ fav: true });
 
@@ -113,69 +129,74 @@ V.biz = async ({ id, tab = 'svc' }) => {
   const b = await api('GET', '/businesses/' + id);
   S.biz = b;
   const total = b.dist.reduce((n, d) => n + d.c, 0);
+  const tel = b.phone ? esc(b.phone.replace(/[^\d+]/g, '')) : '';
   const body = tab === 'svc'
-    ? (b.services.map((s) => `<div class="svc"><div class="grow"><b>${esc(s.name)}</b><div class="small muted">⏱ ${s.duration_min} daqiqa</div></div><div class="price">${money(s.price)}</div><button class="btn sm" data-a="book" data-id="${s.id}">Bron</button></div>`).join('') || '<div class="muted">Xizmatlar hali qo\'shilmagan</div>')
+    ? (b.services.length ? grp(b.services.map((s) => `<div class="item svc"><div class="grow"><b>${esc(s.name)}</b><div class="small muted">⏱ ${s.duration_min} daqiqa</div></div><div class="price">${money(s.price)}</div><button class="btn sm" data-a="book" data-id="${s.id}">Bron</button></div>`).join('')) : '<div class="card muted">Xizmatlar hali qo\'shilmagan</div>')
     : tab === 'rev'
-      ? `${total ? [5, 4, 3, 2, 1].map((n) => { const c = (b.dist.find((d) => d.rating === n) || { c: 0 }).c; return `<div class="row small" style="margin-bottom:4px"><span style="width:26px">${n}★</span><div class="bar"><i style="width:${(c / total) * 100}%"></i></div><span style="width:24px;text-align:right" class="muted">${c}</span></div>`; }).join('') : ''}
-        ${b.reviews.map((r) => `<div style="padding:10px 0;border-top:1px solid var(--line)"><div class="row between"><b>${esc(r.first_name)}</b><span class="rating">${'★'.repeat(r.rating)}<span class="muted">${'★'.repeat(5 - r.rating)}</span></span></div>${r.comment ? `<div>${esc(r.comment)}</div>` : ''}${r.reply ? `<div class="small" style="margin:6px 0 0 10px;padding-left:8px;border-left:3px solid var(--brand)"><b>Biznes javobi:</b> ${esc(r.reply)}</div>` : ''}<div class="small muted">${dmy(r.created_at)}</div></div>`).join('') || empty('💬', "Hali sharhlar yo'q")}`
-      : `${b.description ? `<p>${esc(b.description)}</p>` : ''}
-        ${b.address ? `<div>📍 ${esc(b.address)} <a href="https://yandex.com/maps/?text=${encodeURIComponent(b.address + ' ' + b.city)}" target="_blank" rel="noopener">xaritada</a></div>` : ''}
-        ${b.phone ? `<div style="margin-top:6px">📞 <a href="tel:${esc(b.phone.replace(/[^\d+]/g, ''))}">${esc(b.phone)}</a></div>` : ''}
-        <h2>🕒 Ish vaqti</h2><table class="hours">${b.hours.map((h) => `<tr><td>${DAYS[h.weekday]}</td><td>${h.is_off ? 'Dam olish' : `${h.open} – ${h.close}${h.break_start ? ` <span class="muted">(tanaffus ${h.break_start}–${h.break_end})</span>` : ''}`}</td></tr>`).join('')}</table>
-        <p class="small muted">${b.auto_confirm ? '⚡ Bron darhol tasdiqlanadi' : '⏳ Bron biznes tasdiqlagandan keyin kuchga kiradi'} · Bekor qilish: boshlanishiga ${b.cancel_before_min} daqiqa qolguncha</p>`;
-  app.innerHTML = `${backBtn()}<div class="card"><div class="row"><div class="avatar lg">${esc(b.emoji || b.cat_emoji)}</div><div class="grow">
-    <div class="row between"><h1 style="margin:0;font-size:20px">${esc(b.name)}</h1><button class="fav" data-a="fav" data-id="${b.id}">${b.is_fav ? '❤️' : '🤍'}</button></div>
-    <div class="small muted">${esc(b.cat_name)}${b.city ? ' · ' + esc(b.city) : ''}</div>
-    <div class="row small" style="margin-top:4px">${stars(b.rating)}<span class="muted">${b.rating_count} baho</span>${b.promoted ? '<span class="badge">Reklama</span>' : ''}</div></div></div>
-    <div class="row" style="margin-top:12px"><button class="btn ghost grow" data-a="share" data-id="${b.id}">📤 Ulashish</button>${b.phone ? `<a class="btn ghost grow" href="tel:${esc(b.phone.replace(/[^\d+]/g, ''))}">📞 Qo'ng'iroq</a>` : ''}</div></div>
-  <div class="tabs2">${[['svc', 'Xizmatlar'], ['rev', `Sharhlar (${total})`], ['info', "Ma'lumot"]].map(([k, t]) => `<button class="${tab === k ? 'on' : ''}" data-a="bizTab" data-k="${k}">${t}</button>`).join('')}</div>
-  <div class="card">${body}</div>`;
+      ? `<div class="card">${total ? `<div class="row" style="gap:18px;margin-bottom:10px"><div style="text-align:center"><div style="font-size:44px;font-weight:800;line-height:1">${b.rating.toFixed(1)}</div><div class="rating">${'★'.repeat(Math.round(b.rating))}</div><div class="small muted">${total} baho</div></div><div class="grow">${[5, 4, 3, 2, 1].map((n) => { const c = (b.dist.find((d) => d.rating === n) || { c: 0 }).c; return `<div class="row small" style="margin-bottom:3px;gap:6px"><span style="width:12px">${n}</span><div class="bar"><i style="width:${(c / total) * 100}%"></i></div></div>`; }).join('')}</div></div>` : ''}
+        ${b.reviews.map((r) => `<div style="padding:12px 0;border-top:.5px solid var(--sep)"><div class="row between"><b>${esc(r.first_name)}</b><span class="rating">${'★'.repeat(r.rating)}<span style="opacity:.25">${'★'.repeat(5 - r.rating)}</span></span></div>${r.comment ? `<div style="margin-top:2px">${esc(r.comment)}</div>` : ''}${r.reply ? `<div class="small" style="margin:8px 0 0;padding:8px 10px;border-radius:12px;background:var(--card2)"><b>Biznes javobi</b><br>${esc(r.reply)}</div>` : ''}<div class="small muted" style="margin-top:2px">${dmy(r.created_at)}</div></div>`).join('') || empty('💬', "Hali sharhlar yo'q. Birinchi bo'ling!")}</div>`
+      : `<div class="card">${b.description ? `<p style="margin-top:0">${esc(b.description)}</p>` : ''}${b.address ? `<div>📍 ${esc(b.address)}</div>` : ''}${tel ? `<div style="margin-top:6px">📞 <a href="tel:${tel}">${esc(b.phone)}</a></div>` : ''}
+        <h2 style="margin-top:18px">🕒 Ish vaqti</h2><table class="hours">${b.hours.map((h) => `<tr><td>${DAYS[h.weekday]}</td><td>${h.is_off ? 'Dam olish' : `<b>${h.open} – ${h.close}</b>${h.break_start ? ` <span class="muted">· tanaffus ${h.break_start}–${h.break_end}</span>` : ''}`}</td></tr>`).join('')}</table>
+        <p class="small muted">${b.auto_confirm ? '⚡ Bron darhol tasdiqlanadi' : '⏳ Bron biznes tasdiqlagandan keyin kuchga kiradi'}<br>↩️ Boshlanishiga ${b.cancel_before_min} daqiqa qolguncha bekor qilish yoki ko'chirish mumkin</p></div>`;
+  app.innerHTML = `${backBtn()}<div class="cover" ${gs(b.category_id)}><span class="big">${esc(b.emoji || b.cat_emoji)}</span><button class="fav favb" data-a="fav" data-id="${b.id}" aria-label="Sevimli">${b.is_fav ? '❤️' : '🤍'}</button>
+    <div><span class="glass">★ ${b.rating ? b.rating.toFixed(1) : 'Yangi'}${total ? ` · ${total}` : ''}</span><span class="glass">${b.open_now ? '🟢 Hozir ochiq' : '⚪ Yopiq'}</span>${b.promoted ? '<span class="glass">🚀 Reklama</span>' : ''}</div>
+    <h1>${esc(b.name)}</h1><div class="sub">${esc(b.cat_name)}${b.city ? ' · ' + esc(b.city) : ''}</div></div>
+  <div class="actions"><button class="act" data-a="share" data-id="${b.id}"><i>📤</i>Ulashish</button>${tel ? `<a class="act" href="tel:${tel}"><i>📞</i>Qo'ng'iroq</a>` : ''}${b.address ? `<a class="act" target="_blank" rel="noopener" href="https://yandex.com/maps/?text=${encodeURIComponent(b.address + ' ' + b.city)}"><i>📍</i>Xarita</a>` : ''}</div>
+  <div class="tabs2">${[['svc', 'Xizmatlar'], ['rev', `Sharhlar${total ? ' (' + total + ')' : ''}`], ['info', "Ma'lumot"]].map(([k, t]) => `<button class="${tab === k ? 'on' : ''}" data-a="bizTab" data-k="${k}">${t}</button>`).join('')}</div>${body}`;
   S.cur.params = { id, tab };
 };
 
 /* --- Bron qilish --- */
-function bookSheet(svc, date) {
+function bookSheet(svc, date, resId = 0) {
   const b = S.biz;
-  const bk = (S.bk = { svc, date: date || S.today, ts: null, slots: [] });
+  const bk = (S.bk = { svc, date: date || S.today, ts: null, slots: [], res: resId });
   const dates = Array.from({ length: Math.min(b.max_days_ahead, 30) + 1 }, (_, i) => addDay(S.today, i));
   const wd = (d) => (new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7;
-  openSheet(`<h2 style="margin-top:0">${esc(svc.name)}</h2><div class="small muted">${esc(b.name)} · ⏱ ${svc.duration_min} daq · ${money(svc.price)}</div>
-  <label>Sanani tanlang</label><div class="days">${dates.map((d) => { const p = dayParts(d); const off = b.hours.find((h) => h.weekday === wd(d))?.is_off; return `<div class="day ${d === bk.date ? 'on' : ''} ${off ? 'off' : ''}" data-a="pickDate" data-d="${d}"><span>${p.w}</span><b>${p.n}</b><span>${p2(p.m)}</span></div>`; }).join('')}</div>
-  <label>Vaqtni tanlang</label><div id="slots" class="muted">Yuklanmoqda…</div>
-  <label>Izoh (ixtiyoriy)</label><input id="note" maxlength="300" placeholder="Masalan: 2 kishi bo'lamiz">
-  <button class="btn block" id="confirmBtn" data-a="confirmBook" disabled style="margin-top:14px">Vaqtni tanlang</button>`);
+  const isOff = (d) => (b.hours.find((h) => h.weekday === wd(d)) || {}).is_off || (b.closed || []).includes(d);
+  if (isOff(bk.date)) bk.date = dates.find((d) => !isOff(d)) || bk.date;
+  openSheet(`<h2>${resId ? '🔄 Vaqtni o\'zgartirish' : esc(svc.name)}</h2><div class="small muted">${esc(b.name)} · ⏱ ${svc.duration_min} daq · ${money(svc.price)}</div>
+  <label>Sana</label><div class="days">${dates.map((d) => { const p = dayParts(d); return `<div class="day ${d === bk.date ? 'on' : ''} ${isOff(d) ? 'off' : ''}" data-a="pickDate" data-d="${d}"><span>${p.w}</span><b>${p.n}</b><span>${['Yan', 'Fev', 'Mar', 'Apr', 'May', 'Iyn', 'Iyl', 'Avg', 'Sen', 'Okt', 'Noy', 'Dek'][p.m - 1]}</span></div>`; }).join('')}</div>
+  <label>Bo'sh vaqtlar</label><div id="slots" class="muted">Yuklanmoqda…</div>
+  ${resId ? '' : `<label>Izoh (ixtiyoriy)</label><input id="note" maxlength="300" placeholder="Masalan: 2 kishi bo'lamiz">`}
+  <button class="btn hero block" id="confirmBtn" data-a="confirmBook" disabled style="margin-top:16px">Vaqtni tanlang</button>`);
+  document.querySelector('.day.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
   loadSlots();
 }
 const loadSlots = guard(async () => {
   const bk = S.bk;
   const box = $('#slots'); if (!box) return;
-  box.innerHTML = 'Yuklanmoqda…';
-  const slots = await api('GET', `/businesses/${S.biz.id}/slots?service=${bk.svc.id}&date=${bk.date}`);
+  box.innerHTML = '<div class="sk" style="height:48px"></div>';
+  const slots = await api('GET', `/businesses/${S.biz.id}/slots?service=${bk.svc.id}&date=${bk.date}${bk.res ? '&exclude=' + bk.res : ''}`);
   if (S.bk !== bk || !$('#slots')) return;
   bk.slots = slots; bk.ts = null;
-  $('#slots').innerHTML = slots.length ? `<div class="slots">${slots.map((s) => `<button class="slot" data-a="pickSlot" data-ts="${s.ts}" ${s.available ? '' : 'disabled'}>${s.time}</button>`).join('')}</div>` : '<div class="muted">Bu kunga bo\'sh vaqt yo\'q 😔 Boshqa kunni tanlang.</div>';
+  $('#slots').innerHTML = slots.length ? `<div class="slots">${slots.map((s) => `<button class="slot" data-a="pickSlot" data-ts="${s.ts}" ${s.available ? '' : 'disabled'}>${s.time}</button>`).join('')}</div>` : '<div class="card muted" style="text-align:center">Bu kunga bo\'sh vaqt yo\'q 😔<br>Boshqa kunni tanlang</div>';
   const btn = $('#confirmBtn'); btn.disabled = true; btn.textContent = 'Vaqtni tanlang';
 });
+const gcal = (r) => { const f = (t) => new Date(t * 1000).toISOString().replace(/[-:]|\.\d{3}/g, ''); return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(r.service_name + ' — ' + r.biz_name)}&dates=${f(r.start_ts)}/${f(r.end_ts)}&location=${encodeURIComponent(r.address || '')}`; };
 
 /* --- Bronlarim --- */
 V.bookings = async ({ tab = 'up' } = {}) => {
   const rows = await api('GET', '/bookings');
+  S.bkRows = rows;
   const now = Math.floor(Date.now() / 1000);
   const up = rows.filter((r) => ['pending', 'confirmed'].includes(r.status) && r.end_ts > now).reverse();
   const past = rows.filter((r) => !up.includes(r));
   const list = tab === 'up' ? up : past;
   const card = (r) => {
     const over = r.start_ts <= now && ['pending', 'confirmed'].includes(r.status);
-    return `<div class="card"><div class="row between"><b class="clickable" data-a="biz" data-id="${r.business_id}">${esc(r.biz_emoji)} ${esc(r.biz_name)}</b><span class="st ${r.status}">${ST[r.status]}</span></div>
-    <div style="margin-top:6px">✂️ ${esc(r.service_name)} · ${money(r.price)}</div><div>🕒 <b>${dmy(r.start_ts)} ${hhmm(r.start_ts)}</b></div>${r.address ? `<div class="small muted">📍 ${esc(r.address)}</div>` : ''}
-    <div class="row" style="margin-top:10px;flex-wrap:wrap">
+    const live = !over && ['pending', 'confirmed'].includes(r.status);
+    const left = r.start_ts - now; const when = left > 0 && left < 86400 * 2 ? (left < 3600 ? `${Math.max(1, Math.round(left / 60))} daqiqadan keyin` : left < 86400 ? `${Math.round(left / 3600)} soatdan keyin` : 'Ertaga') : '';
+    return `<div class="card ticket"><div class="bar2 ${r.status}"></div><div class="in"><div class="row between"><b class="clickable" data-a="biz" data-id="${r.business_id}">${esc(r.biz_emoji)} ${esc(r.biz_name)}</b><span class="st ${r.status}">${ST[r.status]}</span></div>
+    <div class="bigtime" style="margin-top:8px">${hhmm(r.start_ts)} <span class="small muted" style="font-weight:500">· ${dmy(r.start_ts)}</span></div>${when && live ? `<div class="small" style="color:var(--acc);font-weight:600">⏰ ${when}</div>` : ''}
+    <div style="margin-top:4px">✂️ ${esc(r.service_name)} · <b>${money(r.price)}</b></div>${r.address ? `<div class="small muted">📍 ${esc(r.address)}</div>` : ''}
+    <div class="row wrap" style="margin-top:12px;gap:8px">
     ${over ? `<span class="small">Bordingizmi?</span><button class="btn ok sm" data-a="attend" data-id="${r.id}" data-v="1">✅ Ha</button><button class="btn danger sm" data-a="attend" data-id="${r.id}" data-v="0">❌ Yo'q</button>` : ''}
-    ${!over && ['pending', 'confirmed'].includes(r.status) ? `<button class="btn danger sm" data-a="cancelB" data-id="${r.id}">Bekor qilish</button>` : ''}
+    ${live ? `<button class="btn ghost sm" data-a="resch" data-id="${r.id}">🔄 Ko'chirish</button><button class="btn ghost sm" data-a="cal" data-id="${r.id}">📆 Kalendar</button><button class="btn danger sm" data-a="cancelB" data-id="${r.id}">Bekor</button>` : ''}
     ${r.status === 'completed' ? (r.my_rating ? `<span class="rating">${'★'.repeat(r.my_rating)}</span>${r.my_comment ? '' : `<button class="btn ghost sm" data-a="review" data-id="${r.id}" data-r="${r.my_rating}">💬 Izoh</button>`}` : `<button class="btn sm" data-a="review" data-id="${r.id}">⭐ Baholash</button>`) : ''}
-    ${r.status === 'completed' || r.status === 'cancelled' ? `<button class="btn ghost sm" data-a="biz" data-id="${r.business_id}">🔁 Qayta bron</button>` : ''}</div></div>`;
+    ${r.status === 'completed' || r.status === 'cancelled' ? `<button class="btn ghost sm" data-a="biz" data-id="${r.business_id}">🔁 Qayta bron</button>` : ''}</div></div></div>`;
   };
-  app.innerHTML = `<h1>📅 Bronlarim</h1><div class="tabs2"><button class="${tab === 'up' ? 'on' : ''}" data-a="bkTab" data-k="up">Kelgusi (${up.length})</button><button class="${tab === 'past' ? 'on' : ''}" data-a="bkTab" data-k="past">Tarix</button></div>
-  ${list.map(card).join('') || empty('📭', tab === 'up' ? "Faol bronlar yo'q.<br>Asosiy sahifadan xizmat tanlang!" : 'Tarix bo\'sh')}`;
+  app.innerHTML = `<h1>Bronlarim</h1><div class="tabs2"><button class="${tab === 'up' ? 'on' : ''}" data-a="bkTab" data-k="up">Kelgusi (${up.length})</button><button class="${tab === 'past' ? 'on' : ''}" data-a="bkTab" data-k="past">Tarix</button></div>
+  ${list.map(card).join('') || empty('🗓', tab === 'up' ? "Faol bronlar yo'q.<br>Asosiy sahifadan xizmat tanlang!" : "Tarix bo'sh")}`;
   S.cur.params = { tab };
 };
 function reviewSheet(id, rating = 0) {
@@ -187,7 +208,7 @@ function reviewSheet(id, rating = 0) {
 /* ---------- Profil ---------- */
 V.profile = async () => {
   const u = S.me.user;
-  app.innerHTML = `<div class="card row"><div class="avatar lg">${initials(u)}</div><div><h1 style="margin:0">${esc([u.first_name, u.last_name].filter(Boolean).join(' '))}</h1><div class="muted">${u.username ? '@' + esc(u.username) : ''}</div></div></div>
+  app.innerHTML = `<div class="card row"><div class="avatar lg" style="--g:linear-gradient(135deg,#5e5ce6,#0a84ff);color:#fff;font-weight:800">${initials(u)}</div><div><h1 style="margin:0">${esc([u.first_name, u.last_name].filter(Boolean).join(' '))}</h1><div class="muted">${u.username ? '@' + esc(u.username) : ''}</div></div></div>
   <div class="card"><h3>${S.mode === 'owner' ? '🏢 Biznes rejimi' : '👤 Mijoz rejimi'}</h3><p class="small muted">${S.mode === 'owner' ? "Hozir biznesingizni boshqaryapsiz." : "Biznesingiz bormi? Bronlarni qabul qilish uchun biznes rejimiga o'ting."}</p>
   <button class="btn block" data-a="mode" data-m="${S.mode === 'owner' ? 'client' : 'owner'}">${S.mode === 'owner' ? '👤 Mijoz rejimiga qaytish' : '🏢 Biznes rejimiga o\'tish'}</button></div>
   <form class="card" data-form="profile"><h3>Ma'lumotlarim</h3><label>Telefon</label><input name="phone" value="${esc(u.phone)}" maxlength="20" inputmode="tel" placeholder="+998 90 123 45 67"><label>Shahar</label><input name="city" value="${esc(u.city)}" maxlength="60" placeholder="Toshkent"><button class="btn block" style="margin-top:12px">Saqlash</button></form>
@@ -217,16 +238,16 @@ V.o_today = async ({ bizId, date } = {}) => {
   ${list.length > 1 ? `<select data-a="obiz">${list.map((x) => `<option value="${x.id}" ${x.id === b.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select><div style="height:10px"></div>` : ''}
   ${pend.length ? `<div class="card" style="border:1px solid var(--warn)">⏳ <b>${pend.length} ta</b> bron tasdiqlashni kutmoqda</div>` : ''}
   <div class="row between card"><button class="btn ghost sm" data-a="odate" data-d="${addDay(date, -1)}">‹</button><div style="text-align:center"><b>${p.n}.${p2(p.m)}</b> · ${DAYS[(new Date(date + 'T12:00:00Z').getUTCDay() + 6) % 7]}${date === S.today ? ' <span class="badge">Bugun</span>' : ''}</div><button class="btn ghost sm" data-a="odate" data-d="${addDay(date, 1)}">›</button></div>
-  ${rows.map((r) => `<div class="card"><div class="row between"><b>🕒 ${hhmm(r.start_ts)} – ${hhmm(r.end_ts)}</b><span class="st ${r.status}">${ST[r.status]}</span></div>
+  ${rows.map((r) => `<div class="card ticket"><div class="bar2 ${r.status}"></div><div class="in"><div class="row between"><b class="bigtime">${hhmm(r.start_ts)}<span class="small muted" style="font-weight:500"> – ${hhmm(r.end_ts)}</span></b><span class="st ${r.status}">${ST[r.status]}</span></div>
     <div style="margin-top:4px">✂️ ${esc(r.service_name)} · ${money(r.price)}</div><div>👤 ${who(r)}${r.phone ? ` · <a href="tel:${esc(r.phone.replace(/[^\d+]/g, ''))}">${esc(r.phone)}</a>` : ''}</div>
     ${r.no_shows ? `<div class="small" style="color:var(--bad)">⚠️ Mijoz ${r.no_shows} marta kelmagan</div>` : ''}${r.note ? `<div class="small muted">💬 ${esc(r.note)}</div>` : ''}
-    <div class="row" style="margin-top:8px;flex-wrap:wrap">${btns(r)}</div></div>`).join('') || empty('🗓', "Bu kunga bronlar yo'q")}`;
+    <div class="row wrap" style="margin-top:10px;gap:8px">${btns(r)}</div></div></div>`).join('') || empty('🗓', "Bu kunga bronlar yo'q")}`;
   S.cur.params = { bizId: b.id, date };
 };
 
 V.o_biz = async () => {
   const list = await api('GET', '/owner/businesses');
-  app.innerHTML = `<h1>🏢 Biznesim</h1>${list.map((b) => `<div class="card clickable" data-a="editBiz" data-id="${b.id}"><div class="row"><div class="avatar">${esc(b.emoji || b.cat_emoji)}</div><div class="grow"><h3>${esc(b.name)}</h3><div class="small muted">${esc(b.cat_name)} · ${b.is_active ? 'Faol' : "O'chirilgan"}${b.is_blocked ? ' · 🚫 Bloklangan' : ''}</div><div class="small">${stars(b.rating)} <span class="muted">(${b.rating_count})</span> ${b.promoted ? '<span class="badge">Reklama</span>' : ''}${b.pending_count ? ` <span class="st pending">${b.pending_count} kutmoqda</span>` : ''}</div></div>›</div></div>`).join('') || empty('🏢', "Biznes yo'q")}
+  app.innerHTML = `<h1>🏢 Biznesim</h1>${list.map((b) => `<div class="card clickable" data-a="editBiz" data-id="${b.id}"><div class="row"><div class="avatar" ${gs(b.category_id)}>${esc(b.emoji || b.cat_emoji)}</div><div class="grow"><h3>${esc(b.name)}</h3><div class="small muted">${esc(b.cat_name)} · ${b.is_active ? 'Faol' : "O'chirilgan"}${b.is_blocked ? ' · 🚫 Bloklangan' : ''}</div><div class="small">${stars(b.rating)} <span class="muted">(${b.rating_count})</span> ${b.promoted ? '<span class="badge">Reklama</span>' : ''}${b.pending_count ? ` <span class="st pending">${b.pending_count} kutmoqda</span>` : ''}</div></div>›</div></div>`).join('') || empty('🏢', "Biznes yo'q")}
   <button class="btn block" data-a="newBiz">➕ Yangi biznes qo'shish</button>`;
 };
 
@@ -259,6 +280,8 @@ V.o_edit = async ({ id }) => {
   <details><summary>🕒 Ish vaqti</summary><div><form data-form="hours" data-id="${b.id}"><div class="hrow small muted"><span></span><span>Ochilish</span><span>Yopilish</span><span>Tanaffus</span><span></span><span>Dam</span></div>
   ${f.hours.map((h) => `<div class="hrow"><b>${DS[h.weekday]}</b><input type="time" name="open${h.weekday}" value="${h.open}"><input type="time" name="close${h.weekday}" value="${h.close}"><input type="time" name="bs${h.weekday}" value="${h.break_start || ''}"><input type="time" name="be${h.weekday}" value="${h.break_end || ''}"><input type="checkbox" name="off${h.weekday}" ${h.is_off ? 'checked' : ''} style="width:auto;justify-self:center"></div>`).join('')}
   <button class="btn block" style="margin-top:10px">💾 Saqlash</button></form></div></details>
+  <details><summary>🏖 Dam olish kunlari (${f.closed.length})</summary><div><p class="small muted" style="margin-top:0">Bayram yoki ta'til kunlarini yoping — shu kuni bron qabul qilinmaydi.</p>${f.closed.map((d) => `<div class="row between" style="padding:6px 0"><b>${d.split('-').reverse().join('.')}</b><button class="btn danger sm" data-a="closedDel" data-d="${d}">Olib tashlash</button></div>`).join('')}
+  <form data-form="closed" class="row" style="margin-top:8px"><input type="date" name="date" min="${S.today}" required><button class="btn sm">Yopish</button></form></div></details>
   <details><summary>⚙️ Biznes ma'lumotlari</summary><div>${bizForm(b)}<button class="btn danger block" style="margin-top:10px" data-a="bizDel" data-id="${b.id}">🗑 Biznesni o'chirish</button></div></details>
   <details><summary>⭐ Sharhlar (${f.reviews.length})</summary><div>${f.reviews.map((r) => `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="row between"><b>${esc(r.first_name)}</b><span class="rating">${'★'.repeat(r.rating)}</span></div>${r.comment ? `<div>${esc(r.comment)}</div>` : ''}${r.reply ? `<div class="small muted">↳ ${esc(r.reply)}</div>` : ''}<button class="btn ghost sm" data-a="reply" data-id="${r.id}">${r.reply ? 'Javobni o\'zgartirish' : '💬 Javob yozish'}</button></div>`).join('') || '<div class="muted">Sharhlar yo\'q</div>'}</div></details>
   <details><summary>🚀 Reklama ${b.promoted ? '(faol)' : ''}</summary><div><p class="small muted">Reklama biznesingizni kategoriya va bosh sahifada <b>eng tepada</b> «Reklama» belgisi bilan ko'rsatadi. To'lov Telegram Stars orqali.</p>
@@ -273,8 +296,8 @@ V.o_stats = async ({ bizId } = {}) => {
   const s = await api('GET', `/owner/businesses/${b.id}/stats`);
   const max = Math.max(1, ...s.days.map((d) => d.count));
   app.innerHTML = `<h1>📊 Statistika</h1>${list.length > 1 ? `<select data-a="sbiz">${list.map((x) => `<option value="${x.id}" ${x.id === b.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select><div style="height:10px"></div>` : ''}
-  <div class="grid2" style="margin-bottom:10px"><div class="kpi"><b>${s.today}</b><span>Bugungi bronlar</span></div><div class="kpi"><b>${s.upcoming}</b><span>Kelgusi bronlar</span></div>
-  <div class="kpi"><b>${s.completed30}</b><span>Xizmat ko'rsatildi (30 kun)</span></div><div class="kpi"><b>${money(s.revenue30)}</b><span>Daromad (30 kun)</span></div>
+  <div class="grid2" style="margin-bottom:10px"><div class="kpi b"><b>${s.today}</b><span>Bugungi bronlar</span></div><div class="kpi"><b>${s.upcoming}</b><span>Kelgusi bronlar</span></div>
+  <div class="kpi"><b>${s.completed30}</b><span>Xizmat ko'rsatildi (30 kun)</span></div><div class="kpi g"><b style="font-size:21px">${s.revenue30 ? money(s.revenue30) : "0 so'm"}</b><span>Daromad (30 kun)</span></div>
   <div class="kpi"><b>${s.rating ? '★ ' + s.rating : '—'}</b><span>${s.rating_count} ta baho</span></div><div class="kpi"><b>${s.noShow30}</b><span>Kelmaganlar (30 kun)</span></div></div>
   <div class="card"><h3>So'nggi 7 kun</h3><div class="spark" style="margin-top:22px">${s.days.map((d) => `<div style="height:${(d.count / max) * 100}%"><small>${d.count}</small></div>`).join('')}</div><div class="spark" style="height:auto;margin-top:4px">${s.days.map((d) => `<span class="small muted" style="flex:1;text-align:center">${DS[(new Date(d.date + 'T12:00:00Z').getUTCDay() + 6) % 7]}</span>`).join('')}</div></div>
   <div class="card"><h3>🔝 Mashhur xizmatlar</h3>${s.top_services.map((t) => `<div class="row between" style="padding:4px 0"><span>${esc(t.name)}</span><b>${t.c}</b></div>`).join('') || '<div class="muted small">Hali ma\'lumot yo\'q</div>'}<div class="small muted" style="margin-top:6px">Noyob mijozlar: ${s.unique_clients}</div></div>`;
@@ -295,8 +318,12 @@ const A = {
   tab: ({ id }) => { S.stack = []; S.tab = id; show(id); },
   back, reload: () => show(S.cur.view, S.cur.params),
   cat: ({ id }) => push('list', { category: id }),
-  sort: ({ k }) => show('list', { ...S.list, sort: k, offset: 0 }),
-  more: guard(async () => { const l = S.list; const rows = await api('GET', `/businesses?${new URLSearchParams({ sort: l.sort, offset: l.offset + 20, limit: 20, ...(l.category ? { category: l.category } : {}), ...(l.q ? { q: l.q } : {}), ...(l.fav ? { fav: 1 } : {}) })}`); l.offset += 20; const btn = $('[data-a=more]'); btn.insertAdjacentHTML('beforebegin', rows.map(bizCard).join('')); if (rows.length < 20) btn.remove(); }),
+  allcats: (_d, el) => { document.querySelectorAll('#cats [data-more]').forEach((x) => { x.hidden = false; }); el.remove(); },
+  filt: ({ k }) => { const l = { ...S.list, offset: 0 }; if (k === 'open') l.open = l.open ? 0 : 1; else if (k === 'rate') l.minrating = l.minrating ? 0 : 4; else l.sort = k.slice(5); haptic(); show('list', l); },
+  resch: guard(async ({ id }) => { const r = S.bkRows.find((x) => x.id === Number(id)); S.biz = await api('GET', '/businesses/' + r.business_id); bookSheet({ id: r.service_id, name: r.service_name, price: r.price, duration_min: Math.round((r.end_ts - r.start_ts) / 60) }, null, r.id); }),
+  cal: ({ id }) => { const url = gcal(S.bkRows.find((x) => x.id === Number(id))); if (tg) tg.openLink(url); else window.open(url, '_blank'); },
+  closedDel: guard(async ({ d }) => { await api('DELETE', `/owner/businesses/${S.edit.business.id}/closed/${d}`); A.reload(); }),
+  more: guard(async () => { const l = S.list; l.offset += 20; const rows = await api('GET', '/businesses?' + listQS(l, l.offset)); const btn = $('[data-a=more]'); $('#glist').insertAdjacentHTML('beforeend', rows.map(bizCard).join('')); if (rows.length < 20) btn.remove(); }),
   biz: ({ id }) => push('biz', { id: Number(id) }),
   bizTab: ({ k }) => show('biz', { id: S.biz.id, tab: k }),
   fav: guard(async ({ id }, el, ev) => { ev.stopPropagation(); const r = await api('POST', '/favorites/' + id); haptic(); document.querySelectorAll(`[data-a=fav][data-id="${id}"]`).forEach((b) => { b.textContent = r.fav ? '❤️' : '🤍'; }); if (S.cur.view === 'favs' && !r.fav) A.reload(); }),
@@ -307,9 +334,10 @@ const A = {
   confirmBook: guard(async (_d, el) => {
     el.disabled = true;
     try {
-      const r = await api('POST', '/bookings', { business_id: S.biz.id, service_id: S.bk.svc.id, ts: S.bk.ts, note: $('#note').value });
+      const bk = S.bk;
+      const r = bk.res ? await api('POST', `/bookings/${bk.res}/reschedule`, { ts: bk.ts }) : (await api('POST', '/bookings', { business_id: S.biz.id, service_id: bk.svc.id, ts: bk.ts, note: $('#note').value })).booking;
       haptic('medium'); try { tg && tg.HapticFeedback.notificationOccurred('success'); } catch {}
-      openSheet(`<div class="empty"><span class="e">🎉</span><h2>${r.booking.status === 'confirmed' ? 'Bron tasdiqlandi!' : 'So\'rov yuborildi'}</h2>${esc(S.biz.name)}<br><b>${dmy(r.booking.start_ts)} · ${hhmm(r.booking.start_ts)}</b><br><span class="small">${r.booking.status === 'confirmed' ? '1 soat oldin eslatma yuboramiz ⏰' : 'Biznes tasdiqlagach xabar beramiz'}</span></div><button class="btn block" data-a="goBookings">📅 Bronlarim</button>`);
+      openSheet(`<div class="empty" style="padding-bottom:14px"><svg class="check" viewBox="0 0 52 52"><circle cx="26" cy="26" r="25"/><path d="M14 27l8 8 16-17"/></svg><h2 style="justify-content:center;margin:0 0 6px">${r.status === 'confirmed' ? (bk.res ? "Vaqt o'zgartirildi!" : 'Bron tasdiqlandi!') : "So'rov yuborildi"}</h2><b style="color:var(--text)">${esc(S.biz.name)}</b><div class="bigtime" style="color:var(--text);margin-top:6px">${hhmm(r.start_ts)} · ${dmy(r.start_ts)}</div><div class="small" style="margin-top:6px">${r.status === 'confirmed' ? '1 soat oldin eslatma yuboramiz ⏰' : 'Biznes tasdiqlagach xabar beramiz'}</div></div><button class="btn hero block" data-a="goBookings">📅 Bronlarim</button>`);
     } catch (e) { el.disabled = false; throw e; }
   }),
   goBookings: () => { closeSheet(); S.stack = []; S.tab = 'bookings'; show('bookings'); },
@@ -367,6 +395,7 @@ const F = {
     const hours = Array.from({ length: 7 }, (_, i) => ({ is_off: form['off' + i].checked, open: form['open' + i].value, close: form['close' + i].value, break_start: form['bs' + i].value || null, break_end: form['be' + i].value || null }));
     await api('PUT', `/owner/businesses/${form.dataset.id}/hours`, { hours }); toast('Ish vaqti saqlandi ✅');
   }),
+  closed: guard(async (d) => { await api('POST', `/owner/businesses/${S.edit.business.id}/closed`, { date: d.date }); A.reload(); }),
   reply: guard(async (d, form) => { await api('POST', `/owner/reviews/${form.dataset.id}/reply`, { reply: d.reply }); closeSheet(); A.reload(); }),
 };
 document.addEventListener('submit', (e) => {

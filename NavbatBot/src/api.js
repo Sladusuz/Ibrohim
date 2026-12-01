@@ -8,7 +8,7 @@ import { botUsername, applyPromotion } from './bot.js';
 import { nowSec, todayStr, addDays, dayStart, validDate, validHHMM, toMin } from './time.js';
 import {
   HttpError, getBusiness, computeSlots, createBooking, ownerSetStatus,
-  customerCancel, customerAttend, addReview,
+  customerCancel, customerAttend, addReview, reschedule,
 } from './booking.js';
 
 const fail = (s, m) => { throw new HttpError(s, m); };
@@ -48,16 +48,23 @@ function bizInput(b) {
 
 // ---------- So'rov shakllari ----------
 const SCORE = `((b.rating_sum + ${config.priorMean} * ${config.priorWeight}) / (b.rating_count + ${config.priorWeight}))`;
+const openNowSql = () => {
+  const t = nowSec(); const d = todayStr(t); const x = new Date((t + config.tzOffsetMin * 60) * 1000);
+  const hm = `${String(x.getUTCHours()).padStart(2, '0')}:${String(x.getUTCMinutes()).padStart(2, '0')}`;
+  const wd = (x.getUTCDay() + 6) % 7;
+  return `(EXISTS(SELECT 1 FROM work_hours w WHERE w.business_id=b.id AND w.weekday=${wd} AND w.is_off=0 AND w.open<='${hm}' AND w.close>'${hm}' AND NOT (w.break_start IS NOT NULL AND w.break_start<='${hm}' AND w.break_end>'${hm}')) AND NOT EXISTS(SELECT 1 FROM closed_dates cd WHERE cd.business_id=b.id AND cd.date='${d}'))`;
+};
 const LIST_SQL = (uid, now) => ({
   sql: `SELECT b.id,b.name,b.description,b.address,b.city,b.phone,b.emoji,b.category_id,b.rating_sum,b.rating_count,
   c.name AS cat_name, c.emoji AS cat_emoji, ${SCORE} AS score,
   CASE WHEN b.promoted_until>${now} THEN 1 ELSE 0 END AS promoted,
+  CASE WHEN ${openNowSql()} THEN 1 ELSE 0 END AS open_now,
   (SELECT MIN(price) FROM services s WHERE s.business_id=b.id AND s.is_active=1) AS min_price,
   EXISTS(SELECT 1 FROM favorites f WHERE f.business_id=b.id AND f.user_id=${uid}) AS is_fav
   FROM businesses b JOIN categories c ON c.id=b.category_id
   WHERE b.is_active=1 AND b.is_blocked=0 AND EXISTS(SELECT 1 FROM services s WHERE s.business_id=b.id AND s.is_active=1)`,
 });
-const shape = (r) => ({ ...r, rating: r.rating_count ? Math.round((r.rating_sum / r.rating_count) * 10) / 10 : null, promoted: !!r.promoted, is_fav: !!r.is_fav, rating_sum: undefined });
+const shape = (r) => ({ ...r, rating: r.rating_count ? Math.round((r.rating_sum / r.rating_count) * 10) / 10 : null, promoted: !!r.promoted, open_now: !!r.open_now, is_fav: !!r.is_fav, rating_sum: undefined });
 const like = (s) => `%${s.replace(/[\\%_]/g, (m) => '\\' + m)}%`;
 
 const router = express.Router();
@@ -95,7 +102,10 @@ router.get('/businesses', wrap((req) => {
   if (req.query.city) { where.push('b.city LIKE ? ESCAPE \'\\\''); args.push(like(String(req.query.city).slice(0, 60))); }
   if (req.query.q) { where.push('(b.name LIKE ? ESCAPE \'\\\' OR b.description LIKE ? ESCAPE \'\\\' OR b.address LIKE ? ESCAPE \'\\\' OR EXISTS(SELECT 1 FROM services s WHERE s.business_id=b.id AND s.is_active=1 AND s.name LIKE ? ESCAPE \'\\\'))'); const l = like(String(req.query.q).slice(0, 60)); args.push(l, l, l, l); }
   if (req.query.fav === '1') { where.push('EXISTS(SELECT 1 FROM favorites f WHERE f.business_id=b.id AND f.user_id=?)'); args.push(req.user.id); }
-  const sort = req.query.sort === 'new' ? 'b.id DESC' : req.query.sort === 'reviews' ? 'b.rating_count DESC, score DESC' : 'score DESC, b.rating_count DESC, b.id DESC';
+  if (req.query.open === '1') where.push(openNowSql());
+  const mr = Number(req.query.minrating);
+  if (mr >= 1 && mr <= 5) { where.push('(b.rating_count>0 AND b.rating_sum*1.0/b.rating_count>=?)'); args.push(mr); }
+  const sort = req.query.sort === 'price' ? 'min_price ASC' : req.query.sort === 'new' ? 'b.id DESC' : req.query.sort === 'reviews' ? 'b.rating_count DESC, score DESC' : 'score DESC, b.rating_count DESC, b.id DESC';
   const limit = Math.min(Math.max(parseInt(req.query.limit) || 20, 1), 50);
   const offset = Math.max(parseInt(req.query.offset) || 0, 0);
   const rows = db.prepare(`${sql}${where.length ? ' AND ' + where.join(' AND ') : ''} ORDER BY promoted DESC, ${sort} LIMIT ? OFFSET ?`).all(...args, limit, offset);
@@ -114,6 +124,7 @@ router.get('/businesses/:id', wrap((req) => {
     slot_step: b.slot_step, max_days_ahead: b.max_days_ahead, auto_confirm: !!b.auto_confirm, cancel_before_min: b.cancel_before_min,
     services: db.prepare('SELECT id,name,price,duration_min FROM services WHERE business_id=? AND is_active=1 ORDER BY price,id').all(bid),
     hours: db.prepare('SELECT weekday,is_off,open,close,break_start,break_end FROM work_hours WHERE business_id=? ORDER BY weekday').all(bid),
+    closed: db.prepare('SELECT date FROM closed_dates WHERE business_id=? AND date>=?').all(bid, todayStr()).map((r) => r.date),
     reviews: db.prepare(`SELECT r.rating,r.comment,r.reply,r.created_at,u.first_name FROM reviews r JOIN users u ON u.id=r.customer_id WHERE r.business_id=? ORDER BY r.id DESC LIMIT 30`).all(bid),
     dist: db.prepare('SELECT rating, COUNT(*) c FROM reviews WHERE business_id=? GROUP BY rating').all(bid),
   };
@@ -124,7 +135,7 @@ router.get('/businesses/:id/slots', wrap((req) => {
   if (!biz || !biz.is_active || biz.is_blocked) fail(404, 'Biznes topilmadi');
   const svc = db.prepare('SELECT * FROM services WHERE id=? AND business_id=? AND is_active=1').get(id(req.query.service), biz.id);
   if (!svc) fail(404, 'Xizmat topilmadi');
-  return computeSlots(biz, svc, String(req.query.date));
+  return computeSlots(biz, svc, String(req.query.date), Number(req.query.exclude) || 0);
 }));
 
 router.post('/favorites/:id', wrap((req) => {
@@ -141,11 +152,12 @@ router.post('/bookings', wrap((req) => {
   return { booking: b };
 }));
 router.get('/bookings', wrap((req) => db.prepare(`
-  SELECT k.id,k.business_id,k.service_name,k.price,k.start_ts,k.end_ts,k.status,k.note,b.name AS biz_name,b.emoji AS biz_emoji,b.address,b.phone AS biz_phone,b.cancel_before_min,
+  SELECT k.id,k.business_id,k.service_id,k.service_name,k.price,k.start_ts,k.end_ts,k.status,k.note,b.name AS biz_name,b.emoji AS biz_emoji,b.address,b.phone AS biz_phone,b.cancel_before_min,
   r.rating AS my_rating, r.comment AS my_comment
   FROM bookings k JOIN businesses b ON b.id=k.business_id LEFT JOIN reviews r ON r.booking_id=k.id
   WHERE k.customer_id=? ORDER BY k.start_ts DESC LIMIT 100`).all(req.user.id)));
 router.post('/bookings/:id/cancel', wrap((req) => { customerCancel(req.user, id(req.params.id)); return { ok: true }; }));
+router.post('/bookings/:id/reschedule', wrap((req) => ({ ok: true, ...reschedule(req.user, id(req.params.id), req.body.ts) })));
 router.post('/bookings/:id/attend', wrap((req) => ({ ok: true, came: customerAttend(req.user, id(req.params.id), !!req.body.came) })));
 router.post('/bookings/:id/review', wrap((req) => ({ ok: true, rating: addReview(req.user, id(req.params.id), req.body.rating, req.body.comment) })));
 
@@ -194,7 +206,22 @@ router.get('/owner/businesses/:id/full', wrap((req) => {
     services: db.prepare('SELECT * FROM services WHERE business_id=? AND is_active=1 ORDER BY id').all(b.id),
     hours: db.prepare('SELECT * FROM work_hours WHERE business_id=? ORDER BY weekday').all(b.id),
     reviews: db.prepare('SELECT r.id,r.rating,r.comment,r.reply,r.created_at,u.first_name FROM reviews r JOIN users u ON u.id=r.customer_id WHERE r.business_id=? ORDER BY r.id DESC LIMIT 50').all(b.id),
+    closed: db.prepare('SELECT date FROM closed_dates WHERE business_id=? AND date>=? ORDER BY date').all(b.id, todayStr()).map((r) => r.date),
   };
+}));
+
+router.post('/owner/businesses/:id/closed', wrap((req) => {
+  const b = owned(req); const date = String(req.body.date);
+  if (!validDate(date) || date < todayStr()) fail(400, "Sana noto'g'ri");
+  const n = db.prepare("SELECT COUNT(*) c FROM bookings WHERE business_id=? AND status IN ('pending','confirmed') AND start_ts>=? AND start_ts<?").get(b.id, dayStart(date), dayStart(date) + 86400).c;
+  if (n) fail(400, `Bu kunda ${n} ta faol bron bor. Avval ularni bekor qiling.`);
+  db.prepare('INSERT OR IGNORE INTO closed_dates(business_id,date) VALUES(?,?)').run(b.id, date);
+  return { ok: true };
+}));
+router.delete('/owner/businesses/:id/closed/:date', wrap((req) => {
+  const b = owned(req);
+  db.prepare('DELETE FROM closed_dates WHERE business_id=? AND date=?').run(b.id, String(req.params.date));
+  return { ok: true };
 }));
 
 function svcInput(b) {

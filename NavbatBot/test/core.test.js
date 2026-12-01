@@ -74,3 +74,19 @@ test('bekor qilish: boshqa odamning bronini bekor qilib bo\'lmaydi', () => {
   customerCancel(getUser.get(2), k.id);
   assert.equal(db.prepare('SELECT status FROM bookings WHERE id=?').get(k.id).status, 'cancelled');
 });
+
+test('dam olish kuni: slot yo\'q; ko\'chirish: yangi vaqt, band vaqt rad etiladi', async () => {
+  const { reschedule } = await import('../src/booking.js');
+  const d3 = addDays(todayStr(), 3);
+  db.prepare('INSERT INTO closed_dates(business_id,date) VALUES(1,?)').run(d3);
+  assert.deepEqual(computeSlots(biz(), svc, d3), []);
+  const d4 = addDays(todayStr(), 4);
+  const [s1, s2] = computeSlots(biz(), svc, d4);
+  const b = createBooking(getUser.get(3), { business_id: 1, service_id: 1, ts: s1.ts });
+  createBooking(getUser.get(2), { business_id: 1, service_id: 1, ts: s2.ts });
+  assert.throws(() => reschedule(getUser.get(3), b.id, s2.ts), (e) => e.status === 409);
+  const s5 = computeSlots(biz(), svc, d4, b.id).find((x) => x.time === '16:00');
+  reschedule(getUser.get(3), b.id, s5.ts);
+  assert.equal(db.prepare('SELECT start_ts FROM bookings WHERE id=?').get(b.id).start_ts, s5.ts);
+  assert.throws(() => reschedule(getUser.get(2), b.id, s5.ts), HttpError); // begona bron
+});

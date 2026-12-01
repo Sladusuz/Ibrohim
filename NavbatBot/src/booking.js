@@ -15,16 +15,17 @@ export function getBusiness(id) {
 }
 
 /** Bo'sh vaqtlar ro'yxati */
-export function computeSlots(biz, service, dateStr) {
+export function computeSlots(biz, service, dateStr, excludeId = 0) {
   if (!validDate(dateStr)) fail(400, "Sana noto'g'ri");
   const today = todayStr();
   if (dateStr < today || dateStr > addDays(today, biz.max_days_ahead)) return [];
+  if (db.prepare('SELECT 1 FROM closed_dates WHERE business_id=? AND date=?').get(biz.id, dateStr)) return [];
   const wh = db.prepare('SELECT * FROM work_hours WHERE business_id=? AND weekday=?').get(biz.id, weekday(dateStr));
   if (!wh || wh.is_off) return [];
   const base = dayStart(dateStr);
   const dayEnd = base + 86400;
-  const booked = db.prepare(`SELECT start_ts,end_ts FROM bookings WHERE business_id=? AND status IN ${ACTIVE} AND start_ts<? AND end_ts>?`)
-    .all(biz.id, dayEnd, base);
+  const booked = db.prepare(`SELECT start_ts,end_ts FROM bookings WHERE business_id=? AND status IN ${ACTIVE} AND id<>? AND start_ts<? AND end_ts>?`)
+    .all(biz.id, excludeId, dayEnd, base);
   const openM = toMin(wh.open), closeM = toMin(wh.close);
   const bs = wh.break_start ? toMin(wh.break_start) : null, be = wh.break_end ? toMin(wh.break_end) : null;
   const minStart = nowSec() + biz.min_notice_min * 60;
@@ -98,6 +99,30 @@ export function customerCancel(user, id) {
   if (b.start_ts - nowSec() < biz.cancel_before_min * 60) fail(400, `Boshlanishiga ${biz.cancel_before_min} daqiqadan kam qolganda bekor qilib bo'lmaydi. Biznes bilan bog'laning.`);
   db.prepare("UPDATE bookings SET status='cancelled', cancelled_by='customer' WHERE id=?").run(id);
   send(biz.owner_id, `❌ Mijoz bronni bekor qildi\n🏢 ${esc(biz.name)}\n✂️ ${esc(b.service_name)}\n🕒 ${fmtDateTime(b.start_ts)}`);
+}
+
+/** Bronni boshqa vaqtga ko'chirish */
+export function reschedule(user, id, ts) {
+  if (!Number.isInteger(ts)) fail(400, "Vaqt noto'g'ri");
+  const res = tx(() => {
+    const b = db.prepare('SELECT * FROM bookings WHERE id=? AND customer_id=?').get(id, user.id);
+    if (!b) fail(404, 'Bron topilmadi');
+    if (!['pending', 'confirmed'].includes(b.status)) fail(400, "Bu bronni ko'chirib bo'lmaydi");
+    const biz = getBusiness(b.business_id);
+    if (!biz.is_active || biz.is_blocked) fail(400, 'Biznes hozir bron qabul qilmaydi');
+    if (b.start_ts - nowSec() < biz.cancel_before_min * 60) fail(400, `Boshlanishiga ${biz.cancel_before_min} daqiqadan kam qolganda ko'chirib bo'lmaydi`);
+    const svc = db.prepare('SELECT * FROM services WHERE id=?').get(b.service_id);
+    const slot = computeSlots(biz, { ...svc, duration_min: Math.round((b.end_ts - b.start_ts) / 60) }, todayStr(ts), b.id).find((s) => s.ts === ts);
+    if (!slot || !slot.available) fail(409, "Bu vaqt band. Boshqa vaqtni tanlang.");
+    const end = ts + (b.end_ts - b.start_ts);
+    const clash = db.prepare(`SELECT 1 FROM bookings WHERE customer_id=? AND id<>? AND status IN ${ACTIVE} AND start_ts<? AND end_ts>?`).get(user.id, b.id, end, ts);
+    if (clash) fail(409, 'Bu vaqtda sizda boshqa bron bor');
+    const status = biz.auto_confirm ? 'confirmed' : 'pending';
+    db.prepare('UPDATE bookings SET start_ts=?, end_ts=?, status=?, reminded=0, ask_sent=0 WHERE id=?').run(ts, end, status, b.id);
+    return { old: b, biz, status, ts };
+  });
+  send(res.biz.owner_id, `🔄 <b>Bron ko'chirildi</b>\n🏢 ${esc(res.biz.name)}\n✂️ ${esc(res.old.service_name)}\n❌ ${fmtDateTime(res.old.start_ts)}\n✅ ${fmtDateTime(res.ts)}${res.status === 'pending' ? '\n⏳ Tasdiqlash kerak' : ''}`, { reply_markup: appButton('📋 Ochish', '?owner=1') });
+  return { status: res.status, start_ts: res.ts };
 }
 
 /** Mijoz "bordim / bormadim" javobi */

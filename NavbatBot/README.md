@@ -4,9 +4,11 @@ Biznes egalari xizmat, narx va ish vaqtini kiritadi — mijozlar kategoriya bo'y
 Bot + Mini App + API bitta Node.js serverda ishlaydi (SQLite, tashqi servis shart emas).
 
 ## Imkoniyatlar
-**Mijoz:** 17 kategoriya · qidiruv · saralash (reyting / sharhlar / yangi) · xizmat → sana → bo'sh vaqt → bron · sevimlilar · bronni bekor qilish · ulashish havolasi · eslatma (1 soat oldin) · bordimi/yo'qmi so'rovi · 1–5 baho + izoh.
+**Dizayn:** iOS uslubi — shisha tab bar, katta sarlavhalar, gradient muqovalar, iOS switch/segment, skeleton yuklanish, animatsiyali sheet, avtomatik qorong'u/yorug' rejim (Telegram mavzusiga mos).
 
-**Biznes egasi** (Profil → «Biznes rejimiga o'tish»; ilova har doim mijoz ko'rinishida ochiladi): bir nechta biznes · xizmatlar (narx, davomiylik) · haftalik ish vaqti + tanaffus · ish joylari soni (parallel xizmat) · avtomatik/qo'lda tasdiqlash · bronlarni tasdiqlash / keldi / kelmadi / bekor · sharhlarga javob · statistika (daromad, kelmaganlar, mashhur xizmatlar) · yangi bron haqida Telegram xabari · **reklama** (Telegram Stars bilan, ro'yxat tepasiga).
+**Mijoz:** 17 kategoriya · «hozir ochiq» va 4+ reyting filtri · bronni boshqa vaqtga **ko'chirish** · Google Kalendarga qo'shish · qidiruv · saralash (reyting / sharhlar / yangi) · xizmat → sana → bo'sh vaqt → bron · sevimlilar · bronni bekor qilish · ulashish havolasi · eslatma (1 soat oldin) · bordimi/yo'qmi so'rovi · 1–5 baho + izoh.
+
+**Biznes egasi** (Profil → «Biznes rejimiga o'tish»; ilova har doim mijoz ko'rinishida ochiladi): bir nechta biznes · xizmatlar (narx, davomiylik) · haftalik ish vaqti + tanaffus · bayram/dam olish kunlarini yopish · ish joylari soni (parallel xizmat) · avtomatik/qo'lda tasdiqlash · bronlarni tasdiqlash / keldi / kelmadi / bekor · sharhlarga javob · statistika (daromad, kelmaganlar, mashhur xizmatlar) · yangi bron haqida Telegram xabari · **reklama** (Telegram Stars bilan, ro'yxat tepasiga).
 
 **Reyting:** Bayes o'rtachasi `(yig'indi + 3.5·5)/(ovozlar + 5)` — baho yuqori **va** ovozlar ko'p bo'lsa yuqoriga chiqadi; 1 ta "5 yulduz" 100 ta "4.8" dan oshib ketmaydi. Reklama sotib olganlar har doim birinchi, «Reklama» belgisi bilan.
 

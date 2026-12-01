@@ -88,6 +88,10 @@ CREATE TABLE IF NOT EXISTS favorites(
   user_id INTEGER NOT NULL, business_id INTEGER NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
   PRIMARY KEY(user_id, business_id)
 );
+CREATE TABLE IF NOT EXISTS closed_dates(
+  business_id INTEGER NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+  date TEXT NOT NULL, PRIMARY KEY(business_id, date)
+);
 CREATE TABLE IF NOT EXISTS promotions(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   business_id INTEGER NOT NULL REFERENCES businesses(id),
