@@ -1,0 +1,2 @@
+Source: https://github.com/remotion-dev/claude-code-plugin
+License: MIT (as declared in the plugin manifest)
