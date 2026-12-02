@@ -15,5 +15,10 @@ Claude Code loads every folder here automatically in sessions opened on this rep
 | react-best-practices, composition-patterns, web-design-guidelines, react-view-transitions, deploy-to-vercel | github.com/vercel-labs/agent-skills | MIT |
 | accessibility, best-practices, core-web-vitals, performance, seo, web-quality-audit | github.com/addyosmani/web-quality-skills | MIT |
 | supabase, supabase-postgres-best-practices | github.com/supabase/agent-skills | MIT |
+| gsap-* (8) | github.com/greensock/gsap-skills (official) | MIT |
+| threejs-* (13) | github.com/cloudai-x/threejs-skills | MIT |
+| impeccable | github.com/pbakaus/impeccable | Apache 2.0 |
+| stripe-best-practices, stripe-docs | github.com/stripe/ai (official) | MIT |
+| shadcn | github.com/shadcn-ui/ui (official) | MIT |
 
 Windsor.ai, Instagram skills need their MCP servers (install the plugin) to actually run.
