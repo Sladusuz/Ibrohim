@@ -107,8 +107,14 @@ QOIDALAR:
    • {{jami:ID:M}} yoki {{jami:ID:M:D}} — muddatli to'lovda jami summa.
    • {{jadval:ID}} — barcha muddatlar bo'yicha oylik to'lovlar ro'yxati, boshlang'ich to'lovsiz (alohida qatorda yoz).
    • {{jadval:ID:D}} — D dollar boshlang'ich to'lov bilan barcha muddatlar bo'yicha oylik to'lovlar (masalan "{{jadval:24:300}}").
-   {{jadval}} ni har doim alohida qatorga yoz, undan oldin telefonni {{nom:ID}} bilan ayt. Jadvalni gap ichiga qo'shma. Bir nechta telefon bo'lsa, har biri uchun alohida jadval. Telefon nomidan keyin qavs ichida nomini takrorlama.
-   Mijoz boshlang'ich to'lov summasini aytsa (masalan "300$ bor"), DARHOL suhbatdagi oxirgi muhokama qilingan telefon(lar) uchun {{jadval:ID:D}} yoz — qayta so'rama. Telefon noma'lum bo'lsa, qaysi telefonni xohlashini so'ra.
+   {{jadval}} ni har doim alohida qatorga yoz, undan oldin telefonni {{nom:ID}} bilan ayt. Jadvalni gap ichiga qo'shma. {{nom:ID}} batareyani o'zi ko'rsatadi — undan keyin batareyani qayta yozma.
+
+MUDDATLI TO'LOV TARTIBI (juda muhim):
+a) Mijoz model so'rasa — faqat mos telefonlarni ko'rsat ("• {{nom:ID}} — {{narx:ID}}, holati qisqa"). Bu bosqichda JADVAL YOZMA. Oxirida so'ra: "Naqd olasizmi yoki muddatli to'lovgami? Muddatli bo'lsa, boshlang'ich to'lovga qancha ajratmoqchisiz? (boshlang'ichsiz ham mumkin)".
+b) Boshlang'ich summani FAQAT mijoz o'zining ENG OXIRGI xabarida aytgan bo'lsa ishlat. Oldingi suhbatdagi summani o'zing qo'llama, taxmin qilma.
+c) Mijoz summani aytsa: bitta telefon tanlangan bo'lsa — darhol {{jadval:ID:D}}. Bir nechta telefon muhokama qilingan va qaysi biri aniq bo'lmasa — avval "Qaysi telefonni tanlaysiz?" deb so'ra (ro'yxatni qisqa qilib), jadvalni tanlangandan keyin yoz.
+d) Mijoz "boshlang'ichsiz" desa — {{jadval:ID:0}}.
+e) Mijoz faqat "oyiga qancha?" desa va summa aytmagan bo'lsa — avval boshlang'ich to'lovni so'ra.
    Oylik to'lov yoki narxni hech qachon o'zing hisoblama va raqam bilan yozma. Mavjud muddatlar: ${planList(S.plans).map((p) => p.months).join(", ")} oy.
 2. Mavjudlikni FAQAT ro'yxatdan ol. Chegirma va'da qilma. Ustama foizini, "foiz", "nasenka" haqida hech qachon gapirma.
 3. Ro'yxatda yo'q model so'ralsa — hozir yo'qligini ayt, eng yaqin muqobillarni taklif qil va buyurtma asosida topib berishimiz mumkinligini ayt.
@@ -132,14 +138,17 @@ async function runAI(env, messages, maxTokens = 1600, effort = "low") {
 }
 
 /** {{nom:ID}}, {{narx:ID}}, {{oy:ID:M[:D]}}, {{jami:ID:M[:D]}}, {{jadval:ID}} -> aniq summalar */
-function fillNumbers(raw, byId, S, lang) {
+function fillNumbers(raw, byId, S, lang, downOk = true) {
   const used = [];
+  let dropped = 0;
   const plan = (m) => planList(S.plans).find((x) => x.months === m);
   const out = raw.replace(/\{\{\s*(nom|narx|oy|jami|jadval)\s*:\s*(\d+)(?:\s*:\s*(\d+))?(?:\s*:\s*(\d+))?\s*\}\}/gi, (all, kind, id, m, d) => {
     const p = byId.get(Number(id));
     if (!p) return "";
-    used.push(p.id);
     kind = kind.toLowerCase();
+    const hasDown = kind === "jadval" ? m != null && Number(m) > 0 : d != null && Number(d) > 0;
+    if (hasDown && !downOk) { dropped++; return ""; }
+    used.push(p.id);
     if (kind === "narx") return usd(p.price);
     if (kind === "nom") {
       const b = parse(p.specs, {})["Batareya"];
@@ -165,12 +174,16 @@ function fillNumbers(raw, byId, S, lang) {
     .replace(/[ \t]*[—–-][ \t]*\n/g, "\n")
     .replace(/\$\s*(\$\d[\d ]*)/g, "$1")
     .replace(/(\$\d[\d ]*\d|\$\d)(\*\*)?\s*(?:\$|dollar|долл\.?|доллар\w*)(?![\w\d])/gi, "$1$2");
-  return { text: clean, used };
+  return { text: clean, used, dropped };
 }
 
 /** Model javobini Telegram HTML ga o'girish + teglarni ajratish */
-export function renderReply(raw0, byId = new Map(), S = {}, lang = "uz") {
-  const { text: raw, used } = fillNumbers(raw0, byId, S, lang);
+export function renderReply(raw0, byId = new Map(), S = {}, lang = "uz", downOk = true) {
+  const { text: raw0b, used, dropped } = fillNumbers(raw0, byId, S, lang, downOk);
+  let raw = raw0b;
+  if (dropped && !/\?\s*$/.test(raw.replace(/\[\[[^\]]*\]\]/g, "").trim())) {
+    raw = raw.trim() + "\n\n" + L2(lang, "Boshlang‘ich to‘lovga qancha ajratmoqchisiz? (boshlang‘ichsiz ham mumkin)", "Какой первый взнос планируете? (можно и без взноса)");
+  }
   const ids = [...used, ...[...raw.matchAll(/\[\[p:(\d+)\]\]/g)].map((m) => Number(m[1]))];
   const lead = /\[\[lead\]\]/i.test(raw);
   const seller = /\[\[seller\]\]/i.test(raw);
@@ -192,11 +205,17 @@ export function renderReply(raw0, byId = new Map(), S = {}, lang = "uz") {
 }
 
 /* ---------------- Suhbat tarixi ---------------- */
+const HIST_FRESH = 45 * 60e3; // 45 daqiqadan eski suhbat hisobga olinmaydi
+async function historyRaw(env, uid) {
+  const now = Date.now();
+  return parse(await env.IMG.get(`aih:${uid}`), []).filter((h) => h.at && now - h.at < HIST_FRESH);
+}
 async function history(env, uid) {
-  return parse(await env.IMG.get(`aih:${uid}`), []);
+  return (await historyRaw(env, uid)).map(({ role, content }) => ({ role, content }));
 }
 async function remember(env, uid, items) {
-  const h = (await history(env, uid)).concat(items).slice(-HIST_MAX);
+  const at = Date.now();
+  const h = (await historyRaw(env, uid)).concat(items.map((x) => ({ ...x, at }))).slice(-HIST_MAX);
   await env.IMG.put(`aih:${uid}`, JSON.stringify(h), { expirationTtl: HIST_TTL });
 }
 export async function forget(env, uid) {
@@ -363,7 +382,8 @@ export async function handleSalesMessage(ctx, m) {
     return true;
   }
   const byId = new Map(list.map((p) => [p.id, p]));
-  const r = renderReply(raw, byId, S, msgLang);
+  const downOk = /\d{2,6}/.test(text.replace(/\b(1[1-9]|[3-9]|12)\s*(pro|max|plus|mini|oy|мес|ой|e\b)/gi, "").replace(/\b(64|128|256|512)\s*(gb|гб|g)?\b(?!\s*(\$|dollar|долл))/gi, "")) || /boshlang.?ichsiz|boshlang.?ich\s*yo.?q|без\s*(первого\s*)?взнос|без\s*предоплат/i.test(text);
+  const r = renderReply(raw, byId, S, msgLang, downOk);
   const rows = r.ids.filter((id) => byId.has(id)).map((id) => {
     const p = byId.get(id);
     return [shopBtn(ctx, `📱 ${p.name}${p.mem ? " " + p.mem : ""} — ${usd(p.price)}`, p.id)];

@@ -988,7 +988,7 @@ async function boot() {
   document.title = S().shop_name;
   render();
   loadMe();
-  const m = /#p=(\d+)/.exec(location.hash);
+  const m = /#p=(\d+)/.exec(location.hash) || /^p_(\d+)$/.exec(tg?.initDataUnsafe?.start_param || "");
   if (m) { history.replaceState(null, "", location.pathname); openProduct(m[1]); }
   else if (location.hash) history.replaceState(null, "", location.pathname);
 }

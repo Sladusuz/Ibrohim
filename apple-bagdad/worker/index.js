@@ -108,6 +108,7 @@ const RU = {
   "{m} oy": "{m} мес.",
   "Katalogni ochish uchun pastdagi tugmani bosing 👇": "Нажмите кнопку ниже, чтобы открыть каталог 👇",
   "🛍 Do‘konni ochish": "🛍 Открыть магазин",
+  "😔 Bu telefon allaqachon sotilgan. Mavjud telefonlarni ko‘ring 👇": "😔 Этот телефон уже продан. Посмотрите доступные 👇",
   "📢 Kanal": "📢 Канал",
   "💬 Sotuvchi": "💬 Продавец",
   "🌐 Tilni tanlang:": "🌐 Выберите язык:",
@@ -376,7 +377,49 @@ async function silentAdminNote(env, text) {
  * post = { id, text, date, photos:[{url}|{file_id}], mgid }
  * Natija: "added" | "updated" | "sold" | "same" | "skip"
  */
-async function syncPost(env, ch, post, { notify = true, ctx = null } = {}) {
+/* ---- Kanal postiga "Do'konda ko'rish" tugmasi (to'g'ridan-to'g'ri mahsulotga) ---- */
+let BOT_ME = null;
+async function botMe(env) {
+  if (!BOT_ME) {
+    const r = await tg(env, "getMe", {});
+    if (r.ok) BOT_ME = r.result;
+  }
+  return BOT_ME || {};
+}
+async function ensurePostButton(env, ch, msgId, pid, sold, ctx) {
+  const key = `pbtn:${ch}:${msgId}`;
+  const me = await botMe(env);
+  if (!me.username) return;
+  const mode = me.has_main_web_app ? "startapp" : "start";
+  const want = sold ? "sold" : `${mode}:${pid}`;
+  const cur = await env.IMG.get(key);
+  if (cur === want || cur === "x") return;
+  if (!cur && sold) return; // tugma hech qachon qo'yilmagan sotilgan post — tegmaymiz
+  if (ctx) {
+    if ((ctx.btn ?? 8) <= 0) return; // bitta sinxronlashda ko'pi bilan 8 ta tahrir
+    ctx.btn = (ctx.btn ?? 8) - 1;
+  }
+  const url = `https://t.me/${me.username}?${mode}=p_${pid}`;
+  const markup = { inline_keyboard: sold ? [] : [[{ text: "🛍 Do‘konda ko‘rish va buyurtma berish", url }]] };
+  const r = await tg(env, "editMessageReplyMarkup", { chat_id: "@" + ch, message_id: msgId, reply_markup: markup });
+  const desc = r.description || "";
+  if (r.ok || /not modified/i.test(desc)) await env.IMG.put(key, want);
+  else if (r.error_code === 400) {
+    console.log("post btn", msgId, desc);
+    await env.IMG.put(key, "x", { expirationTtl: 7 * 86400 }); // albom va h.k. — bir hafta qayta urinmaymiz
+  }
+}
+
+async function syncPost(env, ch, post, opts = {}) {
+  const r = await syncPost0(env, ch, post, opts);
+  if (r !== "skip" || post.text) {
+    const p = await env.DB.prepare("SELECT id,active FROM products WHERE src=?").bind(`tg:${ch}:${post.id}`).first();
+    if (p) await ensurePostButton(env, ch, post.id, p.id, !p.active, opts.ctx).catch((e) => console.log("post btn", e.message));
+  }
+  return r;
+}
+
+async function syncPost0(env, ch, post, { notify = true, ctx = null } = {}) {
   const src = `tg:${ch}:${post.id}`;
   const d = parsePost(post.text);
   const sold = isSold(post.text);
@@ -485,7 +528,7 @@ async function handleChannelPost(env, msg, edited = false) {
     if (post.mgid && photo.length && !edited) await attachAlbumPhoto(env, post);
     return;
   }
-  await syncPost(env, ch, post);
+  await syncPost(env, ch, post, { ctx: { btn: 2 } });
 }
 
 /** Kanal sahifasini o'qib, katalogni yangilash (cron va admin tugmasi) */
@@ -1187,6 +1230,10 @@ async function handleUpdate(env, u, origin) {
   }
   // /start p_12 — ulashilgan mahsulot havolasi
   const deep = /^\/start\s+p_(\d+)/.exec(t);
+  if (deep && !(await env.DB.prepare("SELECT 1 FROM products WHERE id=? AND active=1").bind(Number(deep[1])).first())) {
+    await tg(env, "sendMessage", { chat_id: chat, text: L(lang, "😔 Bu telefon allaqachon sotilgan. Mavjud telefonlarni ko‘ring 👇"), reply_markup: { inline_keyboard: [[{ text: L(lang, "🛍 Do‘konni ochish"), web_app: { url: appUrl(env, origin) + `?lang=${lang}` } }]] } });
+    return;
+  }
   if (deep) {
     const p = await env.DB.prepare("SELECT * FROM products WHERE id=? AND active=1").bind(Number(deep[1])).first();
     if (p) {
