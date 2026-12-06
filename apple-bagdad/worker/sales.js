@@ -172,8 +172,9 @@ function fillNumbers(raw, byId, S, lang, downOk = true) {
   });
   const clean = out
     .replace(/[ \t]*[—–-][ \t]*\n/g, "\n")
-    .replace(/\$\s*(\$\d[\d ]*)/g, "$1")
-    .replace(/(\$\d[\d ]*\d|\$\d)(\*\*)?\s*(?:\$|dollar|долл\.?|доллар\w*)(?![\w\d])/gi, "$1$2");
+    // AI "$" ni o'zi qo'shib yuborsa: "$900 $" yoki "900 $ $" -> "900 $"
+    .replace(/\$[ \t]*(\*\*)?(\d[\d ]*\u00a0\$)/g, "$1$2")
+    .replace(/(\d\u00a0\$)(\*\*)?[ \t]*(?:\$|dollar|долл\.?|доллар\w*)(?![\w\d])/gi, "$1$2");
   return { text: clean, used, dropped };
 }
 

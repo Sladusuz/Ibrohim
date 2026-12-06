@@ -285,7 +285,7 @@ main { padding: 0 0 calc(96px + var(--safe-b)); }
 .down { margin-top: 18px; }
 .down-in { display: flex; align-items: center; gap: 10px; }
 .money { flex: 1; min-width: 0; display: flex; align-items: center; height: 50px; border-radius: 14px; padding: 0 14px; background: rgba(0,0,0,.25); border: 1px solid var(--line-2); }
-.money span { color: var(--text-3); font-size: 18px; margin-right: 4px; }
+.money span { color: var(--text-3); font-size: 18px; margin-left: 4px; }
 .money input { flex: 1; width: 100%; min-width: 0; border: 0; outline: 0; background: none; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
 .money:focus-within { border-color: rgba(159, 203, 255, 0.55); }
 .pctbox { font-size: 13px; color: var(--text-2); width: 56px; text-align: right; }

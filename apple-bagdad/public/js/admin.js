@@ -183,7 +183,7 @@ function viewCustomers() {
       <div class="cm"><b>${esc(x.name)}${x.verified ? ` <i class="vb" title="Telegram raqami tasdiqlangan">${ic("check", "xs")}</i>` : ""}</b>
         <a class="num" href="tel:${esc(x.phone)}">${esc(x.phone_view)}</a>
         <small>${x.username ? `<a href="https://t.me/${esc(x.username)}">@${esc(x.username)}</a> · ` : `<a href="tg://user?id=${x.tg_id}">Telegram</a> · `}${d(x.created_at)} · ${x.lang === "ru" ? "RU" : "UZ"}</small></div>
-      <div class="co">${x.orders ? `<b>${x.orders}</b><span>buyurtma</span>${x.spent ? `<em>$${Math.round(x.spent).toLocaleString("ru-RU")}</em>` : ""}` : `<span>buyurtma yo‘q</span>`}</div>
+      <div class="co">${x.orders ? `<b>${x.orders}</b><span>buyurtma</span>${x.spent ? `<em>${usd(x.spent)}</em>` : ""}` : `<span>buyurtma yo‘q</span>`}</div>
     </div>`).join("")}</div>`
     : `<div class="empty"><div class="ic">${ic("user")}</div><h3>${q ? "Topilmadi" : "Hali mijoz yo‘q"}</h3><p>Mijozlar do‘konda ro‘yxatdan o‘tganda shu yerda ko‘rinadi.</p></div>`}`;
 }
@@ -384,7 +384,7 @@ function delta(a, b, period) {
   return `<span class="dl ${d > 0 ? "up" : d < 0 ? "dn" : ""}" title="${PREV_TXT[period]} nisbatan">${d > 0 ? "▲" : d < 0 ? "▼" : "•"} ${Math.abs(d)}%</span>`;
 }
 const pctOf = (a, b) => (b ? Math.round((a / b) * 100) : 0);
-const short$ = (v) => (v >= 1e6 ? "$" + (v / 1e6).toFixed(1) + "M" : v >= 1e4 ? "$" + Math.round(v / 1e3) + "k" : usd(v));
+const short$ = (v) => (v >= 1e6 ? (v / 1e6).toFixed(1) + "M\u00a0$" : v >= 1e4 ? Math.round(v / 1e3) + "k\u00a0$" : usd(v));
 const fmtAt = (t, period) => {
   const d = new Date(t);
   const hm = d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });

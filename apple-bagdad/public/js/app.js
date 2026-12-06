@@ -169,7 +169,7 @@ function tiles() {
 
 function budgets() {
   const all = products();
-  const rows = [["0-300", "$300 gacha", "Hamyonbop"], ["300-600", "$300 – 600", "Eng ko‘p tanlanadi"], ["600-0", "$600 dan", "Flagmanlar"]]
+  const rows = [["0-300", "300 $ gacha", "Hamyonbop"], ["300-600", "300 – 600 $", "Eng ko‘p tanlanadi"], ["600-0", "600 $ dan", "Flagmanlar"]]
     .map(([k, l, d]) => { const [a, b] = k.split("-").map(Number); return [k, l, d, all.filter((p) => p.price >= a && (!b || p.price < b)).length]; })
     .filter((r) => r[3]);
   if (rows.length < 2) return "";
@@ -221,7 +221,7 @@ function catalogList(f = st.f) {
   if (st.q) list = list.filter((p) => matchQ(p, st.q));
   return sorted(list);
 }
-const PRICES = [["0-300", "$300 gacha"], ["300-600", "$300 – 600"], ["600-1000", "$600 – 1000"], ["1000-0", "$1000 dan yuqori"]];
+const PRICES = [["0-300", "300 $ gacha"], ["300-600", "300 – 600 $"], ["600-1000", "600 – 1000 $"], ["1000-0", "1000 $ dan yuqori"]];
 const filterCount = (f) => [f.mem, f.cond, f.price, f.bat].filter(Boolean).length;
 function filterOpts() {
   const all = products();
@@ -282,7 +282,7 @@ function calcBlock(price, pay, scope) {
   return `<div class="lbl" style="margin-top:4px"><span>${T("Muddatni tanlang")}</span><span>${T("Oylik to‘lov")}</span></div>
     <div class="terms">${pl.map((x) => `<button class="term ${x.months === plan.months ? "on" : ""}" data-act="term" data-scope="${scope}" data-id="${x.months}"><b>${T("{n} oy", { n: x.months })}</b><em class="num" data-c="tm" data-m="${x.months}" data-p="${x.pct}">${usd(calcInstallment(price, pay.down, x.months, x.pct).monthly)}</em></button>`).join("")}</div>
     <div class="lbl"><span>${T("Boshlang‘ich to‘lov")}</span><span class="num">${lim.min > 0 ? T("kamida {x}", { x: usd(lim.min) }) : T("ixtiyoriy")}</span></div>
-    <div class="down-in"><label class="money"><span>$</span><input class="num" data-down="${scope}" type="text" inputmode="numeric" value="${c.down}" autocomplete="off"></label><div class="pctbox num" data-c="pct">${pct}%</div></div>
+    <div class="down-in"><label class="money"><input class="num" data-down="${scope}" type="text" inputmode="numeric" value="${c.down}" autocomplete="off"><span>$</span></label><div class="pctbox num" data-c="pct">${pct}%</div></div>
     <input type="range" data-range="${scope}" data-price="${price}" data-plan="${plan.months}:${plan.pct}" min="${lim.min}" max="${lim.max}" step="${price > 3000 ? 10 : 5}" value="${c.down}" style="--v:${lim.max > lim.min ? ((c.down - lim.min) / (lim.max - lim.min)) * 100 : 0}%">
     ${quick.length ? `<div class="quick">${quick.map((v) => `<button class="${v === c.down ? "on" : ""}" data-act="down" data-scope="${scope}" data-id="${v}">${v === 0 ? T("Boshlang‘ichsiz") : Math.round((v / price) * 100) + "%"}</button>`).join("")}</div>` : ""}
     <div class="summary">
@@ -310,7 +310,7 @@ function viewCalc() {
     <div class="card2">
       <h3>${ic("calc", "s")}${T("2. To‘lovni hisoblang")}</h3>
       ${p ? `<div class="mini" style="margin-bottom:6px"><img src="${esc(img(p))}" alt=""><div><div class="t">${esc(p.name)}</div><div class="s num">${esc(p.mem || "")} · ${usd(p.price)}</div></div></div>`
-        : `<div class="field" style="margin:0 0 16px"><label>${T("Telefon narxi ($)")}</label><div class="money"><span>$</span><input class="num" id="kprice" type="text" inputmode="numeric" value="${k.price}"></div></div>`}
+        : `<div class="field" style="margin:0 0 16px"><label>${T("Telefon narxi ($)")}</label><div class="money"><input class="num" id="kprice" type="text" inputmode="numeric" value="${k.price}"><span>$</span></div></div>`}
       <div id="calc-k">${calcBlock(price, k, "k")}</div>
       ${p ? `<button class="btn primary block" style="margin-top:16px" data-act="k-order">${ic("bag", "s")}${T("Shu telefonga buyurtma berish")}</button>` : `<button class="btn ghost block" style="margin-top:16px" data-act="seller">${ic("send", "s")}${T("Sotuvchiga yozish")}</button>`}
     </div>`;

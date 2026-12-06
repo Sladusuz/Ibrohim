@@ -51,7 +51,7 @@ export function fromMonthly(price, plans, s = {}) {
   return calcInstallment(price, min, longest.months, longest.pct).monthly;
 }
 
-export const usd = (n) => "$" + Math.round(Number(n) || 0).toLocaleString("en-US").replace(/,/g, " ");
+export const usd = (n) => Math.round(Number(n) || 0).toLocaleString("en-US").replace(/,/g, " ") + "\u00a0$";
 export const som = (n, rate) =>
   rate > 0 ? Math.round(((Number(n) || 0) * rate) / 1000) * 1000 : 0;
 export const fmtSom = (n) => Math.round(n).toLocaleString("en-US").replace(/,/g, " ") + " so‘m";

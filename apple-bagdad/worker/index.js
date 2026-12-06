@@ -1153,7 +1153,7 @@ async function sendWelcome(env, origin, S, chat, from, lang) {
 }
 
 /* ---------------- Telegram Business: AI egasining shaxsiy profilida ---------------- */
-const BIZ_PAUSE = 2 * 3600; // egasi o'zi yozsa — shu chatda AI 2 soat jim turadi
+const BIZ_PAUSE = 3600; // egasi o'zi yozsa — shu chatda AI 2 soat jim turadi
 async function handleBusiness(env, u, origin, S) {
   if (u.business_connection) {
     const c = u.business_connection;
@@ -1163,7 +1163,7 @@ async function handleBusiness(env, u, origin, S) {
     const text = !c.is_enabled
       ? `⏸ <b>AI-sotuvchi profilingizdan uzildi.</b>\nMijozlarga endi o‘zingiz javob berasiz.`
       : canReply
-        ? `✅ <b>AI-sotuvchi profilingizga ulandi, ${name}!</b>\n\nEndi mijozlar sizga yozsa, AI sizning nomingizdan javob beradi: telefonlar, narxlar, muddatli to‘lov hisobi.\n\n• Chatga o‘zingiz yozsangiz — AI o‘sha chatda 2 soat jim turadi.\n• Xarid qilmoqchi mijoz bo‘lsa — shu yerga 🔥 xabar keladi.\n• Vaqtincha o‘chirish: /ai_off, yoqish: /ai_on`
+        ? `✅ <b>AI-sotuvchi profilingizga ulandi, ${name}!</b>\n\nEndi mijozlar sizga yozsa, AI sizning nomingizdan javob beradi: telefonlar, narxlar, muddatli to‘lov hisobi.\n\n• Chatga o‘zingiz yozsangiz — AI o‘sha chatda 1 soat jim turadi (/ai_on — darhol qayta yoqadi).\n• Xarid qilmoqchi mijoz bo‘lsa — shu yerga 🔥 xabar keladi.\n• Vaqtincha o‘chirish: /ai_off, yoqish: /ai_on`
         : `⚠️ Bot profilingizga ulandi, lekin <b>«Xabarlarga javob berish»</b> ruxsati yoqilmagan.\nTelegram → Sozlamalar → Telegram Business → Chat-botlar → ruxsatni yoqing.`;
     await tg(env, "sendMessage", { chat_id: c.user_chat_id, text, parse_mode: "HTML" });
     return;
@@ -1266,8 +1266,13 @@ async function handleUpdate(env, u, origin) {
     if (a) {
       const off = t.startsWith("/ai_off");
       if (off) await env.IMG.put("bizoff", "1");
-      else await env.IMG.delete("bizoff");
-      return tg(env, "sendMessage", { chat_id: chat, text: off ? "⏸ AI-sotuvchi shaxsiy profilingizda vaqtincha o‘chirildi. Yoqish: /ai_on" : "▶️ AI-sotuvchi shaxsiy profilingizda yana ishlayapti." });
+      else {
+        await env.IMG.delete("bizoff");
+        // barcha chatlardagi "egasi yozgani uchun" pauzani ham bekor qilamiz
+        const ls = await env.IMG.list({ prefix: "bizp:" });
+        await Promise.all(ls.keys.map((k) => env.IMG.delete(k.name)));
+      }
+      return tg(env, "sendMessage", { chat_id: chat, text: off ? "⏸ AI-sotuvchi shaxsiy profilingizda vaqtincha o‘chirildi. Yoqish: /ai_on" : "▶️ AI-sotuvchi shaxsiy profilingizda yana ishlayapti (barcha chatlarda pauza ham olib tashlandi)." });
     }
   }
   if (t.startsWith("/hisobot") || t.startsWith("/panel")) {
