@@ -71,6 +71,67 @@ async function tg(env, method, body) {
   }
 }
 
+/* ---------------- Tillar (uz / ru) ---------------- */
+const RU = {
+  "Noto‘g‘ri so‘rov": "Неверный запрос",
+  "Do‘konni Telegram orqali oching": "Откройте магазин через Telegram",
+  "Ism va telefon raqamini to‘ldiring": "Укажите имя и номер телефона",
+  "Bu mahsulot sotuvda yo‘q": "Этого товара нет в продаже",
+  "Bunday muddat mavjud emas": "Такого срока нет",
+  "Boshlang‘ich to‘lov kamida {v} bo‘lishi kerak": "Первый взнос — не менее {v}",
+  "Boshlang‘ich to‘lov {v} dan oshmasin": "Первый взнос — не более {v}",
+  "Telefoningiz modelini yozing": "Укажите модель вашего телефона",
+  "Juda ko‘p so‘rov. Birozdan so‘ng urinib ko‘ring.": "Слишком много запросов. Попробуйте чуть позже.",
+  "Topilmadi": "Не найдено",
+  "✅ Buyurtmangiz tasdiqlandi! Tez orada siz bilan bog‘lanamiz.": "✅ Ваш заказ подтверждён! Скоро мы с вами свяжемся.",
+  "📦 Buyurtmangiz topshirildi. Xaridingiz uchun rahmat! 🍏": "📦 Заказ выдан. Спасибо за покупку! 🍏",
+  "❌ Buyurtmangiz bekor qilindi. Savollar bo‘lsa, biz bilan bog‘laning.": "❌ Ваш заказ отменён. Если есть вопросы — свяжитесь с нами.",
+  "Buyurtma": "Заказ",
+  "Muddatli: {t} oy": "Рассрочка: {t} мес.",
+  "Boshlang‘ich": "Первый взнос",
+  "Oylik": "Ежемесячно",
+  "Jami": "Итого",
+  "Naqd": "Наличные",
+  "✅ Buyurtmangiz #{id} qabul qilindi!": "✅ Ваш заказ #{id} принят!",
+  "Sotuvchi tez orada siz bilan bog‘lanadi.": "Продавец скоро свяжется с вами.",
+  "🔄 Trade-in so‘rovingiz #{id} qabul qilindi!\nSotuvchi telefoningizni baholab, siz bilan bog‘lanadi.": "🔄 Ваша заявка на Trade-in #{id} принята!\nПродавец оценит ваш телефон и свяжется с вами.",
+  "Assalomu alaykum": "Здравствуйте",
+  "Siz ishonch bilan tanlaydigan manzil": "Место, которое выбирают с доверием",
+  "📱 iPhone 11 dan iPhone 17 Pro Max gacha deyarli barcha modellar": "📱 Почти все модели — от iPhone 11 до iPhone 17 Pro Max",
+  "✅ IMEI ro‘yxatdan o‘tgan, holati tekshirilgan telefonlar": "✅ Телефоны с регистрацией IMEI и проверенным состоянием",
+  "🔄 Trade-in — eski telefoningizni yangisiga almashtiring": "🔄 Trade-in — обменяйте старый телефон на новый",
+  "💳 Muddatli to‘lov": "💳 Рассрочка",
+  "{m} oy": "{m} мес.",
+  "Katalogni ochish uchun pastdagi tugmani bosing 👇": "Нажмите кнопку ниже, чтобы открыть каталог 👇",
+  "🛍 Do‘konni ochish": "🛍 Открыть магазин",
+  "📢 Kanal": "📢 Канал",
+  "💬 Sotuvchi": "💬 Продавец",
+  "🌐 Tilni tanlang:": "🌐 Выберите язык:",
+  "Manzil": "Адрес",
+  "Telefon": "Телефон",
+  "Ish vaqti": "Время работы",
+  "Batafsil ko‘rish va muddatli to‘lovni hisoblash uchun tugmani bosing 👇": "Нажмите кнопку, чтобы посмотреть подробности и рассчитать рассрочку 👇",
+  "📱 Ko‘rish va buyurtma berish": "📱 Смотреть и заказать",
+  "Do‘kon": "Магазин",
+  "Do‘konni ochish": "Открыть магазин",
+  "Manzil va aloqa": "Адрес и контакты",
+  "Tilni o‘zgartirish": "Сменить язык",
+  "✅ Til: O‘zbekcha": "✅ Язык: Русский",
+};
+const RU_LANGS = new Set(["ru", "be", "kk", "ky", "tg", "uk"]);
+const langOf = (code) => (RU_LANGS.has(String(code || "").slice(0, 2).toLowerCase()) ? "ru" : "uz");
+const L = (lang, s, vars) => {
+  let t = lang === "ru" ? RU[s] ?? s : s;
+  if (vars) t = t.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? "");
+  return t;
+};
+const reqLang = (req) => (req.headers.get("x-lang") === "ru" ? "ru" : "uz");
+async function userLang(env, from) {
+  const saved = from?.id ? await env.IMG.get("lang:" + from.id).catch(() => null) : null;
+  return saved === "ru" || saved === "uz" ? saved : langOf(from?.language_code);
+}
+const saveLang = (env, id, lang) => (id && (lang === "ru" || lang === "uz") ? env.IMG.put("lang:" + id, lang).catch(() => {}) : null);
+
 async function verifyInitData(env, initData) {
   if (!initData || !env.BOT_TOKEN) return null;
   const p = new URLSearchParams(initData);
@@ -704,25 +765,27 @@ async function notifyAdmins(env, text, extra = {}) {
   return results.length;
 }
 
-async function orderGuard(env, req, user) {
+async function orderGuard(env, req, user, lang = "uz") {
   const key = user ? `ord:u:${user.id}` : `ord:ip:${req.headers.get("cf-connecting-ip") || "x"}`;
   const max = user ? 8 : 3;
-  if (await rateLimited(env, key, max, 36e5)) return "Juda ko‘p so‘rov. Birozdan so‘ng urinib ko‘ring.";
+  if (await rateLimited(env, key, max, 36e5)) return L(lang, "Juda ko‘p so‘rov. Birozdan so‘ng urinib ko‘ring.");
   await bump(env, key, false, 36e5);
   return null;
 }
 
 async function createOrder(env, req) {
+  const lang = reqLang(req);
+  const E = (m, st, v) => err(L(lang, m, v), st);
   const b = await req.json().catch(() => null);
-  if (!b) return err("Noto‘g‘ri so‘rov");
+  if (!b) return E("Noto‘g‘ri so‘rov");
   const user = await verifyInitData(env, req.headers.get("x-init-data"));
-  if (!user && env.REQUIRE_TELEGRAM === "1") return err("Do‘konni Telegram orqali oching", 401);
+  if (!user && env.REQUIRE_TELEGRAM === "1") return E("Do‘konni Telegram orqali oching", 401);
   const name = str(b.name, 100), phone = str(b.phone, 30), note = str(b.note, 300);
-  if (!name || phone.replace(/\D/g, "").length < 9) return err("Ism va telefon raqamini to‘ldiring");
+  if (!name || phone.replace(/\D/g, "").length < 9) return E("Ism va telefon raqamini to‘ldiring");
   const pid = Number(b.product_id ?? b.items?.[0]?.id);
   const p = await env.DB.prepare("SELECT p.*, c.name AS cat FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.active=1 AND p.id=?").bind(pid).first();
-  if (!p) return err("Bu mahsulot sotuvda yo‘q");
-  const limited = await orderGuard(env, req, user);
+  if (!p) return E("Bu mahsulot sotuvda yo‘q");
+  const limited = await orderGuard(env, req, user, lang);
   if (limited) return err(limited, 429);
 
   const S = await getSettings(env);
@@ -730,14 +793,15 @@ async function createOrder(env, req) {
   let pay = "cash", term = null, monthly = null, down = null, total = p.price, extra = {};
   if (b.pay?.type === "installment") {
     const plan = planList(S.plans).find((x) => x.months === Number(b.pay.term));
-    if (!plan) return err("Bunday muddat mavjud emas");
+    if (!plan) return E("Bunday muddat mavjud emas");
     const lim = downLimits(p.price, S);
     const d = Math.round(num(b.pay.down));
-    if (d < lim.min) return err(`Boshlang‘ich to‘lov kamida ${usd(lim.min)} bo‘lishi kerak`);
-    if (d > lim.max) return err(`Boshlang‘ich to‘lov ${usd(lim.max)} dan oshmasin`);
+    if (d < lim.min) return E("Boshlang‘ich to‘lov kamida {v} bo‘lishi kerak", 400, { v: usd(lim.min) });
+    if (d > lim.max) return E("Boshlang‘ich to‘lov {v} dan oshmasin", 400, { v: usd(lim.max) });
     const c = calcInstallment(p.price, d, plan.months, plan.pct);
     pay = "installment"; term = plan.months; monthly = c.monthly; down = c.down; total = c.total; extra = { pct: plan.pct };
   }
+  extra.lang = lang;
   const r = await env.DB.prepare(
     "INSERT INTO orders(created_at,tg_id,tg_user,name,phone,note,items,total,pay,term,monthly,status,down,kind,extra) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
   )
@@ -746,27 +810,30 @@ async function createOrder(env, req) {
   const o = await env.DB.prepare("SELECT * FROM orders WHERE id=?").bind(r.meta.last_row_id).first();
   await notifyAdminsOrder(env, o);
   if (user) {
+    saveLang(env, user.id, lang);
     const payTxt = pay === "installment"
-      ? `💳 Muddatli: ${term} oy\n• Boshlang‘ich: ${usd(down)}\n• Oylik: ${usd(monthly)}\n• Jami: ${usd(total)}`
-      : `💵 Naqd: ${usd(total)}`;
+      ? `💳 ${L(lang, "Muddatli: {t} oy", { t: term })}\n• ${L(lang, "Boshlang‘ich")}: ${usd(down)}\n• ${L(lang, "Oylik")}: ${usd(monthly)}\n• ${L(lang, "Jami")}: ${usd(total)}`
+      : `💵 ${L(lang, "Naqd")}: ${usd(total)}`;
     await tg(env, "sendMessage", {
       chat_id: user.id,
-      text: `✅ Buyurtmangiz #${o.id} qabul qilindi!\n\n📱 ${item.name}${item.mem ? " · " + item.mem : ""}\n${payTxt}\n\nSotuvchi tez orada siz bilan bog‘lanadi.\n📞 ${S.phone_view}`,
+      text: `${L(lang, "✅ Buyurtmangiz #{id} qabul qilindi!", { id: o.id })}\n\n📱 ${item.name}${item.mem ? " · " + item.mem : ""}\n${payTxt}\n\n${L(lang, "Sotuvchi tez orada siz bilan bog‘lanadi.")}\n📞 ${S.phone_view}`,
     });
   }
   return J({ id: o.id, total, monthly, pay, term, down });
 }
 
 async function createTradein(env, req) {
+  const lang = reqLang(req);
+  const E = (m, st, v) => err(L(lang, m, v), st);
   const b = await req.json().catch(() => null);
-  if (!b) return err("Noto‘g‘ri so‘rov");
+  if (!b) return E("Noto‘g‘ri so‘rov");
   const user = await verifyInitData(env, req.headers.get("x-init-data"));
-  if (!user && env.REQUIRE_TELEGRAM === "1") return err("Do‘konni Telegram orqali oching", 401);
+  if (!user && env.REQUIRE_TELEGRAM === "1") return E("Do‘konni Telegram orqali oching", 401);
   const name = str(b.name, 100), phone = str(b.phone, 30), note = str(b.note, 300);
-  const extra = { model: str(b.model, 60), mem: str(b.mem, 20), battery: str(b.battery, 3).replace(/\D/g, ""), cond: str(b.cond, 30), box: str(b.box, 20), want: str(b.want, 120) };
-  if (!extra.model) return err("Telefoningiz modelini yozing");
-  if (!name || phone.replace(/\D/g, "").length < 9) return err("Ism va telefon raqamini to‘ldiring");
-  const limited = await orderGuard(env, req, user);
+  const extra = { model: str(b.model, 60), mem: str(b.mem, 20), battery: str(b.battery, 3).replace(/\D/g, ""), cond: str(b.cond, 30), box: str(b.box, 20), want: str(b.want, 120), lang };
+  if (!extra.model) return E("Telefoningiz modelini yozing");
+  if (!name || phone.replace(/\D/g, "").length < 9) return E("Ism va telefon raqamini to‘ldiring");
+  const limited = await orderGuard(env, req, user, lang);
   if (limited) return err(limited, 429);
   const r = await env.DB.prepare(
     "INSERT INTO orders(created_at,tg_id,tg_user,name,phone,note,items,total,pay,status,kind,extra) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)"
@@ -775,7 +842,10 @@ async function createTradein(env, req) {
     .run();
   const o = await env.DB.prepare("SELECT * FROM orders WHERE id=?").bind(r.meta.last_row_id).first();
   await notifyAdminsOrder(env, o);
-  if (user) await tg(env, "sendMessage", { chat_id: user.id, text: `🔄 Trade-in so‘rovingiz #${o.id} qabul qilindi!\nSotuvchi telefoningizni baholab, siz bilan bog‘lanadi.` });
+  if (user) {
+    saveLang(env, user.id, lang);
+    await tg(env, "sendMessage", { chat_id: user.id, text: L(lang, "🔄 Trade-in so‘rovingiz #{id} qabul qilindi!\nSotuvchi telefoningizni baholab, siz bilan bog‘lanadi.", { id: o.id }) });
+  }
   return J({ id: o.id });
 }
 
@@ -787,7 +857,10 @@ async function setStatus(env, id, status) {
   await env.DB.prepare("UPDATE orders SET status=? WHERE id=?").bind(status, id).run();
   const n = { ...o, status };
   if (status === "done" || o.status === "done") await syncOrderSale(env, n).catch((e) => console.log("sale", e.message));
-  if (o.tg_id && CUSTOMER_TXT[status]) await tg(env, "sendMessage", { chat_id: o.tg_id, text: `${(o.kind || "order") === "tradein" ? "Trade-in" : "Buyurtma"} #${id}\n${CUSTOMER_TXT[status]}` });
+  if (o.tg_id && CUSTOMER_TXT[status]) {
+    const lg = parse(o.extra, {}).lang || (await userLang(env, { id: o.tg_id }));
+    await tg(env, "sendMessage", { chat_id: o.tg_id, text: `${(o.kind || "order") === "tradein" ? "Trade-in" : L(lg, "Buyurtma")} #${id}\n${L(lg, CUSTOMER_TXT[status])}` });
+  }
   await refreshAdminMessages(env, n);
   return n;
 }
@@ -795,31 +868,56 @@ async function setStatus(env, id, status) {
 /* ---------------- Bot ---------------- */
 const appUrl = (env, origin) => (env.WEBAPP_URL ? env.WEBAPP_URL.replace(/\/?$/, "/") : origin + "/");
 
-function welcomeText(S, firstName) {
-  const plans = planList(S.plans).map((p) => `${p.months} oy — ${p.pct}%`).join(" · ");
-  return `🍏 Assalomu alaykum${firstName ? `, <b>${esc(firstName)}</b>` : ""}!\n\n` +
-    `<b>${esc(bold(S.shop_name))}</b> — ${esc(S.tagline).toLowerCase()}.\n\n` +
-    `📱 iPhone 11 dan iPhone 17 Pro Max gacha deyarli barcha modellar\n` +
-    `✅ IMEI ro‘yxatdan o‘tgan, holati tekshirilgan telefonlar\n` +
-    `🔄 Trade-in — eski telefoningizni yangisiga almashtiring\n` +
-    `💳 Muddatli to‘lov: ${plans}\n\n` +
-    `Katalogni ochish uchun pastdagi tugmani bosing 👇\n\n` +
+function welcomeText(S, firstName, lang = "uz") {
+  const plans = planList(S.plans).map((p) => `${L(lang, "{m} oy", { m: p.months })} — ${p.pct}%`).join(" · ");
+  return `🍏 ${L(lang, "Assalomu alaykum")}${firstName ? `, <b>${esc(firstName)}</b>` : ""}!\n\n` +
+    `<b>${esc(bold(S.shop_name))}</b> — ${esc(L(lang, S.tagline)).toLowerCase()}.\n\n` +
+    `${L(lang, "📱 iPhone 11 dan iPhone 17 Pro Max gacha deyarli barcha modellar")}\n` +
+    `${L(lang, "✅ IMEI ro‘yxatdan o‘tgan, holati tekshirilgan telefonlar")}\n` +
+    `${L(lang, "🔄 Trade-in — eski telefoningizni yangisiga almashtiring")}\n` +
+    `${L(lang, "💳 Muddatli to‘lov")}: ${plans}\n\n` +
+    `${L(lang, "Katalogni ochish uchun pastdagi tugmani bosing 👇")}\n\n` +
     `📍 ${esc(S.address)}\n📞 ${esc(S.phone_view)}`;
 }
 
-function mainKeyboard(env, origin, S, hash = "") {
-  const rows = [[{ text: "🛍 Do‘konni ochish", web_app: { url: appUrl(env, origin) + hash } }]];
+function mainKeyboard(env, origin, S, lang = "uz", hash = "") {
+  const rows = [[{ text: L(lang, "🛍 Do‘konni ochish"), web_app: { url: appUrl(env, origin) + `?lang=${lang}` + hash } }]];
   const r2 = [];
-  if (S.channel) r2.push({ text: "📢 Kanal", url: `https://t.me/${S.channel.replace(/^@/, "")}` });
-  if (S.telegram) r2.push({ text: "💬 Sotuvchi", url: `https://t.me/${S.telegram.replace(/^@/, "")}` });
+  if (S.channel) r2.push({ text: L(lang, "📢 Kanal"), url: `https://t.me/${S.channel.replace(/^@/, "")}` });
+  if (S.telegram) r2.push({ text: L(lang, "💬 Sotuvchi"), url: `https://t.me/${S.telegram.replace(/^@/, "")}` });
   if (r2.length) rows.push(r2);
+  rows.push([
+    { text: (lang === "uz" ? "✓ " : "") + "🇺🇿 O‘zbekcha", callback_data: "l:uz" },
+    { text: (lang === "ru" ? "✓ " : "") + "🇷🇺 Русский", callback_data: "l:ru" },
+  ]);
   return { inline_keyboard: rows };
+}
+
+async function sendWelcome(env, origin, S, chat, from, lang) {
+  const caption = welcomeText(S, from?.first_name, lang);
+  const kb = mainKeyboard(env, origin, S, lang);
+  const r = await tg(env, "sendPhoto", { chat_id: chat, photo: `${origin}/brand/avatar.jpg?v=3`, caption, parse_mode: "HTML", reply_markup: kb });
+  if (!r.ok) await tg(env, "sendMessage", { chat_id: chat, text: caption, parse_mode: "HTML", reply_markup: kb });
 }
 
 async function handleUpdate(env, u, origin) {
   const S = await getSettings(env);
   if (u.callback_query) {
     const cq = u.callback_query;
+    const lm = /^l:(uz|ru)$/.exec(cq.data || "");
+    if (lm) {
+      const lang = lm[1];
+      await saveLang(env, cq.from.id, lang);
+      await tg(env, "answerCallbackQuery", { callback_query_id: cq.id, text: lang === "ru" ? "✅ Язык: Русский" : "✅ Til: O‘zbekcha" });
+      const msg = cq.message;
+      if (msg) {
+        const caption = welcomeText(S, cq.from.first_name, lang);
+        const kb = mainKeyboard(env, origin, S, lang);
+        const r = await tg(env, msg.photo ? "editMessageCaption" : "editMessageText", { chat_id: msg.chat.id, message_id: msg.message_id, [msg.photo ? "caption" : "text"]: caption, parse_mode: "HTML", reply_markup: kb });
+        if (!r.ok) await sendWelcome(env, origin, S, msg.chat.id, cq.from, lang);
+      }
+      return;
+    }
     const m2 = /^o:(\d+):(\w+)$/.exec(cq.data || "");
     const adm = await env.DB.prepare("SELECT 1 FROM admins WHERE tg_id=?").bind(cq.from.id).first();
     if (m2 && adm) {
@@ -834,6 +932,7 @@ async function handleUpdate(env, u, origin) {
   const chat = m.chat.id;
   if (m.chat.type !== "private") return;
   const t = (m.text || "").trim();
+  const lang = await userLang(env, m.from);
 
   if (t.startsWith("/admin")) {
     const pw = t.replace(/^\/admin(@\w+)?\s*/, "");
@@ -855,13 +954,16 @@ async function handleUpdate(env, u, origin) {
     if (a && t.startsWith("/hisobot")) return tg(env, "sendMessage", { chat_id: chat, text: await weeklyReport(env), parse_mode: "HTML" });
     if (a) return tg(env, "sendMessage", { chat_id: chat, text: "⚙️ Admin panel", reply_markup: { inline_keyboard: [[{ text: "⚙️ Admin panelni ochish", web_app: { url: appUrl(env, origin) + "admin.html" } }]] } });
   }
-  if (t.startsWith("/aloqa")) {
+  if (t.startsWith("/aloqa") || t.startsWith("/contact")) {
     return tg(env, "sendMessage", {
       chat_id: chat,
       parse_mode: "HTML",
-      text: `📍 <b>Manzil:</b> ${esc(S.address)}\n📞 <b>Telefon:</b> ${esc(S.phone_view)}\n💬 <b>Telegram:</b> @${esc(S.telegram)}${S.hours ? `\n🕘 <b>Ish vaqti:</b> ${esc(S.hours)}` : ""}`,
-      reply_markup: mainKeyboard(env, origin, S),
+      text: `📍 <b>${L(lang, "Manzil")}:</b> ${esc(S.address)}\n📞 <b>${L(lang, "Telefon")}:</b> ${esc(S.phone_view)}\n💬 <b>Telegram:</b> @${esc(S.telegram)}${S.hours ? `\n🕘 <b>${L(lang, "Ish vaqti")}:</b> ${esc(S.hours)}` : ""}`,
+      reply_markup: mainKeyboard(env, origin, S, lang),
     });
+  }
+  if (t.startsWith("/til") || t.startsWith("/lang")) {
+    return tg(env, "sendMessage", { chat_id: chat, text: "🌐 Tilni tanlang / Выберите язык:", reply_markup: { inline_keyboard: [[{ text: "🇺🇿 O‘zbekcha", callback_data: "l:uz" }, { text: "🇷🇺 Русский", callback_data: "l:ru" }]] } });
   }
   // /start p_12 — ulashilgan mahsulot havolasi
   const deep = /^\/start\s+p_(\d+)/.exec(t);
@@ -869,16 +971,14 @@ async function handleUpdate(env, u, origin) {
     const p = await env.DB.prepare("SELECT * FROM products WHERE id=? AND active=1").bind(Number(deep[1])).first();
     if (p) {
       const img = parse(p.images, [])[0];
-      const caption = `📱 <b>${esc(p.name)}</b>${p.mem ? ` · ${esc(p.mem)}` : ""}\n💰 <b>${usd(p.price)}</b>\n\nBatafsil ko‘rish va muddatli to‘lovni hisoblash uchun tugmani bosing 👇`;
-      const kb = { inline_keyboard: [[{ text: "📱 Ko‘rish va buyurtma berish", web_app: { url: appUrl(env, origin) + `#p=${p.id}` } }]] };
+      const caption = `📱 <b>${esc(p.name)}</b>${p.mem ? ` · ${esc(p.mem)}` : ""}\n💰 <b>${usd(p.price)}</b>\n\n${L(lang, "Batafsil ko‘rish va muddatli to‘lovni hisoblash uchun tugmani bosing 👇")}`;
+      const kb = { inline_keyboard: [[{ text: L(lang, "📱 Ko‘rish va buyurtma berish"), web_app: { url: appUrl(env, origin) + `?lang=${lang}#p=${p.id}` } }]] };
       const r = img ? await tg(env, "sendPhoto", { chat_id: chat, photo: origin + img, caption, parse_mode: "HTML", reply_markup: kb }) : { ok: false };
       if (!r.ok) await tg(env, "sendMessage", { chat_id: chat, text: caption, parse_mode: "HTML", reply_markup: kb });
       return;
     }
   }
-  const caption = welcomeText(S, m.from.first_name);
-  const r = await tg(env, "sendPhoto", { chat_id: chat, photo: `${origin}/brand/avatar.jpg?v=3`, caption, parse_mode: "HTML", reply_markup: mainKeyboard(env, origin, S) });
-  if (!r.ok) await tg(env, "sendMessage", { chat_id: chat, text: caption, parse_mode: "HTML", reply_markup: mainKeyboard(env, origin, S) });
+  await sendWelcome(env, origin, S, chat, m.from, lang);
 }
 
 async function setupBot(env, origin) {
@@ -888,17 +988,23 @@ async function setupBot(env, origin) {
   const out = {};
   out.webhook = await tg(env, "setWebhook", { url: `${origin}/api/tg/webhook/${secret}`, allowed_updates: ["message", "callback_query", "channel_post", "edited_channel_post"] });
   out.menu = await tg(env, "setChatMenuButton", { menu_button: { type: "web_app", text: "Do‘kon", web_app: { url: appUrl(env, origin) } } });
-  out.commands = await tg(env, "setMyCommands", {
-    commands: [
-      { command: "start", description: "Do‘konni ochish" },
-      { command: "aloqa", description: "Manzil va aloqa" },
-    ],
-  });
+  const cmds = (lg) => [
+    { command: "start", description: L(lg, "Do‘konni ochish") },
+    { command: "aloqa", description: L(lg, "Manzil va aloqa") },
+    { command: "til", description: L(lg, "Tilni o‘zgartirish") },
+  ];
+  out.commands = await tg(env, "setMyCommands", { commands: cmds("uz") });
+  out.commands_ru = await tg(env, "setMyCommands", { commands: cmds("ru"), language_code: "ru" });
   out.name = await tg(env, "setMyName", { name });
   out.description = await tg(env, "setMyDescription", {
     description: `${bold(S.shop_name)} — ${S.tagline.toLowerCase()}.\n\n📱 iPhone 11 dan eng so‘nggi modellargacha\n✅ IMEI ro‘yxatdan o‘tgan telefonlar\n🔄 Trade-in mavjud\n💳 Muddatli to‘lov\n\n📞 ${S.phone_view}`,
   });
+  out.description_ru = await tg(env, "setMyDescription", {
+    language_code: "ru",
+    description: `${bold(S.shop_name)} — ${L("ru", S.tagline).toLowerCase()}.\n\n📱 От iPhone 11 до новейших моделей\n✅ Телефоны с регистрацией IMEI\n🔄 Есть Trade-in\n💳 Рассрочка\n\n📞 ${S.phone_view}`,
+  });
   out.short = await tg(env, "setMyShortDescription", { short_description: `${bold(S.shop_name)} — iPhone do‘koni. Muddatli to‘lov va trade-in. 📞 ${S.phone_view}` });
+  out.short_ru = await tg(env, "setMyShortDescription", { language_code: "ru", short_description: `${bold(S.shop_name)} — магазин iPhone. Рассрочка и trade-in. 📞 ${S.phone_view}` });
   return out;
 }
 
@@ -934,6 +1040,11 @@ async function api(req, env, url) {
   }
   if (method === "POST" && path === "/orders") return createOrder(env, req);
   if (method === "POST" && path === "/tradein") return createTradein(env, req);
+  if (method === "POST" && path === "/lang") {
+    const user = await verifyInitData(env, req.headers.get("x-init-data"));
+    if (user) await saveLang(env, user.id, reqLang(req));
+    return J({ ok: true });
+  }
   if (method === "GET" && path === "/orders/mine") {
     const user = await verifyInitData(env, req.headers.get("x-init-data"));
     if (!user) return J({ orders: [] });

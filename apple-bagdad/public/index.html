@@ -13,13 +13,25 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="/css/shop.css?v=7" />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("ab_theme");
+          var tg = window.Telegram && window.Telegram.WebApp;
+          if (!t) t = (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
+          document.documentElement.dataset.theme = t;
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="stylesheet" href="/css/shop.css?v=9" />
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
   </head>
   <body>
     <header class="top">
       <img class="logo" src="/brand/logo-navy.png?v=3" alt="APPLE BAGDAD" />
       <div class="acts">
+        <div class="lang" id="lang"><button data-act="lang" data-id="uz">UZ</button><button data-act="lang" data-id="ru">RU</button></div>
+        <button class="hbtn theme" data-act="theme" id="theme-btn" aria-label="Tungi rejim"></button>
         <button class="hbtn" data-act="sub" data-id="favs" aria-label="Sevimlilar">
           <svg class="i s" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-9.2-9.4C1.7 7.4 3.8 4.5 7 4.5c2 0 3.4 1.1 5 3 1.6-1.9 3-3 5-3 3.2 0 5.3 2.9 4.2 6.1C19.5 15.4 12 20 12 20Z"/></svg>
           <span class="dot hidden" id="fav-n">0</span>
@@ -32,6 +44,6 @@
     <main id="view"></main>
     <nav class="tabbar" id="tabbar"></nav>
     <div class="toast" id="toast" role="status"></div>
-    <script type="module" src="/js/app.js?v=7"></script>
+    <script type="module" src="/js/app.js?v=9"></script>
   </body>
 </html>

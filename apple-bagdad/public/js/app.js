@@ -1,6 +1,7 @@
 // APPLE BAGDAD — Telegram Mini App do'koni
 import { calcInstallment, planList, downLimits, fromMonthly, usd, som, fmtSom } from "./calc.js";
 import { ic, APPLE } from "./icons.js";
+import { T, TV, LANG, setLang } from "./i18n.js";
 
 const tg = window.Telegram?.WebApp;
 const $ = (s, r = document) => r.querySelector(s);
@@ -33,9 +34,9 @@ const catName = (id) => st.data?.categories.find((c) => c.id === id)?.name || ""
 const plans = () => planList(S().plans);
 
 async function api(path, opts = {}) {
-  const r = await fetch("/api" + path, { ...opts, headers: { "content-type": "application/json", "x-init-data": initData(), ...(opts.headers || {}) } });
+  const r = await fetch("/api" + path, { ...opts, headers: { "content-type": "application/json", "x-init-data": initData(), "x-lang": LANG, ...(opts.headers || {}) } });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || "Xatolik yuz berdi");
+  if (!r.ok) throw new Error(j.error || T("Xatolik yuz berdi"));
   return j;
 }
 let toastT;
@@ -64,22 +65,22 @@ const boldTxt = (t) => String(t || "").replace(/[A-Za-z0-9]/g, (c) => { const k 
 function card(p, i = 0) {
   const b = batt(p);
   const mo = fromMonthly(p.price, S().plans, S());
-  const tag = isNew(p) ? `<span class="tag-c new">${STAR}Yangi</span>` : p.hit ? `<span class="tag-c new">${STAR}Hit</span>` : p.cond ? `<span class="tag-c">${esc(p.cond)}</span>` : "";
-  const meta = [p.mem ? `<span class="m">${ic("chip", "xs")}${esc(p.mem)}</span>` : (catName(p.category_id) ? `<span class="m">${esc(catName(p.category_id))}</span>` : ""),
+  const tag = isNew(p) ? `<span class="tag-c new">${STAR}${T("Yangi")}</span>` : p.hit ? `<span class="tag-c new">${STAR}${T("Hit")}</span>` : p.cond ? `<span class="tag-c">${esc(TV(p.cond))}</span>` : "";
+  const meta = [p.mem ? `<span class="m">${ic("chip", "xs")}${esc(p.mem)}</span>` : (catName(p.category_id) ? `<span class="m">${esc(TV(catName(p.category_id)))}</span>` : ""),
     b ? `<span class="m bt ${battCls(b)}">${ic("battery", "xs")}${b}%</span>` : ""].join("");
   return `<article class="card" data-act="open" data-id="${p.id}" style="animation-delay:${Math.min(i, 10) * 35}ms">
     <div class="ph">${imgTag(img(p), p.name)}${tag}
-      <button class="fav-btn ${st.favs.has(p.id) ? "on" : ""}" data-act="fav" data-id="${p.id}" aria-label="Sevimli">${ic("heart", "s")}</button>
+      <button class="fav-btn ${st.favs.has(p.id) ? "on" : ""}" data-act="fav" data-id="${p.id}" aria-label="${T("Sevimli")}">${ic("heart", "s")}</button>
     </div>
     <div class="cb">
       <div class="nm">${esc(p.name)}</div>
       ${meta ? `<div class="meta">${meta}</div>` : ""}
       <div class="pr"><div class="pv">${p.old_price ? `<s class="num">${usd(p.old_price)}</s>` : ""}<b class="num">${usd(p.price)}</b></div><span class="add">${ic("arrow", "xs")}</span></div>
-      ${mo ? `<div class="mo">${ic("card", "xs")}<span>oyiga <b class="num">${usd(mo)}</b> dan</span></div>` : ""}
+      ${mo ? `<div class="mo">${ic("card", "xs")}<span>${T("oyiga {x} dan", { x: `<b class="num">${usd(mo)}</b>` })}</span></div>` : ""}
     </div>
   </article>`;
 }
-const grid = (list) => (list.length ? `<div class="grid">${list.map(card).join("")}</div>` : emptyBox("search", "Hech narsa topilmadi", "Boshqa so‘z bilan qidiring yoki sotuvchiga yozing — kerakli modelni topib beramiz.", `<button class="btn ghost" data-act="seller">${ic("send", "s")}Sotuvchiga yozish</button>`));
+const grid = (list) => (list.length ? `<div class="grid">${list.map(card).join("")}</div>` : emptyBox("search", T("Hech narsa topilmadi"), T("Boshqa so‘z bilan qidiring yoki sotuvchiga yozing — kerakli modelni topib beramiz."), `<button class="btn ghost" data-act="seller">${ic("send", "s")}${T("Sotuvchiga yozish")}</button>`));
 const emptyBox = (i, h, p, btn = "") => `<div class="empty"><div class="ic">${ic(i)}</div><h3>${h}</h3><p>${p}</p>${btn}</div>`;
 
 function sorted(list) {
@@ -89,9 +90,9 @@ function sorted(list) {
   return list;
 }
 const matchQ = (p, q) => [p.name, p.mem, p.color, p.cond, catName(p.category_id)].join(" ").toLowerCase().includes(q.toLowerCase());
-const sortBox = () => `<label class="sort">${ic("sort", "s")}<span>${{ new: "Avval yangilari", cheap: "Arzonroq", exp: "Qimmatroq", bat: "Batareya" }[st.sort]}</span>${ic("down", "xs")}
-  <select id="sort" aria-label="Saralash">${[["new", "Avval yangilari"], ["cheap", "Avval arzonlari"], ["exp", "Avval qimmatlari"], ["bat", "Batareya bo‘yicha"]].map(([k, l]) => `<option value="${k}" ${st.sort === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>`;
-const searchBox = (ph = "Telefon qidirish…") => `<label class="search">${ic("search")}<input id="q" type="search" placeholder="${ph}" value="${esc(st.q)}" autocomplete="off" enterkeyhint="search">${st.q ? `<button class="clr" data-act="q-clear" aria-label="Tozalash">${ic("close", "s")}</button>` : ""}</label>`;
+const sortBox = () => `<label class="sort">${ic("sort", "s")}<span>${T({ new: "Avval yangilari", cheap: "Arzonroq", exp: "Qimmatroq", bat: "Batareya" }[st.sort])}</span>${ic("down", "xs")}
+  <select id="sort" aria-label="${T("Saralash")}">${[["new", "Avval yangilari"], ["cheap", "Avval arzonlari"], ["exp", "Avval qimmatlari"], ["bat", "Batareya bo‘yicha"]].map(([k, l]) => `<option value="${k}" ${st.sort === k ? "selected" : ""}>${T(l)}</option>`).join("")}</select></label>`;
+const searchBox = (ph = "Telefon qidirish…") => `<label class="search">${ic("search")}<input id="q" type="search" placeholder="${T(ph)}" value="${esc(st.q)}" autocomplete="off" enterkeyhint="search">${st.q ? `<button class="clr" data-act="q-clear" aria-label="${T("Tozalash")}">${ic("close", "s")}</button>` : ""}</label>`;
 
 /* ---------- Asosiy ---------- */
 const withImg = () => products().filter((p) => p.images?.length);
@@ -105,42 +106,42 @@ function banners() {
     slides.push(`<div class="banner show" data-act="open" data-id="${p.id}">
       <img class="bg" src="${esc(img(p))}" alt="" ${i ? 'loading="lazy"' : 'fetchpriority="high"'}>
       <div class="shade"></div>
-      <div class="top-tag"><span class="tag">${ic("spark", "xs")}${i === 0 ? "Yangi keldi" : "Vitrinada"}</span></div>
+      <div class="top-tag"><span class="tag">${ic("spark", "xs")}${T(i === 0 ? "Yangi keldi" : "Vitrinada")}</span></div>
       <div class="bt">
         <h2>${esc(p.name)}</h2>
-        <div class="spec">${[p.mem, b ? `${b}% batareya` : "", p.cond].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}</div>
-        <div class="buy"><div><b class="num">${usd(p.price)}</b>${mo ? `<small class="num">yoki oyiga ${usd(mo)} dan</small>` : ""}</div><span class="go">Ko‘rish <i>${ic("arrow", "xs")}</i></span></div>
+        <div class="spec">${[p.mem, b ? T("{b}% batareya", { b }) : "", TV(p.cond)].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}</div>
+        <div class="buy"><div><b class="num">${usd(p.price)}</b>${mo ? `<small class="num">${T("yoki oyiga {x} dan", { x: usd(mo) })}</small>` : ""}</div><span class="go">${T("Ko‘rish")} <i>${ic("arrow", "xs")}</i></span></div>
       </div></div>`);
   }
   // 2) Muddatli to'lov — foizlarsiz, misol bilan
   const ex = fresh[0] || products()[0];
   const exMo = ex ? fromMonthly(ex.price, s.plans, s) : 0;
   slides.push(`<div class="banner pay">
-    <div class="l"><span class="tag">${ic("card", "xs")}Muddatli to‘lov</span>
-      <h2>Bugun oling —<br>keyin bo‘lib to‘lang</h2>
-      <p>Boshlang‘ich to‘lovsiz ham mumkin. Oylik to‘lovni bir daqiqada hisoblang.</p>
-      <button class="go" data-act="tab" data-id="calc">Hisoblash <i>${ic("arrow", "xs")}</i></button></div>
+    <div class="l"><span class="tag">${ic("card", "xs")}${T("Muddatli to‘lov")}</span>
+      <h2>${T("Bugun oling —<br>keyin bo‘lib to‘lang")}</h2>
+      <p>${T("Boshlang‘ich to‘lovsiz ham mumkin. Oylik to‘lovni bir daqiqada hisoblang.")}</p>
+      <button class="go" data-act="tab" data-id="calc">${T("Hisoblash")} <i>${ic("arrow", "xs")}</i></button></div>
     ${ex && exMo ? `<div class="r"><div class="mock">
       <div class="mh"><img src="${esc(img(ex))}" alt=""><div><b>${esc(ex.name)}</b><small>${esc(ex.mem || "")}</small></div></div>
-      <small>Oylik to‘lov</small><div class="mv num">${usd(exMo)}</div>
+      <small>${T("Oylik to‘lov")}</small><div class="mv num">${usd(exMo)}</div>
       <div class="mbar"><i></i><i></i><i></i><i></i><i class="o"></i><i class="o"></i></div>
-      <div class="mok">${ic("check", "xs")}Tasdiqlandi</div></div></div>` : ""}
+      <div class="mok">${ic("check", "xs")}${T("Tasdiqlandi")}</div></div></div>` : ""}
   </div>`);
   // 3) Trade-in
   slides.push(`<div class="banner trade">
     <div class="l"><span class="tag">${ic("swap", "xs")}Trade-in</span>
-      <h2>Eskisini topshiring, yangisini oling</h2>
-      <p>Telefoningizni bepul baholaymiz — qiymati yangi telefon narxidan ayriladi.</p>
-      <button class="go" data-act="sub" data-id="tradein">Baholatish <i>${ic("arrow", "xs")}</i></button></div>
+      <h2>${T("Eskisini topshiring, yangisini oling")}</h2>
+      <p>${T("Telefoningizni bepul baholaymiz — qiymati yangi telefon narxidan ayriladi.")}</p>
+      <button class="go" data-act="sub" data-id="tradein">${T("Baholatish")} <i>${ic("arrow", "xs")}</i></button></div>
     <div class="r"><div class="phones"><div class="pp old">${ic("phone")}</div><div class="swp">${ic("swap", "s")}</div><div class="pp new">${APPLE}</div></div></div>
   </div>`);
   return `<div class="banners"><div class="btrack" id="btrack">${slides.join("")}</div><div class="bdots" id="bdots">${slides.map((_, i) => `<i class="${i ? "" : "on"}"></i>`).join("")}</div></div>`;
 }
 
 const trust = () => `<div class="trust-strip">
-  <div>${ic("shield", "s")}<span><b>IMEI</b>rasmiy</span></div>
-  <div>${ic("check", "s")}<span><b>Kafolat</b>tekshirilgan</span></div>
-  <div>${ic("swap", "s")}<span><b>Trade-in</b>bepul baho</span></div>
+  <div>${ic("shield", "s")}<span><b>IMEI</b>${T("rasmiy")}</span></div>
+  <div>${ic("check", "s")}<span><b>${T("Kafolat")}</b>${T("tekshirilgan")}</span></div>
+  <div>${ic("swap", "s")}<span><b>Trade-in</b>${T("bepul baho")}</span></div>
 </div>`;
 
 function tiles() {
@@ -154,15 +155,15 @@ function tiles() {
     aksessuarlar: () => ic("box"),
   };
   const b = (id, icon, label, n, extra = "") => `<button class="bub ${String(st.tile) === String(id) ? "on" : ""} ${extra}" data-act="tile" data-id="${id}"><span class="bi">${icon}${n != null ? `<em>${n}</em>` : ""}</span><span class="bl">${label}</span></button>`;
-  const t = [b("all", ic("grid"), "Hammasi", null)];
+  const t = [b("all", ic("grid"), T("Hammasi"), null)];
   for (const c of cats) {
     const n = cnt(c.id);
     if (!n) continue;
     const k = c.name.toLowerCase();
-    t.push(b(c.id, mark[k] ? mark[k]() : `<span class="wm">${esc(c.name[0])}</span>`, esc(c.name), n, k));
+    t.push(b(c.id, mark[k] ? mark[k]() : `<span class="wm">${esc(c.name[0])}</span>`, esc(TV(c.name)), n, k));
   }
-  if (products().some(isNew)) t.push(b("new", ic("star"), "Yangi", null, "newb"));
-  return `<div class="sec-h small"><h2>Brendlar</h2></div><div class="bubs">${t.join("")}</div>`;
+  if (products().some(isNew)) t.push(b("new", ic("star"), T("Yangi"), null, "newb"));
+  return `<div class="sec-h small"><h2>${T("Brendlar")}</h2></div><div class="bubs">${t.join("")}</div>`;
 }
 
 function budgets() {
@@ -171,15 +172,15 @@ function budgets() {
     .map(([k, l, d]) => { const [a, b] = k.split("-").map(Number); return [k, l, d, all.filter((p) => p.price >= a && (!b || p.price < b)).length]; })
     .filter((r) => r[3]);
   if (rows.length < 2) return "";
-  return `<div class="sec-h small"><h2>Byudjetingiz bo‘yicha</h2></div>
-    <div class="budgets">${rows.map(([k, l, d, n], i) => `<button class="bud b${i}" data-act="budget" data-id="${k}"><small>${d}</small><b class="num">${l}</b><span>${n} ta telefon ${ic("chev", "xs")}</span></button>`).join("")}</div>`;
+  return `<div class="sec-h small"><h2>${T("Byudjetingiz bo‘yicha")}</h2></div>
+    <div class="budgets">${rows.map(([k, l, d, n], i) => `<button class="bud b${i}" data-act="budget" data-id="${k}"><small>${T(d)}</small><b class="num">${T(l)}</b><span>${T("{n} ta telefon", { n })} ${ic("chev", "xs")}</span></button>`).join("")}</div>`;
 }
 
 function freshRail() {
   const list = withImg().slice(0, 10);
   if (list.length < 3) return "";
-  return `<div class="sec-h small"><h2>Yangi kelganlar</h2><button class="more" data-act="tab" data-id="catalog">Barchasi ${ic("chev", "xs")}</button></div>
-    <div class="rail">${list.map((p) => `<button class="rc" data-act="open" data-id="${p.id}"><div class="rph">${imgTag(img(p), p.name)}${isNew(p) ? `<span class="nb">Yangi</span>` : ""}</div><b>${esc(p.name)}</b><span class="num">${usd(p.price)}${p.mem ? ` · ${esc(p.mem)}` : ""}</span></button>`).join("")}</div>`;
+  return `<div class="sec-h small"><h2>${T("Yangi kelganlar")}</h2><button class="more" data-act="tab" data-id="catalog">${T("Barchasi")} ${ic("chev", "xs")}</button></div>
+    <div class="rail">${list.map((p) => `<button class="rc" data-act="open" data-id="${p.id}"><div class="rph">${imgTag(img(p), p.name)}${isNew(p) ? `<span class="nb">${T("Yangi")}</span>` : ""}</div><b>${esc(p.name)}</b><span class="num">${usd(p.price)}${p.mem ? ` · ${esc(p.mem)}` : ""}</span></button>`).join("")}</div>`;
 }
 
 function homeList() {
@@ -191,17 +192,17 @@ function homeList() {
 }
 function viewHome() {
   const list = homeList();
-  const title = st.q ? `“${esc(st.q)}” bo‘yicha` : st.tile === "all" ? "Barcha telefonlar" : st.tile === "new" ? "Yangi telefonlar" : esc(catName(Number(st.tile)));
+  const title = st.q ? T("“{q}” bo‘yicha", { q: esc(st.q) }) : st.tile === "all" ? T("Barcha telefonlar") : st.tile === "new" ? T("Yangi telefonlar") : esc(TV(catName(Number(st.tile))));
   const s = S();
   return `${searchBox()}
     ${st.q ? "" : banners() + trust() + tiles() + (st.tile === "all" ? freshRail() + budgets() : "")}
-    <div class="sec-h" id="all-h"><div><h2>${title}</h2><div class="sub">${list.length} ta mahsulot</div></div>${sortBox()}</div>
+    <div class="sec-h" id="all-h"><div><h2>${title}</h2><div class="sub">${T("{n} ta mahsulot", { n: list.length })}</div></div>${sortBox()}</div>
     ${grid(list)}
     <div class="foot2">
       <img src="/brand/logo-navy.png?v=3" alt="${esc(s.shop_name)}">
-      <p>${esc(s.tagline || "")}</p>
+      <p>${esc(T(s.tagline || ""))}</p>
       ${s.address ? `<div class="fa">${ic("pin", "s")}<span>${esc(s.address)}</span></div>` : ""}
-      <div class="fb"><button data-act="call">${ic("phone", "s")}Qo‘ng‘iroq</button><button data-act="channel">${ic("megaphone", "s")}Kanal</button></div>
+      <div class="fb"><button data-act="call">${ic("phone", "s")}${T("Qo‘ng‘iroq")}</button><button data-act="channel">${ic("megaphone", "s")}${T("Kanal")}</button></div>
     </div>`;
 }
 
@@ -235,16 +236,16 @@ function viewCatalog() {
   const brandChip = (v, l, c) => `<button class="bchip ${String(f.cat) === String(v) ? "on" : ""}" data-act="f" data-k="cat" data-id="${esc(v)}">${l}${c != null ? `<span>${c}</span>` : ""}</button>`;
   const tags = [
     f.mem && [f.mem, "mem"],
-    f.price && [PRICES.find((x) => x[0] === f.price)?.[1] || "$" + f.price.split("-")[0] + " dan yuqori", "price"],
-    f.cond && [f.cond, "cond"],
-    f.bat && ["Batareya 90%+", "bat"],
+    f.price && [T(PRICES.find((x) => x[0] === f.price)?.[1] || "") || T("${x} dan yuqori", { x: f.price.split("-")[0] }), "price"],
+    f.cond && [TV(f.cond), "cond"],
+    f.bat && [T("Batareya 90%+"), "bat"],
   ].filter(Boolean);
-  return `<div class="page-h"><h1>Katalog</h1></div>
+  return `<div class="page-h"><h1>${T("Katalog")}</h1></div>
     <div class="srow">${searchBox("Model, xotira yoki rang…")}
-      <button class="fbtn ${n ? "on" : ""}" data-act="fopen" aria-label="Filtr">${ic("sliders", "s")}${n ? `<span class="fb">${n}</span>` : ""}</button></div>
-    <div class="bchips">${brandChip("all", "Hammasi", all.length)}${st.data.categories.filter((c) => all.some((p) => p.category_id === c.id)).map((c) => brandChip(c.id, esc(c.name), all.filter((p) => p.category_id === c.id).length)).join("")}</div>
-    ${tags.length ? `<div class="ftags">${tags.map(([l, k]) => `<button data-act="funset" data-id="${k}">${esc(l)}${ic("close", "xs")}</button>`).join("")}<button class="clr" data-act="freset">Tozalash</button></div>` : ""}
-    <div class="sec-h"><div><h2>${list.length} ta topildi</h2><div class="sub">${n || f.cat !== "all" || st.q ? "Filtr qo‘llangan" : "Barcha mahsulotlar"}</div></div>${sortBox()}</div>
+      <button class="fbtn ${n ? "on" : ""}" data-act="fopen" aria-label="${T("Filtr")}">${ic("sliders", "s")}${n ? `<span class="fb">${n}</span>` : ""}</button></div>
+    <div class="bchips">${brandChip("all", T("Hammasi"), all.length)}${st.data.categories.filter((c) => all.some((p) => p.category_id === c.id)).map((c) => brandChip(c.id, esc(TV(c.name)), all.filter((p) => p.category_id === c.id).length)).join("")}</div>
+    ${tags.length ? `<div class="ftags">${tags.map(([l, k]) => `<button data-act="funset" data-id="${k}">${esc(l)}${ic("close", "xs")}</button>`).join("")}<button class="clr" data-act="freset">${T("Tozalash")}</button></div>` : ""}
+    <div class="sec-h"><div><h2>${T("{n} ta topildi", { n: list.length })}</h2><div class="sub">${T(n || f.cat !== "all" || st.q ? "Filtr qo‘llangan" : "Barcha mahsulotlar")}</div></div>${sortBox()}</div>
     ${grid(list)}`;
 }
 function filterSheetHTML() {
@@ -253,12 +254,12 @@ function filterSheetHTML() {
   const opt = (k, v, l) => `<button class="fopt ${d[k] === v ? "on" : ""}" data-act="fd" data-k="${k}" data-id="${esc(v)}">${l}</button>`;
   const cnt = catalogList(d).length;
   return `<div class="fsh">
-    <div class="fsh-h"><h2>Filtr</h2>${filterCount(d) ? `<button class="reset" data-act="fd-reset">Tozalash</button>` : ""}</div>
-    ${mems.length ? `<div class="fsec"><h4>${ic("chip", "xs")}Xotira</h4><div class="fopts c4">${mems.map((m) => opt("mem", m, m)).join("")}</div></div>` : ""}
-    <div class="fsec"><h4>${ic("card", "xs")}Narx</h4><div class="fopts c2">${PRICES.map(([v, l]) => opt("price", v, l)).join("")}</div></div>
-    <div class="fsec"><h4>${ic("star", "xs")}Holati</h4><div class="fopts c3">${conds.map((c) => opt("cond", c, esc(c))).join("")}</div></div>
-    <div class="fsec"><div class="frow"><div>${ic("battery", "s")}<span><b>Batareya 90% va yuqori</b><small>Faqat sog‘lom batareyali telefonlar</small></span></div><button class="sw ${d.bat ? "on" : ""}" data-act="fd-bat" aria-label="Batareya 90%+"></button></div></div>
-    <div class="fsh-f"><button class="btn primary block" data-act="fapply" ${cnt ? "" : "disabled"}>${cnt ? `${cnt} ta mahsulotni ko‘rsatish` : "Mos mahsulot yo‘q"}</button></div>
+    <div class="fsh-h"><h2>${T("Filtr")}</h2>${filterCount(d) ? `<button class="reset" data-act="fd-reset">${T("Tozalash")}</button>` : ""}</div>
+    ${mems.length ? `<div class="fsec"><h4>${ic("chip", "xs")}${T("Xotira")}</h4><div class="fopts c4">${mems.map((m) => opt("mem", m, m)).join("")}</div></div>` : ""}
+    <div class="fsec"><h4>${ic("card", "xs")}${T("Narx")}</h4><div class="fopts c2">${PRICES.map(([v, l]) => opt("price", v, T(l))).join("")}</div></div>
+    <div class="fsec"><h4>${ic("star", "xs")}${T("Holati")}</h4><div class="fopts c3">${conds.map((c) => opt("cond", c, esc(TV(c)))).join("")}</div></div>
+    <div class="fsec"><div class="frow"><div>${ic("battery", "s")}<span><b>${T("Batareya 90% va yuqori")}</b><small>${T("Faqat sog‘lom batareyali telefonlar")}</small></span></div><button class="sw ${d.bat ? "on" : ""}" data-act="fd-bat" aria-label="Batareya 90%+"></button></div></div>
+    <div class="fsh-f"><button class="btn primary block" data-act="fapply" ${cnt ? "" : "disabled"}>${cnt ? T("{n} ta mahsulotni ko‘rsatish", { n: cnt }) : T("Mos mahsulot yo‘q")}</button></div>
   </div>`;
 }
 const renderFilterSheet = () => { const sh = $("#sheet"); if (sh) sh.innerHTML = `<div class="grab"></div>` + filterSheetHTML(); };
@@ -275,24 +276,24 @@ function calcBlock(price, pay, scope) {
   const now = new Date();
   const sched = Array.from({ length: plan.months }, (_, i) => {
     const d = new Date(now.getFullYear(), now.getMonth() + i + 1, Math.min(now.getDate(), 28));
-    return `<div><span>${i + 1}-oy · ${d.toLocaleDateString("ru-RU")}</span><b class="num">${usd(c.monthly)}</b></div>`;
+    return `<div><span>${T("{n}-oy", { n: i + 1 })} · ${d.toLocaleDateString("ru-RU")}</span><b class="num">${usd(c.monthly)}</b></div>`;
   }).join("");
-  return `<div class="lbl" style="margin-top:4px"><span>Muddatni tanlang</span><span>ustama</span></div>
-    <div class="terms">${pl.map((x) => `<button class="term ${x.months === plan.months ? "on" : ""}" data-act="term" data-scope="${scope}" data-id="${x.months}"><b>${x.months} oy</b><span>+${x.pct}%</span><em class="num" data-c="tm" data-m="${x.months}" data-p="${x.pct}">${usd(calcInstallment(price, pay.down, x.months, x.pct).monthly)}</em></button>`).join("")}</div>
-    <div class="lbl"><span>Boshlang‘ich to‘lov</span><span class="num">${lim.min > 0 ? "kamida " + usd(lim.min) : "ixtiyoriy"}</span></div>
+  return `<div class="lbl" style="margin-top:4px"><span>${T("Muddatni tanlang")}</span><span>${T("ustama")}</span></div>
+    <div class="terms">${pl.map((x) => `<button class="term ${x.months === plan.months ? "on" : ""}" data-act="term" data-scope="${scope}" data-id="${x.months}"><b>${T("{n} oy", { n: x.months })}</b><span>+${x.pct}%</span><em class="num" data-c="tm" data-m="${x.months}" data-p="${x.pct}">${usd(calcInstallment(price, pay.down, x.months, x.pct).monthly)}</em></button>`).join("")}</div>
+    <div class="lbl"><span>${T("Boshlang‘ich to‘lov")}</span><span class="num">${lim.min > 0 ? T("kamida {x}", { x: usd(lim.min) }) : T("ixtiyoriy")}</span></div>
     <div class="down-in"><label class="money"><span>$</span><input class="num" data-down="${scope}" type="text" inputmode="numeric" value="${c.down}" autocomplete="off"></label><div class="pctbox num" data-c="pct">${pct}%</div></div>
     <input type="range" data-range="${scope}" data-price="${price}" data-plan="${plan.months}:${plan.pct}" min="${lim.min}" max="${lim.max}" step="${price > 3000 ? 10 : 5}" value="${c.down}" style="--v:${lim.max > lim.min ? ((c.down - lim.min) / (lim.max - lim.min)) * 100 : 0}%">
-    ${quick.length ? `<div class="quick">${quick.map((v) => `<button class="${v === c.down ? "on" : ""}" data-act="down" data-scope="${scope}" data-id="${v}">${v === 0 ? "Boshlang‘ichsiz" : Math.round((v / price) * 100) + "%"}</button>`).join("")}</div>` : ""}
+    ${quick.length ? `<div class="quick">${quick.map((v) => `<button class="${v === c.down ? "on" : ""}" data-act="down" data-scope="${scope}" data-id="${v}">${v === 0 ? T("Boshlang‘ichsiz") : Math.round((v / price) * 100) + "%"}</button>`).join("")}</div>` : ""}
     <div class="summary">
-      <div class="head"><small>Oylik to‘lov</small><div class="mo num"><span data-c="monthly">${usd(c.monthly)}</span> <i>× ${c.months} oy</i></div>${somLine(c.monthly) ? `<div class="mo-som num" data-c="som">${somLine(c.monthly)} / oy</div>` : ""}</div>
+      <div class="head"><small>${T("Oylik to‘lov")}</small><div class="mo num"><span data-c="monthly">${usd(c.monthly)}</span> <i>× ${T("{n} oy", { n: c.months })}</i></div>${somLine(c.monthly) ? `<div class="mo-som num" data-c="som">${somLine(c.monthly)} ${T("/ oy")}</div>` : ""}</div>
       <div class="rows">
-        <div class="r"><span>Telefon narxi</span><b class="num">${usd(c.price)}</b></div>
-        <div class="r"><span>Boshlang‘ich to‘lov</span><b class="num" data-c="down">${usd(c.down)}</b></div>
-        <div class="r"><span>Qolgan summa</span><b class="num" data-c="rest">${usd(c.rest)}</b></div>
-        <div class="r"><span>Ustama (+${c.pct}%)</span><b class="num" data-c="markup">${usd(c.markup)}</b></div>
-        <div class="r tot"><span>Jami to‘lov</span><b class="num" data-c="total">${usd(c.total)}</b></div>
+        <div class="r"><span>${T("Telefon narxi")}</span><b class="num">${usd(c.price)}</b></div>
+        <div class="r"><span>${T("Boshlang‘ich to‘lov")}</span><b class="num" data-c="down">${usd(c.down)}</b></div>
+        <div class="r"><span>${T("Qolgan summa")}</span><b class="num" data-c="rest">${usd(c.rest)}</b></div>
+        <div class="r"><span>${T("Ustama (+{p}%)", { p: c.pct })}</span><b class="num" data-c="markup">${usd(c.markup)}</b></div>
+        <div class="r tot"><span>${T("Jami to‘lov")}</span><b class="num" data-c="total">${usd(c.total)}</b></div>
       </div>
-      ${c.rest > 0 ? `<details class="sched"><summary>To‘lov jadvali ${ic("down", "s")}</summary><div class="sched-list">${c.down ? `<div><span>Bugun · boshlang‘ich</span><b class="num">${usd(c.down)}</b></div>` : ""}${sched}</div></details>` : ""}
+      ${c.rest > 0 ? `<details class="sched"><summary>${T("To‘lov jadvali")} ${ic("down", "s")}</summary><div class="sched-list">${c.down ? `<div><span>${T("Bugun · boshlang‘ich")}</span><b class="num">${usd(c.down)}</b></div>` : ""}${sched}</div></details>` : ""}
     </div>
     ${S().docs ? `<p class="fineprint">${esc(S().docs)}</p>` : ""}`;
 }
@@ -300,42 +301,42 @@ function viewCalc() {
   const k = st.k;
   const p = k.pid ? byId(k.pid) : null;
   const price = p ? p.price : k.price;
-  return `<div class="page-h"><h1>Kalkulyator</h1><p>Telefonni tanlang yoki narxni kiriting — oylik to‘lovni darhol ko‘rasiz.</p></div>
-    <div class="sec-h" style="margin-top:16px"><h2 style="font-size:17px">1. Telefonni tanlang</h2></div>
+  return `<div class="page-h"><h1>${T("Kalkulyator")}</h1><p>${T("Telefonni tanlang yoki narxni kiriting — oylik to‘lovni darhol ko‘rasiz.")}</p></div>
+    <div class="sec-h" style="margin-top:16px"><h2 style="font-size:17px">${T("1. Telefonni tanlang")}</h2></div>
     <div class="kpick" id="kpick">
-      <button class="kp custom ${!p ? "on" : ""}" data-act="kpick" data-id=""><div class="ic">${ic("edit", "s")}</div>Narxni o‘zim kiritaman</button>
+      <button class="kp custom ${!p ? "on" : ""}" data-act="kpick" data-id=""><div class="ic">${ic("edit", "s")}</div>${T("Narxni o‘zim kiritaman")}</button>
       ${products().map((x) => `<button class="kp ${p?.id === x.id ? "on" : ""}" data-act="kpick" data-id="${x.id}">${x.images[0] ? `<img src="${esc(x.images[0])}" alt="" loading="lazy">` : `<div class="ph0">${ic("image")}</div>`}<b>${esc(x.name)}</b><span class="num">${usd(x.price)}</span></button>`).join("")}
     </div>
     <div class="card2">
-      <h3>${ic("calc", "s")}2. To‘lovni hisoblang</h3>
+      <h3>${ic("calc", "s")}${T("2. To‘lovni hisoblang")}</h3>
       ${p ? `<div class="mini" style="margin-bottom:6px"><img src="${esc(img(p))}" alt=""><div><div class="t">${esc(p.name)}</div><div class="s num">${esc(p.mem || "")} · ${usd(p.price)}</div></div></div>`
-        : `<div class="field" style="margin:0 0 16px"><label>Telefon narxi ($)</label><div class="money"><span>$</span><input class="num" id="kprice" type="text" inputmode="numeric" value="${k.price}"></div></div>`}
+        : `<div class="field" style="margin:0 0 16px"><label>${T("Telefon narxi ($)")}</label><div class="money"><span>$</span><input class="num" id="kprice" type="text" inputmode="numeric" value="${k.price}"></div></div>`}
       <div id="calc-k">${calcBlock(price, k, "k")}</div>
-      ${p ? `<button class="btn primary block" style="margin-top:16px" data-act="k-order">${ic("bag", "s")}Shu telefonga buyurtma berish</button>` : `<button class="btn ghost block" style="margin-top:16px" data-act="seller">${ic("send", "s")}Sotuvchiga yozish</button>`}
+      ${p ? `<button class="btn primary block" style="margin-top:16px" data-act="k-order">${ic("bag", "s")}${T("Shu telefonga buyurtma berish")}</button>` : `<button class="btn ghost block" style="margin-top:16px" data-act="seller">${ic("send", "s")}${T("Sotuvchiga yozish")}</button>`}
     </div>`;
 }
 
 /* ---------- Buyurtmalar ---------- */
 const STATUS = { new: "Ko‘rib chiqilmoqda", confirmed: "Tasdiqlandi", done: "Topshirildi", cancelled: "Bekor qilindi" };
 function viewOrders() {
-  const head = `<div class="page-h"><h1>Buyurtmalarim</h1><p>Holati o‘zgarganda Telegram orqali xabar olasiz.</p></div>`;
-  if (!tg?.initData) return head + emptyBox("bag", "Telegram orqali oching", "Buyurtmalar tarixi faqat Telegram ichida ko‘rinadi.");
+  const head = `<div class="page-h"><h1>${T("Buyurtmalarim")}</h1><p>${T("Holati o‘zgarganda Telegram orqali xabar olasiz.")}</p></div>`;
+  if (!tg?.initData) return head + emptyBox("bag", T("Telegram orqali oching"), T("Buyurtmalar tarixi faqat Telegram ichida ko‘rinadi."));
   if (!st.orders) {
     loadOrders();
     return head + `<div class="olist">${'<div class="sk" style="height:140px"></div>'.repeat(3)}</div>`;
   }
-  if (!st.orders.length) return head + emptyBox("bag", "Hali buyurtma yo‘q", "Yoqqan telefoningizni tanlang — naqd yoki muddatli to‘lovga.", `<button class="btn primary" data-act="tab" data-id="home">Telefonlarni ko‘rish</button>`);
+  if (!st.orders.length) return head + emptyBox("bag", T("Hali buyurtma yo‘q"), T("Yoqqan telefoningizni tanlang — naqd yoki muddatli to‘lovga."), `<button class="btn primary" data-act="tab" data-id="home">${T("Telefonlarni ko‘rish")}</button>`);
   const step = { new: 1, confirmed: 2, done: 3, cancelled: 0 };
   return head + `<div class="olist">${st.orders.map((o, i) => {
     const it = o.items?.[0];
     const isTi = o.kind === "tradein";
     return `<div class="ocard" style="animation-delay:${i * 40}ms">
-      <div class="top-r"><span>#${o.id} · ${new Date(o.created_at).toLocaleDateString("ru-RU")}</span><span class="pill ${o.status}">${STATUS[o.status] || o.status}</span></div>
+      <div class="top-r"><span>#${o.id} · ${new Date(o.created_at).toLocaleDateString("ru-RU")}</span><span class="pill ${o.status}">${T(STATUS[o.status] || o.status)}</span></div>
       <div class="it">${isTi ? `<div class="ph0">${ic("swap")}</div>` : `<img src="${esc(it?.img || "")}" alt="">`}
         <div><div class="t">${isTi ? "Trade-in: " + esc(o.extra?.model) : esc(it?.name)}</div>
-        <div class="s num">${isTi ? (o.extra?.want ? "Olmoqchi: " + esc(o.extra.want) : "Baholash so‘rovi") : o.pay === "installment" ? `${o.term} oy · oyiga ${usd(o.monthly)} · boshl. ${usd(o.down || 0)}` : `Naqd · ${usd(o.total)}`}</div></div>
+        <div class="s num">${isTi ? (o.extra?.want ? T("Olmoqchi: {x}", { x: esc(o.extra.want) }) : T("Baholash so‘rovi")) : o.pay === "installment" ? T("{n} oy · oyiga {m} · boshl. {d}", { n: o.term, m: usd(o.monthly), d: usd(o.down || 0) }) : T("Naqd · {x}", { x: usd(o.total) })}</div></div>
       </div>
-      ${o.status !== "cancelled" ? `<div class="steps">${[1, 2, 3].map((n) => `<i class="${step[o.status] >= n ? "on" : ""}"></i>`).join("")}</div><div class="steps-l"><span>Qabul qilindi</span><span>Tasdiqlandi</span><span>Topshirildi</span></div>` : ""}
+      ${o.status !== "cancelled" ? `<div class="steps">${[1, 2, 3].map((n) => `<i class="${step[o.status] >= n ? "on" : ""}"></i>`).join("")}</div><div class="steps-l"><span>${T("Qabul qilindi")}</span><span>${T("Tasdiqlandi")}</span><span>${T("Topshirildi")}</span></div>` : ""}
     </div>`;
   }).join("")}</div>`;
 }
@@ -348,20 +349,20 @@ async function loadOrders() {
 function viewContacts() {
   const s = S();
   const rows = [];
-  if (s.phone) rows.push(`<a class="li" href="tel:${esc(s.phone)}"><div class="ic">${ic("phone", "s")}</div><div class="tx"><small>Telefon</small><b class="num">${esc(s.phone_view || s.phone)}</b></div>${ic("chev", "s")}</a>`);
-  if (s.telegram) rows.push(`<button class="li" data-act="seller"><div class="ic">${ic("send", "s")}</div><div class="tx"><small>Sotuvchi bilan yozishish</small><b>@${esc(s.telegram)}</b></div>${ic("chev", "s")}</button>`);
-  if (s.channel) rows.push(`<button class="li" data-act="channel"><div class="ic">${ic("megaphone", "s")}</div><div class="tx"><small>Telegram kanal — yangi kelganlar</small><b>@${esc(s.channel)}</b></div>${ic("chev", "s")}</button>`);
-  if (s.address) rows.push(`<button class="li" data-act="map"><div class="ic">${ic("pin", "s")}</div><div class="tx"><small>Manzil</small><b>${esc(s.address)}</b></div>${s.map_url ? ic("chev", "s") : ""}</button>`);
-  if (s.hours) rows.push(`<div class="li"><div class="ic">${ic("clock", "s")}</div><div class="tx"><small>Ish vaqti</small><b>${esc(s.hours)}</b></div></div>`);
-  return `<div class="page-h"><h1>Aloqa</h1></div>
-    <div class="contact-hero"><img src="/brand/logo-white.png?v=3" alt="${esc(s.shop_name)}"><p>${esc(s.tagline)}</p>
-      <div class="btns"><a href="tel:${esc(s.phone)}">${ic("phone", "s")}Qo‘ng‘iroq</a><button data-act="seller">${ic("send", "s")}Yozish</button></div></div>
-    <button class="promo" data-act="sub" data-id="tradein"><div class="ic">${ic("swap")}</div><div><b>Trade-in</b><span>Eski telefoningizni bepul baholaymiz</span></div>${ic("chev", "s")}</button>
+  if (s.phone) rows.push(`<a class="li" href="tel:${esc(s.phone)}"><div class="ic">${ic("phone", "s")}</div><div class="tx"><small>${T("Telefon")}</small><b class="num">${esc(s.phone_view || s.phone)}</b></div>${ic("chev", "s")}</a>`);
+  if (s.telegram) rows.push(`<button class="li" data-act="seller"><div class="ic">${ic("send", "s")}</div><div class="tx"><small>${T("Sotuvchi bilan yozishish")}</small><b>@${esc(s.telegram)}</b></div>${ic("chev", "s")}</button>`);
+  if (s.channel) rows.push(`<button class="li" data-act="channel"><div class="ic">${ic("megaphone", "s")}</div><div class="tx"><small>${T("Telegram kanal — yangi kelganlar")}</small><b>@${esc(s.channel)}</b></div>${ic("chev", "s")}</button>`);
+  if (s.address) rows.push(`<button class="li" data-act="map"><div class="ic">${ic("pin", "s")}</div><div class="tx"><small>${T("Manzil")}</small><b>${esc(s.address)}</b></div>${s.map_url ? ic("chev", "s") : ""}</button>`);
+  if (s.hours) rows.push(`<div class="li"><div class="ic">${ic("clock", "s")}</div><div class="tx"><small>${T("Ish vaqti")}</small><b>${esc(s.hours)}</b></div></div>`);
+  return `<div class="page-h"><h1>${T("Aloqa")}</h1></div>
+    <div class="contact-hero"><img src="/brand/logo-white.png?v=3" alt="${esc(s.shop_name)}"><p>${esc(T(s.tagline || ""))}</p>
+      <div class="btns"><a href="tel:${esc(s.phone)}">${ic("phone", "s")}${T("Qo‘ng‘iroq")}</a><button data-act="seller">${ic("send", "s")}${T("Yozish")}</button></div></div>
+    <button class="promo" data-act="sub" data-id="tradein"><div class="ic">${ic("swap")}</div><div><b>Trade-in</b><span>${T("Eski telefoningizni bepul baholaymiz")}</span></div>${ic("chev", "s")}</button>
     <div class="list">${rows.join("")}</div>
     <div class="list">
-      <button class="li" data-act="sub" data-id="favs"><div class="ic">${ic("heart", "s")}</div><div class="tx"><small>Saqlanganlar</small><b>Sevimlilar (${st.favs.size})</b></div>${ic("chev", "s")}</button>
-      <div class="li"><div class="ic">${ic("shield", "s")}</div><div class="tx"><small>Kafolat</small><b>IMEI ro‘yxatdan o‘tgan telefonlar</b></div></div>
-      <div class="li"><div class="ic">${ic("card", "s")}</div><div class="tx"><small>Muddatli to‘lov</small><b>${plans().map((p) => `${p.months} oy`).join(" · ")}</b></div></div>
+      <button class="li" data-act="sub" data-id="favs"><div class="ic">${ic("heart", "s")}</div><div class="tx"><small>${T("Saqlanganlar")}</small><b>${T("Sevimlilar ({n})", { n: st.favs.size })}</b></div>${ic("chev", "s")}</button>
+      <div class="li"><div class="ic">${ic("shield", "s")}</div><div class="tx"><small>${T("Kafolat")}</small><b>${T("IMEI ro‘yxatdan o‘tgan telefonlar")}</b></div></div>
+      <div class="li"><div class="ic">${ic("card", "s")}</div><div class="tx"><small>${T("Muddatli to‘lov")}</small><b>${plans().map((p) => T("{n} oy", { n: p.months })).join(" · ")}</b></div></div>
     </div>`;
 }
 
@@ -369,38 +370,38 @@ function viewContacts() {
 function viewTradein() {
   const t = st.tradein;
   const user = tg?.initDataUnsafe?.user;
-  const opt = (k, v) => `<button type="button" class="opt ${t[k] === v ? "on" : ""}" data-act="ti-opt" data-k="${k}" data-v="${v}">${v}</button>`;
-  return `<div class="banner b2" style="margin:4px 14px 0;width:auto;min-height:0"><div class="l"><span class="tag">Trade-in</span><h2>Bepul baholash</h2><p style="margin:0">So‘rov yuboring — sotuvchi tez orada narxini aytadi.</p></div><div class="r" style="width:90px"><div class="big-ic" style="width:78px;height:78px;border-radius:24px">${ic("swap")}</div></div></div>
-    <div class="how"><div><i>1</i>Telefoningiz haqida yozing</div><div><i>2</i>Sotuvchi baholab, narx aytadi</div><div><i>3</i>Farqini naqd yoki muddatli to‘laysiz</div></div>
+  const opt = (k, v) => `<button type="button" class="opt ${t[k] === v ? "on" : ""}" data-act="ti-opt" data-k="${k}" data-v="${v}">${TV(v)}</button>`;
+  return `<div class="banner b2" style="margin:4px 14px 0;width:auto;min-height:0"><div class="l"><span class="tag">Trade-in</span><h2>${T("Bepul baholash")}</h2><p style="margin:0">${T("So‘rov yuboring — sotuvchi tez orada narxini aytadi.")}</p></div><div class="r" style="width:90px"><div class="big-ic" style="width:78px;height:78px;border-radius:24px">${ic("swap")}</div></div></div>
+    <div class="how"><div><i>1</i>${T("Telefoningiz haqida yozing")}</div><div><i>2</i>${T("Sotuvchi baholab, narx aytadi")}</div><div><i>3</i>${T("Farqini naqd yoki muddatli to‘laysiz")}</div></div>
     <form class="form" id="ti-form" autocomplete="on">
-      <div class="field"><label>Telefoningiz modeli *</label><input class="inp" name="model" placeholder="Masalan: iPhone 13 Pro" value="${esc(t.model || "")}"></div>
+      <div class="field"><label>${T("Telefoningiz modeli *")}</label><input class="inp" name="model" placeholder="${T("Masalan: iPhone 13 Pro")}" value="${esc(t.model || "")}"></div>
       <div class="row2">
-        <div class="field"><label>Xotira</label><input class="inp" name="mem" placeholder="128 GB" value="${esc(t.mem || "")}"></div>
-        <div class="field"><label>Batareya %</label><input class="inp num" name="battery" inputmode="numeric" placeholder="85" value="${esc(t.battery || "")}"></div>
+        <div class="field"><label>${T("Xotira")}</label><input class="inp" name="mem" placeholder="128 GB" value="${esc(t.mem || "")}"></div>
+        <div class="field"><label>${T("Batareya %")}</label><input class="inp num" name="battery" inputmode="numeric" placeholder="85" value="${esc(t.battery || "")}"></div>
       </div>
-      <div class="field"><label>Holati</label><div class="opts">${["Ideal", "Yaxshi", "O‘rtacha", "Nosoz"].map((v) => opt("cond", v)).join("")}</div></div>
-      <div class="field"><label>Karobka va hujjatlar</label><div class="opts">${["Bor", "Yo‘q"].map((v) => opt("box", v)).join("")}</div></div>
-      <div class="field"><label>Qaysi telefonni olmoqchisiz?</label>
-        <select class="inp" name="want"><option value="">Hali tanlamadim</option>${products().map((p) => { const v = `${p.name}${p.mem ? " " + p.mem : ""} — ${usd(p.price)}`; return `<option ${t.want === v ? "selected" : ""}>${esc(v)}</option>`; }).join("")}</select></div>
+      <div class="field"><label>${T("Holati")}</label><div class="opts">${["Ideal", "Yaxshi", "O‘rtacha", "Nosoz"].map((v) => opt("cond", v)).join("")}</div></div>
+      <div class="field"><label>${T("Karobka va hujjatlar")}</label><div class="opts">${["Bor", "Yo‘q"].map((v) => opt("box", v)).join("")}</div></div>
+      <div class="field"><label>${T("Qaysi telefonni olmoqchisiz?")}</label>
+        <select class="inp" name="want"><option value="">${T("Hali tanlamadim")}</option>${products().map((p) => { const v = `${p.name}${p.mem ? " " + p.mem : ""} — ${usd(p.price)}`; return `<option ${t.want === v ? "selected" : ""}>${esc(v)}</option>`; }).join("")}</select></div>
       <div class="row2">
-        <div class="field"><label>Ismingiz *</label><input class="inp" name="name" autocomplete="given-name" value="${esc(t.name || user?.first_name || "")}"></div>
-        <div class="field"><label>Telefon *</label><input class="inp num" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+998" value="${esc(t.phone || JSON.parse(localStorage.getItem("ab_me") || "{}").phone || "")}"></div>
+        <div class="field"><label>${T("Ismingiz *")}</label><input class="inp" name="name" autocomplete="given-name" value="${esc(t.name || user?.first_name || "")}"></div>
+        <div class="field"><label>${T("Telefon *")}</label><input class="inp num" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+998" value="${esc(t.phone || JSON.parse(localStorage.getItem("ab_me") || "{}").phone || "")}"></div>
       </div>
-      ${tg?.requestContact ? `<button type="button" class="link-btn" data-act="contact" data-form="ti-form">${ic("phone", "xs")}Telegram raqamimni yuborish</button>` : ""}
-      <button class="btn primary block" style="margin-top:20px" type="submit">${ic("send", "s")}Baholashga yuborish</button>
+      ${tg?.requestContact ? `<button type="button" class="link-btn" data-act="contact" data-form="ti-form">${ic("phone", "xs")}${T("Telegram raqamimni yuborish")}</button>` : ""}
+      <button class="btn primary block" style="margin-top:20px" type="submit">${ic("send", "s")}${T("Baholashga yuborish")}</button>
     </form>`;
 }
 function viewFavs() {
   const list = products().filter((p) => st.favs.has(p.id));
-  return list.length ? `<div style="height:6px"></div>${grid(list)}` : emptyBox("heart", "Hozircha bo‘sh", "Telefon kartochkasidagi yurakcha tugmasini bosing.", `<button class="btn primary" data-act="sub-close">Telefonlarni ko‘rish</button>`);
+  return list.length ? `<div style="height:6px"></div>${grid(list)}` : emptyBox("heart", T("Hozircha bo‘sh"), T("Telefon kartochkasidagi yurakcha tugmasini bosing."), `<button class="btn primary" data-act="sub-close">${T("Telefonlarni ko‘rish")}</button>`);
 }
 function openSub(name) {
   st.sub = name;
-  const title = { tradein: "Trade-in", favs: "Sevimlilar" }[name];
+  const title = T({ tradein: "Trade-in", favs: "Sevimlilar" }[name]);
   const body = name === "tradein" ? viewTradein() : viewFavs();
   let page = $("#page");
   if (!page) { page = document.createElement("div"); page.id = "page"; page.className = "page"; document.body.appendChild(page); }
-  page.innerHTML = `<div class="ptop"><button class="hbtn" data-act="sub-close" aria-label="Orqaga">${ic("back")}</button><h3>${title}</h3><span style="width:46px"></span></div>${body}`;
+  page.innerHTML = `<div class="ptop"><button class="hbtn" data-act="sub-close" aria-label="${T("Orqaga")}">${ic("back")}</button><h3>${title}</h3><span style="width:46px"></span></div>${body}`;
   page.scrollTop = 0;
   $("#tabbar").classList.add("away");
   if (!location.hash) history.pushState({ sub: name }, "", "#" + name);
@@ -411,7 +412,7 @@ function openSub(name) {
 /* ---------- Product page ---------- */
 function openProduct(id, push = true) {
   const p = byId(id);
-  if (!p) return toast("Bu mahsulot sotuvdan olingan", true);
+  if (!p) return toast(T("Bu mahsulot sotuvdan olingan"), true);
   st.product = p;
   st.sub = null;
   const pl = plans();
@@ -438,63 +439,63 @@ function closePage(fromPop = false) {
 }
 function specRows(p) {
   const rows = [];
-  if (p.mem) rows.push(["Xotira", p.mem]);
-  if (p.color) rows.push(["Rangi", p.color]);
-  for (const [k, v] of Object.entries(p.specs || {})) if (!(k === "Rangi" && p.color)) rows.push([k, v]);
+  if (p.mem) rows.push([T("Xotira"), p.mem]);
+  if (p.color) rows.push([T("Rangi"), p.color]);
+  for (const [k, v] of Object.entries(p.specs || {})) if (!(k === "Rangi" && p.color)) rows.push([TV(k), TV(v)]);
   return rows;
 }
 function highlights(p) {
   const h = [];
   const b = batt(p);
-  if (p.mem) h.push(["chip", p.mem.replace(/\s?GB/i, "GB"), "Xotira"]);
-  if (b) h.push(["battery", b + "%", "Batareya"]);
-  if (p.cond) h.push(["spark", p.cond, "Holati"]);
+  if (p.mem) h.push(["chip", p.mem.replace(/\s?GB/i, "GB"), T("Xotira")]);
+  if (b) h.push(["battery", b + "%", T("Batareya")]);
+  if (p.cond) h.push(["spark", TV(p.cond), T("Holati")]);
   const reg = p.specs?.["Region / SIM"];
-  if (reg) h.push(["globe", reg.split(" ")[0], "Region"]);
-  else if (p.specs?.["Kafolat"]) h.push(["shield", p.specs["Kafolat"].split(" ").slice(0, 2).join(" "), "Kafolat"]);
+  if (reg) h.push(["globe", reg.split(" ")[0], T("Region")]);
+  else if (p.specs?.["Kafolat"]) h.push(["shield", p.specs["Kafolat"].split(" ").slice(0, 2).join(" "), T("Kafolat")]);
   return h.slice(0, 4);
 }
 function payArea(p) {
-  if (st.pay.type === "cash" || !plans().length) return `<div class="cash-box"><div><small>Naqd to‘lov</small><b class="num">${usd(p.price)}</b>${somLine(p.price) ? `<small class="num">${somLine(p.price)}</small>` : ""}</div>${ic("check")}</div>`;
+  if (st.pay.type === "cash" || !plans().length) return `<div class="cash-box"><div><small>${T("Naqd to‘lov")}</small><b class="num">${usd(p.price)}</b>${somLine(p.price) ? `<small class="num">${somLine(p.price)}</small>` : ""}</div>${ic("check")}</div>`;
   return calcBlock(p.price, st.pay, "p");
 }
 function ctaHTML(p) {
   const plan = plans().find((x) => x.months === st.pay.term);
   if (st.pay.type === "installment" && plan) {
     const c = calcInstallment(p.price, st.pay.down, plan.months, plan.pct);
-    return `<div class="sum"><small>${c.months} oy · boshl. ${usd(c.down)}</small><b class="num">${usd(c.monthly)}/oy</b></div><button class="btn primary" data-act="checkout">${ic("bag", "s")}Buyurtma berish</button>`;
+    return `<div class="sum"><small>${T("{n} oy · boshl. {d}", { n: c.months, d: usd(c.down) })}</small><b class="num">${T("{x}/oy", { x: usd(c.monthly) })}</b></div><button class="btn primary" data-act="checkout">${ic("bag", "s")}${T("Buyurtma berish")}</button>`;
   }
-  return `<div class="sum"><small>Naqd to‘lov</small><b class="num">${usd(p.price)}</b></div><button class="btn primary" data-act="checkout">${ic("bag", "s")}Buyurtma berish</button>`;
+  return `<div class="sum"><small>${T("Naqd to‘lov")}</small><b class="num">${usd(p.price)}</b></div><button class="btn primary" data-act="checkout">${ic("bag", "s")}${T("Buyurtma berish")}</button>`;
 }
 function renderProduct() {
   const p = st.product;
   const imgs = p.images?.length ? p.images : [""];
   const hl = highlights(p);
   const html = `
-    <div class="ptop"><button class="hbtn" data-act="close" aria-label="Orqaga">${ic("back")}</button>
-      <div class="r"><button class="hbtn" data-act="share" aria-label="Ulashish">${ic("share", "s")}</button><button class="hbtn ${st.favs.has(p.id) ? "fav-on" : ""}" data-act="fav" data-id="${p.id}" aria-label="Sevimli" style="${st.favs.has(p.id) ? "color:var(--red)" : ""}">${ic("heart", "s")}</button></div></div>
+    <div class="ptop"><button class="hbtn" data-act="close" aria-label="${T("Orqaga")}">${ic("back")}</button>
+      <div class="r"><button class="hbtn" data-act="share" aria-label="${T("Ulashish")}">${ic("share", "s")}</button><button class="hbtn ${st.favs.has(p.id) ? "fav-on" : ""}" data-act="fav" data-id="${p.id}" aria-label="${T("Sevimli")}" style="${st.favs.has(p.id) ? "color:var(--red)" : ""}">${ic("heart", "s")}</button></div></div>
     <div class="gallery"><div class="gal-track" id="gal">${imgs.map((u) => (u ? `<img src="${esc(u)}" alt="${esc(p.name)}">` : `<div class="ph" style="flex:none;width:100%"><div class="noimg">${ic("image")}</div></div>`)).join("")}</div>
       ${imgs.length > 1 ? `<div class="gal-dots">${imgs.map((_, i) => `<i class="${i ? "" : "on"}"></i>`).join("")}</div>` : ""}
-      ${isNew(p) ? `<span class="badge-new" style="left:12px;top:12px">${STAR}YANGI</span>` : ""}</div>
+      ${isNew(p) ? `<span class="badge-new" style="left:12px;top:12px">${STAR}${T("Yangi").toUpperCase()}</span>` : ""}</div>
     <div class="pinfo">
-      <div class="cat">${catName(p.category_id).toLowerCase() === "iphone" ? APPLE.replace('class="i apple"', 'class="i apple" style="width:14px;height:14px;fill:currentColor;stroke:none"') : ""}${esc(catName(p.category_id))}</div>
+      <div class="cat">${catName(p.category_id).toLowerCase() === "iphone" ? APPLE.replace('class="i apple"', 'class="i apple" style="width:14px;height:14px;fill:currentColor;stroke:none"') : ""}${esc(TV(catName(p.category_id)))}</div>
       <h1>${esc(p.name)}</h1>
       ${p.color ? `<div class="sub">${esc(p.color)}</div>` : ""}
       <div class="pboxes">
-        <div class="bx mem"><small>${p.mem ? "Xotira" : "Turi"}</small><b>${esc(p.mem || catName(p.category_id))}</b></div>
-        <div class="bx price"><small>Narxi${p.old_price ? ` <span class="old">${usd(p.old_price)}</span>` : ""}</small><b class="num">${usd(p.price)}</b>${somLine(p.price) ? `<div class="som num">${somLine(p.price)}</div>` : ""}</div>
+        <div class="bx mem"><small>${T(p.mem ? "Xotira" : "Turi")}</small><b>${esc(p.mem || TV(catName(p.category_id)))}</b></div>
+        <div class="bx price"><small>${T("Narxi")}${p.old_price ? ` <span class="old">${usd(p.old_price)}</span>` : ""}</small><b class="num">${usd(p.price)}</b>${somLine(p.price) ? `<div class="som num">${somLine(p.price)}</div>` : ""}</div>
       </div>
       ${hl.length ? `<div class="hl" style="grid-template-columns:repeat(${hl.length},1fr)">${hl.map(([i, b, s]) => `<div>${ic(i, "s")}<b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("")}</div>` : ""}
       ${p.description ? `<div class="desc">${esc(p.description)}</div>` : ""}
     </div>
-    <div class="card2"><h3>${ic("card", "s")}To‘lov usuli</h3>
-      ${plans().length ? `<div class="seg"><div class="knob ${st.pay.type === "cash" ? "r" : ""}"></div><button class="${st.pay.type === "installment" ? "on" : ""}" data-act="paytype" data-id="installment">Muddatli to‘lov</button><button class="${st.pay.type === "cash" ? "on" : ""}" data-act="paytype" data-id="cash">Naqd</button></div>` : ""}
+    <div class="card2"><h3>${ic("card", "s")}${T("To‘lov usuli")}</h3>
+      ${plans().length ? `<div class="seg"><div class="knob ${st.pay.type === "cash" ? "r" : ""}"></div><button class="${st.pay.type === "installment" ? "on" : ""}" data-act="paytype" data-id="installment">${T("Muddatli to‘lov")}</button><button class="${st.pay.type === "cash" ? "on" : ""}" data-act="paytype" data-id="cash">${T("Naqd")}</button></div>` : ""}
       <div id="calc-p" style="margin-top:6px">${payArea(p)}</div>
     </div>
-    ${specRows(p).length ? `<div class="card2"><h3>${ic("chip", "s")}Xususiyatlari</h3><div class="specs">${specRows(p).map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div></div>` : ""}
+    ${specRows(p).length ? `<div class="card2"><h3>${ic("chip", "s")}${T("Xususiyatlari")}</h3><div class="specs">${specRows(p).map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div></div>` : ""}
     <div class="card2"><div class="trust">
-      <div>${ic("shield", "s")}IMEI ro‘yxatdan o‘tgan</div><div>${ic("swap", "s")}Trade-in mavjud</div>
-      <div>${ic("check", "s")}Holati tekshirilgan</div><div>${ic("pin", "s")}Do‘konda ko‘rish mumkin</div>
+      <div>${ic("shield", "s")}${T("IMEI ro‘yxatdan o‘tgan")}</div><div>${ic("swap", "s")}${T("Trade-in mavjud")}</div>
+      <div>${ic("check", "s")}${T("Holati tekshirilgan")}</div><div>${ic("pin", "s")}${T("Do‘konda ko‘rish mumkin")}</div>
     </div></div>`;
   let page = $("#page");
   if (!page) { page = document.createElement("div"); page.id = "page"; page.className = "page"; document.body.appendChild(page); }
@@ -579,24 +580,24 @@ function payRows(p) {
   const plan = plans().find((x) => x.months === st.pay.term);
   if (st.pay.type === "installment" && plan) {
     const c = calcInstallment(p.price, st.pay.down, plan.months, plan.pct);
-    return `<div class="r"><span>Muddatli to‘lov</span><b>${c.months} oy (+${c.pct}%)</b></div><div class="r"><span>Boshlang‘ich</span><b class="num">${usd(c.down)}</b></div><div class="r"><span>Oylik</span><b class="num">${usd(c.monthly)}</b></div><div class="r"><span>Jami</span><b class="num">${usd(c.total)}</b></div>`;
+    return `<div class="r"><span>${T("Muddatli to‘lov")}</span><b>${T("{n} oy (+{p}%)", { n: c.months, p: c.pct })}</b></div><div class="r"><span>${T("Boshlang‘ich")}</span><b class="num">${usd(c.down)}</b></div><div class="r"><span>${T("Oylik")}</span><b class="num">${usd(c.monthly)}</b></div><div class="r"><span>${T("Jami")}</span><b class="num">${usd(c.total)}</b></div>`;
   }
-  return `<div class="r"><span>Naqd to‘lov</span><b class="num">${usd(p.price)}</b></div>`;
+  return `<div class="r"><span>${T("Naqd to‘lov")}</span><b class="num">${usd(p.price)}</b></div>`;
 }
 function openCheckout() {
   const p = st.product;
   const user = tg?.initDataUnsafe?.user;
   const saved = JSON.parse(localStorage.getItem("ab_me") || "{}");
-  openSheet(`<h2>Buyurtmani rasmiylashtirish</h2><p class="lead">Ma’lumotlaringizni qoldiring — sotuvchi siz bilan bog‘lanadi.</p>
+  openSheet(`<h2>${T("Buyurtmani rasmiylashtirish")}</h2><p class="lead">${T("Ma’lumotlaringizni qoldiring — sotuvchi siz bilan bog‘lanadi.")}</p>
     <div class="mini"><img src="${esc(img(p))}" alt=""><div><div class="t">${esc(p.name)}</div><div class="s">${esc([p.mem, p.color].filter(Boolean).join(" · "))}</div></div></div>
     <div class="paybox">${payRows(p)}</div>
     <form id="co-form" autocomplete="on">
-      <div class="field"><label>Ismingiz</label><input class="inp" name="name" autocomplete="name" value="${esc(saved.name || [user?.first_name, user?.last_name].filter(Boolean).join(" "))}"></div>
-      <div class="field"><label>Telefon raqamingiz</label><input class="inp num" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+998 __ ___ __ __" value="${esc(saved.phone || "")}">
-        ${tg?.requestContact ? `<button type="button" class="link-btn" data-act="contact" data-form="co-form">${ic("phone", "xs")}Telegram raqamimni yuborish</button>` : ""}</div>
-      <div class="field"><label>Izoh (ixtiyoriy)</label><textarea class="inp" name="note" placeholder="Qulay vaqt, savollar…"></textarea></div>
-      <button class="btn primary block" style="margin-top:18px" type="submit">${ic("check", "s")}Buyurtmani tasdiqlash</button>
-      <p class="fineprint">Oldindan hech qanday to‘lov talab qilinmaydi.</p>
+      <div class="field"><label>${T("Ismingiz")}</label><input class="inp" name="name" autocomplete="name" value="${esc(saved.name || [user?.first_name, user?.last_name].filter(Boolean).join(" "))}"></div>
+      <div class="field"><label>${T("Telefon raqamingiz")}</label><input class="inp num" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+998 __ ___ __ __" value="${esc(saved.phone || "")}">
+        ${tg?.requestContact ? `<button type="button" class="link-btn" data-act="contact" data-form="co-form">${ic("phone", "xs")}${T("Telegram raqamimni yuborish")}</button>` : ""}</div>
+      <div class="field"><label>${T("Izoh (ixtiyoriy)")}</label><textarea class="inp" name="note" placeholder="${T("Qulay vaqt, savollar…")}"></textarea></div>
+      <button class="btn primary block" style="margin-top:18px" type="submit">${ic("check", "s")}${T("Buyurtmani tasdiqlash")}</button>
+      <p class="fineprint">${T("Oldindan hech qanday to‘lov talab qilinmaydi.")}</p>
     </form>`);
 }
 const phoneOk = (v) => String(v).replace(/\D/g, "").length >= 9;
@@ -605,21 +606,21 @@ async function submitCheckout(form) {
   const p = st.product;
   const f = Object.fromEntries(new FormData(form));
   form.querySelectorAll(".inp").forEach((i) => i.classList.remove("bad"));
-  if (!f.name.trim()) return form.name.classList.add("bad"), toast("Ismingizni kiriting", true);
-  if (!phoneOk(f.phone)) return form.phone.classList.add("bad"), toast("Telefon raqamini to‘liq kiriting", true);
+  if (!f.name.trim()) return form.name.classList.add("bad"), toast(T("Ismingizni kiriting"), true);
+  if (!phoneOk(f.phone)) return form.phone.classList.add("bad"), toast(T("Telefon raqamini to‘liq kiriting"), true);
   const btn = form.querySelector("button[type=submit]");
   btn.disabled = true;
-  btn.textContent = "Yuborilmoqda…";
+  btn.textContent = T("Yuborilmoqda…");
   try {
     const r = await api("/orders", { method: "POST", body: JSON.stringify({ product_id: p.id, name: f.name, phone: f.phone, note: f.note, pay: st.pay.type === "installment" ? { type: "installment", term: st.pay.term, down: st.pay.down } : { type: "cash" } }) });
     localStorage.setItem("ab_me", JSON.stringify({ name: f.name, phone: f.phone }));
     st.orders = null;
     notifyH("success");
-    $("#sheet").innerHTML = `<div class="grab"></div>` + successHTML(`Buyurtma #${r.id} qabul qilindi!`, `Sotuvchi tez orada ${esc(f.phone)} raqamiga qo‘ng‘iroq qiladi.`,
-      `<div class="paybox" style="text-align:left;margin-bottom:18px">${payRows(p)}</div><div class="btns"><button class="btn primary block" data-act="go-orders">Buyurtmalarim</button><button class="btn ghost block" data-act="go-home">Bosh sahifaga</button></div></div>`);
+    $("#sheet").innerHTML = `<div class="grab"></div>` + successHTML(T("Buyurtma #{n} qabul qilindi!", { n: r.id }), T("Sotuvchi tez orada {p} raqamiga qo‘ng‘iroq qiladi.", { p: esc(f.phone) }),
+      `<div class="paybox" style="text-align:left;margin-bottom:18px">${payRows(p)}</div><div class="btns"><button class="btn primary block" data-act="go-orders">${T("Buyurtmalarim")}</button><button class="btn ghost block" data-act="go-home">${T("Bosh sahifaga")}</button></div></div>`);
   } catch (e) {
     btn.disabled = false;
-    btn.innerHTML = `${ic("check", "s")}Buyurtmani tasdiqlash`;
+    btn.innerHTML = `${ic("check", "s")}${T("Buyurtmani tasdiqlash")}`;
     toast(e.message, true);
   }
 }
@@ -627,9 +628,9 @@ async function submitTradein(form) {
   const f = Object.fromEntries(new FormData(form));
   Object.assign(st.tradein, f);
   form.querySelectorAll(".inp").forEach((i) => i.classList.remove("bad"));
-  if (!f.model.trim()) return form.model.classList.add("bad"), toast("Telefoningiz modelini yozing", true);
-  if (!f.name.trim()) return form.name.classList.add("bad"), toast("Ismingizni kiriting", true);
-  if (!phoneOk(f.phone)) return form.phone.classList.add("bad"), toast("Telefon raqamini to‘liq kiriting", true);
+  if (!f.model.trim()) return form.model.classList.add("bad"), toast(T("Telefoningiz modelini yozing"), true);
+  if (!f.name.trim()) return form.name.classList.add("bad"), toast(T("Ismingizni kiriting"), true);
+  if (!phoneOk(f.phone)) return form.phone.classList.add("bad"), toast(T("Telefon raqamini to‘liq kiriting"), true);
   const btn = form.querySelector("button[type=submit]");
   btn.disabled = true;
   try {
@@ -637,17 +638,41 @@ async function submitTradein(form) {
     st.tradein = { cond: "Ideal", box: "Bor" };
     st.orders = null;
     notifyH("success");
-    openSheet(successHTML(`So‘rov #${r.id} yuborildi!`, "Sotuvchi telefoningizni baholab, siz bilan bog‘lanadi.", `<div class="btns"><button class="btn primary block" data-act="go-home">Bosh sahifaga</button></div></div>`));
+    openSheet(successHTML(T("So‘rov #{n} yuborildi!", { n: r.id }), T("Sotuvchi telefoningizni baholab, siz bilan bog‘lanadi."), `<div class="btns"><button class="btn primary block" data-act="go-home">${T("Bosh sahifaga")}</button></div></div>`));
   } catch (e) {
     btn.disabled = false;
     toast(e.message, true);
   }
 }
 
+/* ---------- Til va mavzu ---------- */
+const MOON = '<svg class="i" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>';
+const SUN = '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg>';
+const theme = () => document.documentElement.dataset.theme || "light";
+function applyTheme(t, save = false) {
+  document.documentElement.dataset.theme = t;
+  if (save) localStorage.setItem("ab_theme", t);
+  const dark = t === "dark";
+  const bg = dark ? "#060b16" : "#eef2f7";
+  try {
+    tg?.setHeaderColor?.(bg);
+    tg?.setBackgroundColor?.(bg);
+    tg?.setBottomBarColor?.(dark ? "#0c1422" : "#ffffff");
+  } catch {}
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", bg);
+  const b = $("#theme-btn");
+  if (b) { b.innerHTML = dark ? SUN : MOON; b.setAttribute("aria-label", T("Tungi rejim")); }
+}
+function renderHeader() {
+  document.querySelectorAll("#lang button").forEach((b) => b.classList.toggle("on", b.dataset.id === LANG));
+  applyTheme(theme());
+}
+
 /* ---------- Render ---------- */
 const TABS = [["home", "home", "Asosiy"], ["catalog", "grid", "Katalog"], ["calc", "calc", "Kalkulyator"], ["orders", "bag", "Buyurtmalar"], ["contacts", "send", "Aloqa"]];
 function renderTabs() {
-  $("#tabbar").innerHTML = TABS.map(([k, i, l]) => `<button class="tab ${st.tab === k ? "on" : ""}" data-act="tab" data-id="${k}">${ic(i)}${l}</button>`).join("");
+  renderHeader();
+  $("#tabbar").innerHTML = TABS.map(([k, i, l]) => `<button class="tab ${st.tab === k ? "on" : ""}" data-act="tab" data-id="${k}">${ic(i)}${T(l)}</button>`).join("");
   const fb = $("#fav-n");
   if (fb) { fb.textContent = st.favs.size; fb.classList.toggle("hidden", !st.favs.size); }
 }
@@ -701,10 +726,21 @@ document.addEventListener("click", (e) => {
       if (st.sub === "favs") openSub("favs");
       renderTabs();
       if (!st.favs.has(n)) return;
-      return toast("Sevimlilarga qo‘shildi ❤️");
+      return toast(T("Sevimlilarga qo‘shildi ❤️"));
     }
     case "tile": st.tile = id; haptic(); return render();
     case "q-clear": st.q = ""; return render();
+    case "lang": {
+      if (id === LANG) return;
+      setLang(id);
+      api("/lang", { method: "POST", body: "{}" }).catch(() => {});
+      haptic();
+      render();
+      if (st.product) renderProduct();
+      else if (st.sub) openSub(st.sub);
+      return;
+    }
+    case "theme": applyTheme(theme() === "dark" ? "light" : "dark", true); return haptic("medium");
     case "tab":
       if (st.product || st.sub) closePage();
       st.tab = id;
@@ -767,7 +803,7 @@ document.addEventListener("click", (e) => {
     case "channel": return openTg(`https://t.me/${S().channel}`);
     case "call": return void (location.href = `tel:${S().phone}`);
     case "map":
-      if (!S().map_url) { navigator.clipboard?.writeText(S().address); return toast("Manzil nusxalandi"); }
+      if (!S().map_url) { navigator.clipboard?.writeText(S().address); return toast(T("Manzil nusxalandi")); }
       return tg?.openLink ? tg.openLink(S().map_url) : window.open(S().map_url, "_blank");
     case "contact":
       return tg.requestContact((ok, res) => {
@@ -841,17 +877,16 @@ async function boot() {
   try {
     tg?.ready();
     tg?.expand();
-    tg?.setHeaderColor?.("#eef2f7");
-    tg?.setBackgroundColor?.("#eef2f7");
-    tg?.setBottomBarColor?.("#ffffff");
+    if (!localStorage.getItem("ab_theme") && tg?.colorScheme) document.documentElement.dataset.theme = tg.colorScheme === "dark" ? "dark" : "light";
     tg?.disableVerticalSwipes?.();
+    tg?.onEvent?.("themeChanged", () => { if (!localStorage.getItem("ab_theme")) applyTheme(tg.colorScheme === "dark" ? "dark" : "light"); });
   } catch {}
   renderTabs();
   skeleton();
   try {
     st.data = await api("/catalog");
   } catch (e) {
-    $("#view").innerHTML = emptyBox("refresh", "Ulanishda xatolik", esc(e.message), `<button class="btn primary" onclick="location.reload()">Qayta urinish</button>`);
+    $("#view").innerHTML = emptyBox("refresh", T("Ulanishda xatolik"), esc(e.message), `<button class="btn primary" onclick="location.reload()">${T("Qayta urinish")}</button>`);
     return;
   }
   document.title = S().shop_name;
