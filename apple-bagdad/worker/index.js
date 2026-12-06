@@ -432,6 +432,8 @@ async function silentAdminNote(env, text) {
  * Natija: "added" | "updated" | "sold" | "same" | "skip"
  */
 /* ---- Kanal postiga "Do'konda ko'rish" tugmasi (to'g'ridan-to'g'ri mahsulotga) ---- */
+const POST_BTN = "📅 Muddatli to‘lovga hisoblash";
+const BTN_V = 2; // tugma matni o'zgarsa — oshiriladi, eski postlar ham yangilanadi
 let BOT_ME = null, BOT_ME_AT = 0;
 async function botMe(env) {
   // 5 daqiqada bir yangilaymiz: BotFather'da Mini App yoqilsa, tugmalar o'zi to'g'ridan-to'g'ri ochadigan bo'ladi
@@ -446,16 +448,16 @@ async function ensurePostButton(env, ch, msgId, pid, sold, ctx) {
   const me = await botMe(env);
   if (!me.username) return;
   const mode = me.has_main_web_app ? "startapp" : "start";
-  const want = sold ? "sold" : `${mode}:${pid}`;
+  const want = sold ? "sold" : `${mode}:${pid}:${BTN_V}`;
   const cur = await env.IMG.get(key);
   if (cur === want || cur === "x") return;
   if (!cur && sold) return; // tugma hech qachon qo'yilmagan sotilgan post — tegmaymiz
   if (ctx) {
-    if ((ctx.btn ?? 8) <= 0) return; // bitta sinxronlashda ko'pi bilan 8 ta tahrir
-    ctx.btn = (ctx.btn ?? 8) - 1;
+    if ((ctx.btn ?? 15) <= 0) return; // bitta sinxronlashda ko'pi bilan 15 ta tahrir
+    ctx.btn = (ctx.btn ?? 15) - 1;
   }
   const url = `https://t.me/${me.username}?${mode}=p_${pid}`;
-  const markup = { inline_keyboard: sold ? [] : [[{ text: "🛍 Do‘konda ko‘rish va buyurtma berish", url }]] };
+  const markup = { inline_keyboard: sold ? [] : [[{ text: POST_BTN, url }]] };
   const r = await tg(env, "editMessageReplyMarkup", { chat_id: "@" + ch, message_id: msgId, reply_markup: markup });
   const desc = r.description || "";
   if (r.ok || /not modified/i.test(desc)) await env.IMG.put(key, want);
