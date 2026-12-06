@@ -19,7 +19,9 @@ const st = {
   me: null,
   pq: "",
   pfilter: "on",
-  days: 30,
+  period: "month",
+  off: 0,
+  metric: "revenue",
   stats: null,
   selBar: null,
   form: null,
@@ -339,47 +341,128 @@ async function saveProduct(form) {
   }
 }
 
-/* ---------------- Stats ---------------- */
+/* ---------------- Analitika ---------------- */
+const PERIODS = [["day", "Kun"], ["week", "Hafta"], ["month", "Oy"], ["year", "Yil"]];
+const PREV_TXT = { day: "kechagiga", week: "o‘tgan haftaga", month: "o‘tgan oyga", year: "o‘tgan yilga" };
+const PART_TXT = { day: "kechaning shu vaqtiga", week: "o‘tgan haftaning shu vaqtiga", month: "o‘tgan oyning shu vaqtiga", year: "o‘tgan yilning shu vaqtiga" };
+const BUCKET_TXT = { day: "Soatlar bo‘yicha", week: "Kunlar bo‘yicha", month: "Kunlar bo‘yicha", year: "Oylar bo‘yicha" };
 async function loadStats() {
   try {
-    st.stats = await api("/admin/stats?days=" + st.days);
+    st.stats = await api(`/admin/analytics?period=${st.period}&off=${st.off}`);
   } catch (e) {
     toast(e.message, true);
   }
   if (st.tab === "stats") render();
 }
-function delta(a, b) {
-  if (!b) return a ? `<div class="d up">yangi davr</div>` : `<div class="d">—</div>`;
+function delta(a, b, period) {
+  if (!b) return a ? `<span class="dl up">▲ yangi</span>` : `<span class="dl">—</span>`;
   const d = Math.round(((a - b) / b) * 100);
-  return `<div class="d ${d >= 0 ? "up" : "dn"}">${d >= 0 ? "▲" : "▼"} ${Math.abs(d)}% oldingi davrga</div>`;
+  return `<span class="dl ${d > 0 ? "up" : d < 0 ? "dn" : ""}" title="${PREV_TXT[period]} nisbatan">${d > 0 ? "▲" : d < 0 ? "▼" : "•"} ${Math.abs(d)}%</span>`;
 }
+const pctOf = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+const short$ = (v) => (v >= 1e6 ? "$" + (v / 1e6).toFixed(1) + "M" : v >= 1e4 ? "$" + Math.round(v / 1e3) + "k" : usd(v));
+const fmtAt = (t, period) => {
+  const d = new Date(t);
+  const hm = d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  return period === "day" ? hm : d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" }) + " · " + hm;
+};
+const SRC_TXT = { bot: ["Bot orqali", "bag"], kanal: ["Kanalda “sotildi”", "megaphone"], admin: ["Admin belgiladi", "user"] };
+
 function viewStats() {
-  const s = st.stats;
-  const head = `<div class="adm-h"><div><h1>Statistika</h1><div class="sub">Bekor qilinganlar hisobga olinmaydi</div></div></div>
-    <div class="chips">${[[7, "7 kun"], [30, "30 kun"], [90, "90 kun"], [365, "1 yil"]].map(([k, l]) => `<button class="chip sm ${st.days === k ? "on" : ""}" data-act="days" data-id="${k}">${l}</button>`).join("")}</div>`;
-  if (!s) {
+  const a = st.stats;
+  const head = `<div class="adm-h"><div><h1>Analitika</h1><div class="sub">Sotuvlar: bot buyurtmalari, kanal va qo‘lda belgilanganlar</div></div>
+      <button class="ibtn" data-act="a-refresh" aria-label="Yangilash">${ic("refresh", "s")}</button></div>
+    <div class="seg4">${PERIODS.map(([k, l]) => `<button class="${st.period === k ? "on" : ""}" data-act="aper" data-id="${k}">${l}</button>`).join("")}</div>
+    <div class="pnav"><button data-act="aoff" data-id="1" aria-label="Oldingi">${ic("back", "s")}</button>
+      <div class="pl"><b>${a ? esc(a.label) : "…"}</b><small>${st.off === 0 ? { day: "Bugun", week: "Shu hafta", month: "Shu oy", year: "Shu yil" }[st.period] : "Tarix"}</small></div>
+      <button data-act="aoff" data-id="-1" ${st.off === 0 ? "disabled" : ""} aria-label="Keyingi">${ic("chev", "s")}</button></div>`;
+  if (!a) {
     loadStats();
-    return head + `<div class="tiles">${'<div class="sk" style="height:92px"></div>'.repeat(4)}</div>`;
+    return head + `<div class="an"><div class="sk" style="height:150px;border-radius:24px"></div><div class="kgrid">${'<div class="sk" style="height:96px;border-radius:18px"></div>'.repeat(4)}</div></div>`;
   }
-  const max = Math.max(...s.byDay.map((d) => d.revenue), 1);
-  const sel = st.selBar != null ? s.byDay[st.selBar] : null;
-  const fmt = (d) => d.slice(5).split("-").reverse().join(".");
-  return head + `
-    <div class="tiles">
-      <div class="tile wide"><small>Tushum</small><b class="num">${usd(s.revenue)}</b>${delta(s.revenue, s.prev.revenue)}</div>
-      <div class="tile"><small>Buyurtmalar</small><b class="num">${s.orders}</b>${delta(s.orders, s.prev.orders)}</div>
-      <div class="tile"><small>O‘rtacha chek</small><b class="num">${usd(s.avg)}</b>${delta(s.avg, s.prev.avg)}</div>
-      <div class="tile"><small>Muddatli / Naqd</small><b class="num">${s.installment} / ${s.cash}</b><div class="d">${s.orders ? Math.round((s.installment / s.orders) * 100) : 0}% muddatli</div></div>
-      <div class="tile"><small>Trade-in so‘rovlari</small><b class="num">${s.tradein}</b><div class="d">${s.customers} ta mijoz</div></div>
-    </div>
-    <div class="chart"><h3>Kunlik tushum</h3>
-      <div class="cap num">${sel ? `${fmt(sel.date)}: <b style="color:var(--text)">${usd(sel.revenue)}</b> · ${sel.orders} ta buyurtma` : "Ustunni bosib, kun bo‘yicha ko‘ring"}</div>
-      <div class="bars" role="img" aria-label="Kunlik tushum diagrammasi">${s.byDay.map((d, i) => `<div class="b ${d.revenue ? "" : "zero"} ${st.selBar === i ? "sel" : ""}" data-act="bar" data-id="${i}" title="${fmt(d.date)}: ${usd(d.revenue)}"><i style="height:${Math.max(1.5, (d.revenue / max) * 100)}%"></i></div>`).join("")}</div>
-      <div class="axis num"><span>${fmt(s.byDay[0].date)}</span><span>${fmt(s.byDay[s.byDay.length - 1].date)}</span></div>
-    </div>
-    ${s.topProducts.length ? `<div class="top-list"><h3>Eng ko‘p sotilganlar</h3>${s.topProducts.map((p, i) => `<div class="r"><span>${i + 1}. ${esc(p.name)}</span><b class="num">${p.qty} ta · ${usd(p.revenue)}</b></div>`).join("")}</div>` : ""}
-    <div class="top-list"><h3>Holatlar bo‘yicha</h3>${Object.entries(OST).map(([k, [l]]) => `<div class="r"><span>${l}</span><b class="num">${s.status[k] || 0}</b></div>`).join("")}</div>`;
+  const k = a.kpi, pv = a.prev, P = a.period;
+  const metric = st.metric;
+  const vals = a.series.map((x) => x[metric]);
+  const max = Math.max(...vals, 1);
+  const sel = st.selBar != null ? a.series[st.selBar] : null;
+  const nice = (v) => (metric === "revenue" ? short$(v) : v + " ta");
+  const ticks = [1, 0.5].map((f) => max * f);
+  const totalQty = k.sold || 1;
+  const mx = Math.max(...a.models.map((m) => m.qty), 1);
+  const brandMax = Math.max(...a.brands.map((b) => b.qty), 1);
+  const inst = a.pay.installment, cash = a.pay.cash;
+  const labelEvery = a.series.length > 14 ? Math.ceil(a.series.length / 8) : 1;
+
+  const hero = `<div class="ahero">
+      <div class="hl"><small>Sotuvdan tushum</small><b class="num">${usd(k.revenue)}</b>${delta(k.revenue, pv.revenue, P)}<span class="vs">${a.partial ? PART_TXT[P] : PREV_TXT[P]} nisbatan</span></div>
+      <div class="hr">
+        <div><small>Sotildi</small><b class="num">${k.sold} <i>ta</i></b>${delta(k.sold, pv.sold, P)}</div>
+        <div><small>Ustama foydasi</small><b class="num">${usd(k.markup)}</b><span class="dl">muddatlidan</span></div>
+      </div></div>`;
+
+  const kpis = `<div class="kgrid">
+      <div class="kp"><div class="ki">${ic("chart", "s")}</div><small>O‘rtacha narx</small><b class="num">${usd(k.avg)}</b>${delta(k.avg, pv.avg, P)}</div>
+      <div class="kp"><div class="ki">${ic("bag", "s")}</div><small>Yangi buyurtmalar</small><b class="num">${k.orders}</b>${delta(k.orders, pv.orders, P)}</div>
+      <div class="kp"><div class="ki">${ic("check", "s")}</div><small>Konversiya</small><b class="num">${pctOf(k.done, k.orders)}%</b><span class="dl">${k.done} bajarildi · ${k.cancelled} bekor</span></div>
+      <div class="kp"><div class="ki">${ic("user", "s")}</div><small>Mijozlar</small><b class="num">${k.customers}</b><span class="dl">${k.tradein} trade-in so‘rov</span></div>
+    </div>`;
+
+  const chart = `<div class="panel">
+      <div class="ph-h"><div><h3>${metric === "revenue" ? "Tushum" : "Sotilgan soni"}</h3><small>${BUCKET_TXT[P]}</small></div>
+        <div class="mini-seg"><button class="${metric === "revenue" ? "on" : ""}" data-act="ametric" data-id="revenue">$</button><button class="${metric === "sold" ? "on" : ""}" data-act="ametric" data-id="sold">ta</button></div></div>
+      <div class="cap2 num">${sel ? `<b>${esc(sel.label)}${P === "day" ? ":00" : ""}</b> · ${usd(sel.revenue)} · ${sel.sold} ta sotildi` : "Ustunni bosib batafsil ko‘ring"}</div>
+      <div class="plot">
+        <div class="grid-l">${ticks.map((t) => `<div style="bottom:${(t / max) * 100}%"><span class="num">${nice(Math.round(t))}</span></div>`).join("")}</div>
+        <div class="bars2 ${a.series.length > 20 ? "dense" : ""}" role="img" aria-label="Diagramma">${a.series.map((x, i) => `<div class="b ${x[metric] ? "" : "zero"} ${x.future ? "fut" : ""} ${st.selBar === i ? "sel" : ""}" data-act="bar" data-id="${i}"><i style="height:${x[metric] ? Math.max(3, (x[metric] / max) * 100) : 0}%"></i></div>`).join("")}</div>
+      </div>
+      <div class="xlab num">${a.series.map((x, i) => `<span>${i % labelEvery === 0 ? esc(x.label) : ""}</span>`).join("")}</div>
+    </div>`;
+
+  const models = `<div class="panel">
+      <div class="ph-h"><div><h3>Qaysi telefon qancha sotildi</h3><small>${a.models.length} ta model · jami ${k.sold} ta</small></div></div>
+      ${a.models.length ? `<div class="mtable">${a.models.map((m, i) => `<div class="mr">
+          <div class="rk ${i < 3 ? "t" + (i + 1) : ""}">${i + 1}</div>
+          <div class="mm"><div class="mn">${esc(m.name)}</div>
+            <div class="mb"><i style="width:${(m.qty / mx) * 100}%"></i></div>
+            <div class="ms">${Object.entries(m.mems).map(([g, n]) => `<span>${esc(g)}${n > 1 ? ` ×${n}` : ""}</span>`).join("")}<span class="sh">${pctOf(m.qty, totalQty)}% ulush</span></div></div>
+          <div class="mq"><b class="num">${m.qty} ta</b><span class="num">${usd(m.revenue)}</span>${m.prev ? `<em class="${m.qty >= m.prev ? "up" : "dn"}">${m.qty >= m.prev ? "▲" : "▼"} ${PREV_TXT[P].replace(/ga$/, "")}: ${m.prev}</em>` : ""}</div>
+        </div>`).join("")}</div>` : emptyA("Bu davrda sotuv yo‘q", "Buyurtmani “Bajarildi” qilsangiz, kanalda post “SOTILDI” bo‘lsa yoki mahsulotni “Sotildi” deb belgilasangiz — shu yerda chiqadi.")}
+    </div>`;
+
+  const donut = (() => {
+    const tot = inst + cash;
+    const pc = tot ? inst / tot : 0, C = 2 * Math.PI * 42;
+    return `<div class="donut"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" class="tr"/><circle cx="50" cy="50" r="42" class="v" stroke-dasharray="${C * pc} ${C}" transform="rotate(-90 50 50)"/></svg><div class="dc"><b class="num">${Math.round(pc * 100)}%</b><small>muddatli</small></div></div>`;
+  })();
+  const pay = `<div class="panel">
+      <div class="ph-h"><div><h3>To‘lov turi</h3><small>Sotilganlar bo‘yicha</small></div></div>
+      <div class="pay-w">${donut}
+        <div class="lg"><div><i class="c1"></i>Muddatli<b class="num">${inst} ta</b></div><div><i class="c2"></i>Naqd<b class="num">${cash} ta</b></div>
+        ${Object.entries(a.pay.terms).sort((x, y) => x[0] - y[0]).map(([t, n]) => `<div class="sub2">${t} oy<b class="num">${n} ta</b></div>`).join("")}</div></div>
+    </div>`;
+
+  const brands = `<div class="panel">
+      <div class="ph-h"><div><h3>Brendlar</h3><small>Soni va tushumi</small></div></div>
+      ${a.brands.length ? a.brands.map((b) => `<div class="hb"><div class="hbt"><span>${esc(b.name)}</span><b class="num">${b.qty} ta · ${usd(b.revenue)}</b></div><div class="hbb"><i style="width:${(b.qty / brandMax) * 100}%"></i></div></div>`).join("") : `<div class="muted">Ma’lumot yo‘q</div>`}
+      ${a.memory.length ? `<div class="ph-h" style="margin-top:16px"><div><h3>Xotira hajmi</h3></div></div><div class="memchips">${a.memory.map((m) => `<div><b class="num">${m.qty}</b><span>${esc(m.name)}</span></div>`).join("")}</div>` : ""}
+    </div>`;
+
+  const src = `<div class="panel">
+      <div class="ph-h"><div><h3>Sotuv manbasi</h3></div></div>
+      <div class="srcs">${[["bot", a.source.bot], ["kanal", a.source.channel], ["admin", a.source.admin]].map(([key, n]) => `<div><div class="si">${ic(SRC_TXT[key][1], "s")}</div><b class="num">${n}</b><small>${SRC_TXT[key][0]}</small></div>`).join("")}</div>
+      <div class="stock"><div>${ic("box", "s")}<span>Hozir sotuvda</span></div><b class="num">${a.stock.count} ta · ${usd(a.stock.value)}</b></div>
+    </div>`;
+
+  const recent = `<div class="panel">
+      <div class="ph-h"><div><h3>Sotuvlar ro‘yxati</h3><small>${a.recent.length ? "Xato bo‘lsa — o‘chirib tashlang" : ""}</small></div></div>
+      ${a.recent.length ? `<div class="rl">${a.recent.map((r) => `<div class="rr"><div class="si">${ic(SRC_TXT[r.src]?.[1] || "bag", "s")}</div>
+          <div class="rt"><b>${esc(r.name)}${r.mem ? ` <span>${esc(r.mem)}</span>` : ""}</b><small>${fmtAt(r.at, P)} · ${r.pay === "installment" ? `muddatli ${r.term || ""} oy` : "naqd"} · ${SRC_TXT[r.src]?.[0] || ""}${r.order_id ? ` #${r.order_id}` : ""}</small></div>
+          <b class="num rp">${usd(r.price)}</b><button class="rx" data-act="sale-del" data-id="${r.id}" aria-label="O‘chirish">${ic("close", "xs")}</button></div>`).join("")}</div>` : `<div class="muted">Bu davrda sotuv yo‘q</div>`}
+    </div>`;
+
+  return head + `<div class="an">${hero}${kpis}${chart}${models}<div class="two">${pay}${src}</div>${brands}${recent}</div>`;
 }
+const emptyA = (h, p) => `<div class="empty sm"><div class="ic">${ic("chart")}</div><h3>${h}</h3><p>${p}</p></div>`;
 
 /* ---------------- Settings ---------------- */
 function viewSettings() {
@@ -486,7 +569,7 @@ function closeSheet(instant = false) {
 tg?.BackButton?.onClick(() => closeSheet());
 
 /* ---------------- Render ---------------- */
-const TABS = [["orders", "bag", "Buyurtmalar"], ["products", "box", "Mahsulotlar"], ["stats", "chart", "Statistika"], ["settings", "gear", "Sozlamalar"]];
+const TABS = [["orders", "bag", "Buyurtmalar"], ["products", "box", "Mahsulotlar"], ["stats", "chart", "Analitika"], ["settings", "gear", "Sozlamalar"]];
 function renderTabs() {
   const tb = $("#tabbar");
   tb.classList.remove("hidden");
@@ -553,7 +636,9 @@ document.addEventListener("click", async (e) => {
       p.active = !p.active;
       haptic("medium");
       render();
-      api(`/admin/products/${id}`, { method: "PATCH", body: JSON.stringify({ active: p.active }) }).catch((er) => {
+      st.stats = null;
+      if (!p.active) toast("Sotildi deb belgilandi — analitikaga qo‘shildi");
+      api(`/admin/products/${id}`, { method: "PATCH", body: JSON.stringify({ active: p.active, sold: !p.active }) }).catch((er) => {
         p.active = !p.active;
         render();
         toast(er.message, true);
@@ -608,7 +693,15 @@ document.addEventListener("click", async (e) => {
       await loadData();
       return render();
     case "sheet-close": return closeSheet();
-    case "days": st.days = Number(id); st.stats = null; st.selBar = null; return render();
+    case "aper": st.period = id; st.off = 0; st.stats = null; st.selBar = null; haptic(); return render();
+    case "aoff": st.off = Math.max(0, st.off + Number(id)); st.stats = null; st.selBar = null; haptic(); return render();
+    case "ametric": st.metric = id; haptic(); return render();
+    case "a-refresh": st.stats = null; return render();
+    case "sale-del":
+      if (!(await confirmBox("Bu sotuvni analitikadan o‘chirasizmi?"))) return;
+      await api(`/admin/sales/${id}`, { method: "DELETE" });
+      st.stats = null;
+      return render();
     case "bar": st.selBar = Number(id); haptic(); return render();
     case "plan-add": {
       const box = $("#plans");

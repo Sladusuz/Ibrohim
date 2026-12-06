@@ -19,6 +19,11 @@ function serveStatic(req) {
   return new Response(body, { headers: h });
 }
 
+/** Matnni qalin serif (𝐀𝐁𝐂) shriftga o'tkazish — brend nomi uchun */
+const bold = (s) => String(s || "").replace(/[A-Za-z0-9]/g, (c) => {
+  const k = c.charCodeAt(0);
+  return String.fromCodePoint(k >= 97 ? 0x1d41a + k - 97 : k >= 65 ? 0x1d400 + k - 65 : 0x1d7ce + k - 48);
+});
 const TZ = 5 * 3600e3; // Toshkent vaqti
 const enc = new TextEncoder();
 const J = (data, status = 200, extra = {}) =>
@@ -249,6 +254,7 @@ async function syncPost(env, ch, post, { notify = true } = {}) {
       // Post faqat "SOTILDI" deb tahrirlangan bo'lsa
       if (sold && ex.active) {
         await env.DB.prepare("UPDATE products SET active=0, src_state=? WHERE id=?").bind(JSON.stringify(["sold-only"]), ex.id).run();
+        await recordProductSale(env, ex.id, "kanal");
         if (notify) await silentAdminNote(env, `✅ Kanal: <b>${esc(ex.name)}</b> — sotildi deb belgilandi va do‘kondan olindi.`);
         return "sold";
       }
@@ -265,6 +271,8 @@ async function syncPost(env, ch, post, { notify = true } = {}) {
     await env.DB.prepare("UPDATE products SET category_id=?,name=?,price=?,description=?,specs=?,mem=?,color=?,cond=?,is_new=?,active=?,src_state=? WHERE id=?")
       .bind(cat, d.name, d.price, d.description, JSON.stringify(d.specs), d.mem || null, d.color || null, d.cond || null, d.is_new, active, state, ex.id)
       .run();
+    if (sold && !prevSold) await recordProductSale(env, ex.id, "kanal");
+    else if (!sold && prevSold) await undoProductSale(env, ex.id);
     if (notify) {
       if (sold && ex.active) await silentAdminNote(env, `✅ Kanal: <b>${esc(d.name)}</b> — sotildi deb belgilandi va do‘kondan olindi.`);
       else if (ex.price !== d.price) await silentAdminNote(env, `🔄 Kanal: <b>${esc(d.name)}</b> narxi ${usd(ex.price)} → <b>${usd(d.price)}</b> (botda yangilandi).`);
@@ -368,6 +376,145 @@ async function syncChannel(env, pages = 2, { notify = true } = {}) {
   return res;
 }
 
+/* ---------------- Sotuvlar jurnali ---------------- */
+let salesReady = null;
+const ensureSales = (env) =>
+  (salesReady ||= env.DB.batch([
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS sales(id INTEGER PRIMARY KEY AUTOINCREMENT, product_id INTEGER, order_id INTEGER, name TEXT, mem TEXT, cat TEXT, price REAL, pay TEXT, term INTEGER, markup REAL DEFAULT 0, src TEXT, at INTEGER)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS sales_at ON sales(at)"),
+  ]).catch((e) => { salesReady = null; throw e; }));
+
+/** Mahsulot sotildi (kanal yoki admin) — bot orqali sotuv bo'lsa takrorlanmaydi */
+async function recordProductSale(env, productId, src) {
+  await ensureSales(env);
+  if (await env.DB.prepare("SELECT id FROM sales WHERE product_id=?").bind(productId).first()) return;
+  const p = await env.DB.prepare("SELECT p.id,p.name,p.mem,p.price,c.name cat FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.id=?").bind(productId).first();
+  if (!p) return;
+  await env.DB.prepare("INSERT INTO sales(product_id,name,mem,cat,price,pay,src,at) VALUES(?,?,?,?,?,?,?,?)")
+    .bind(p.id, p.name, p.mem, p.cat || "Boshqa", p.price, "cash", src, Date.now()).run();
+}
+async function undoProductSale(env, productId) {
+  await ensureSales(env);
+  await env.DB.prepare("DELETE FROM sales WHERE product_id=? AND order_id IS NULL").bind(productId).run();
+}
+/** Buyurtma "Bajarildi" bo'lsa — sotuv yoziladi, boshqa holatga qaytsa — o'chiriladi */
+async function syncOrderSale(env, o) {
+  await ensureSales(env);
+  if ((o.kind || "order") !== "order") return;
+  await env.DB.prepare("DELETE FROM sales WHERE order_id=?").bind(o.id).run();
+  if (o.status !== "done") return;
+  const it = parse(o.items, [])[0];
+  if (!it) return;
+  if (it.id) await env.DB.prepare("DELETE FROM sales WHERE product_id=? AND order_id IS NULL").bind(it.id).run();
+  const markup = o.pay === "installment" ? Math.max(0, o.total - it.price) : 0;
+  await env.DB.prepare("INSERT INTO sales(product_id,order_id,name,mem,cat,price,pay,term,markup,src,at) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
+    .bind(it.id || null, o.id, it.name, it.mem || null, it.cat || "Boshqa", it.price, o.pay, o.term || null, markup, "bot", Date.now()).run();
+}
+
+/* ---------------- Analitika ---------------- */
+const MONTHS = ["Yan", "Fev", "Mar", "Apr", "May", "Iyn", "Iyl", "Avg", "Sen", "Okt", "Noy", "Dek"];
+const WD = ["Du", "Se", "Ch", "Pa", "Ju", "Sh", "Ya"];
+function periodRange(period, off, now) {
+  const L = new Date(now + TZ);
+  const y = L.getUTCFullYear(), mo = L.getUTCMonth(), d = L.getUTCDate();
+  const at = (Y, M, D) => Date.UTC(Y, M, D) - TZ;
+  if (period === "day") {
+    const s = at(y, mo, d - off);
+    return { start: s, end: s + 864e5, buckets: Array.from({ length: 24 }, (_, h) => ({ s: s + h * 36e5, e: s + (h + 1) * 36e5, label: String(h).padStart(2, "0") })) };
+  }
+  if (period === "week") {
+    const dow = (L.getUTCDay() + 6) % 7;
+    const s = at(y, mo, d - dow - 7 * off);
+    return { start: s, end: s + 7 * 864e5, buckets: WD.map((w, i) => ({ s: s + i * 864e5, e: s + (i + 1) * 864e5, label: w })) };
+  }
+  if (period === "year") {
+    const Y = y - off;
+    return { start: at(Y, 0, 1), end: at(Y + 1, 0, 1), buckets: MONTHS.map((m, i) => ({ s: at(Y, i, 1), e: at(Y, i + 1, 1), label: m })) };
+  }
+  const s = at(y, mo - off, 1), e = at(y, mo - off + 1, 1);
+  const n = Math.round((e - s) / 864e5);
+  return { start: s, end: e, buckets: Array.from({ length: n }, (_, i) => ({ s: s + i * 864e5, e: s + (i + 1) * 864e5, label: String(i + 1) })) };
+}
+function periodLabel(period, start) {
+  const L = new Date(start + TZ);
+  const dd = (t) => { const x = new Date(t + TZ); return `${String(x.getUTCDate()).padStart(2, "0")}.${String(x.getUTCMonth() + 1).padStart(2, "0")}`; };
+  if (period === "day") return `${dd(start)}.${L.getUTCFullYear()}`;
+  if (period === "week") return `${dd(start)} – ${dd(start + 6 * 864e5)}`;
+  if (period === "year") return String(L.getUTCFullYear());
+  return `${["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avgust", "Sentabr", "Oktabr", "Noyabr", "Dekabr"][L.getUTCMonth()]} ${L.getUTCFullYear()}`;
+}
+const brandOf = (name, cat) => {
+  const n = String(name || "").toLowerCase();
+  if (/iphone|ipad|airpods|apple|macbook|watch/.test(n)) return /iphone/.test(n) ? "iPhone" : "Apple boshqa";
+  for (const b of ["Samsung", "Honor", "Xiaomi", "Redmi", "Poco", "Huawei", "Google", "Vivo", "Oppo", "Realme", "Tecno", "Infinix"]) if (n.includes(b.toLowerCase())) return b;
+  return cat || "Boshqa";
+};
+function sumSales(rows) {
+  const revenue = rows.reduce((s, r) => s + r.price, 0);
+  const markup = rows.reduce((s, r) => s + (r.markup || 0), 0);
+  return { sold: rows.length, revenue, markup, avg: rows.length ? revenue / rows.length : 0 };
+}
+async function analytics(env, period, off) {
+  await ensureSales(env);
+  if (!["day", "week", "month", "year"].includes(period)) period = "month";
+  off = Math.max(0, Math.min(60, Math.round(num(off))));
+  const now = Date.now();
+  const R = periodRange(period, off, now), P = periodRange(period, off + 1, now);
+  const [{ results: sales }, { results: orders }, { results: stock }] = await Promise.all([
+    env.DB.prepare("SELECT * FROM sales WHERE at>=? AND at<? ORDER BY at DESC").bind(P.start, R.end).all(),
+    env.DB.prepare("SELECT id,created_at,status,kind,pay,tg_id,phone FROM orders WHERE created_at>=? AND created_at<?").bind(P.start, R.end).all(),
+    env.DB.prepare("SELECT p.name,p.mem,p.price,p.created_at,c.name cat FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.active=1").all(),
+  ]);
+  // Joriy davr hali tugamagan bo'lsa — o'tgan davrning xuddi shu qismi bilan solishtiriladi
+  const pEnd = off === 0 ? Math.min(R.start, P.start + (now - R.start)) : R.start;
+  const cur = sales.filter((s) => s.at >= R.start), prev = sales.filter((s) => s.at < pEnd && s.at >= P.start);
+  const oc = orders.filter((o) => o.created_at >= R.start), op = orders.filter((o) => o.created_at < pEnd);
+  const ordStats = (list) => {
+    const ord = list.filter((o) => (o.kind || "order") === "order");
+    return {
+      orders: ord.length,
+      done: ord.filter((o) => o.status === "done").length,
+      cancelled: ord.filter((o) => o.status === "cancelled").length,
+      open: ord.filter((o) => o.status === "new" || o.status === "confirmed").length,
+      tradein: list.length - ord.length,
+      customers: new Set(ord.map((o) => o.tg_id || o.phone)).size,
+    };
+  };
+  const series = R.buckets.map((b) => {
+    const rows = cur.filter((s) => s.at >= b.s && s.at < b.e);
+    return { label: b.label, sold: rows.length, revenue: rows.reduce((a, r) => a + r.price, 0), future: b.s > now };
+  });
+  const group = (keyFn) => {
+    const m = {};
+    for (const s of cur) {
+      const k = keyFn(s);
+      if (!k) continue;
+      const g = (m[k] ||= { name: k, qty: 0, revenue: 0, mems: {} });
+      g.qty++; g.revenue += s.price;
+      if (s.mem) g.mems[s.mem] = (g.mems[s.mem] || 0) + 1;
+    }
+    return Object.values(m).sort((a, b) => b.qty - a.qty || b.revenue - a.revenue);
+  };
+  const terms = {};
+  for (const s of cur) if (s.pay === "installment") terms[s.term] = (terms[s.term] || 0) + 1;
+  const prevModels = {};
+  for (const s of prev) prevModels[s.name] = (prevModels[s.name] || 0) + 1;
+  const models = group((s) => s.name).map((g) => ({ ...g, avg: g.revenue / g.qty, prev: prevModels[g.name] || 0 }));
+  return {
+    period, off, label: periodLabel(period, R.start), start: R.start, end: R.end, partial: off === 0,
+    kpi: { ...sumSales(cur), ...ordStats(oc) },
+    prev: { ...sumSales(prev), ...ordStats(op) },
+    series,
+    models,
+    brands: group((s) => brandOf(s.name, s.cat)),
+    memory: group((s) => s.mem || null),
+    pay: { cash: cur.filter((s) => s.pay !== "installment").length, installment: cur.filter((s) => s.pay === "installment").length, terms },
+    source: { bot: cur.filter((s) => s.src === "bot").length, channel: cur.filter((s) => s.src === "kanal").length, admin: cur.filter((s) => s.src === "admin").length },
+    recent: cur.slice(0, 40).map((s) => ({ id: s.id, at: s.at, name: s.name, mem: s.mem, price: s.price, pay: s.pay, term: s.term, src: s.src, order_id: s.order_id })),
+    stock: { count: stock.length, value: stock.reduce((a, p) => a + p.price, 0), oldest: stock.length ? Math.round((now - Math.min(...stock.map((p) => p.created_at || now))) / 864e5) : 0 },
+  };
+}
+
 /* ---------------- Statistika ---------------- */
 function computeStats(rows, days, now) {
   const live = rows.filter((o) => o.status !== "cancelled" && (o.kind || "order") === "order");
@@ -431,7 +578,7 @@ async function weeklyReport(env) {
   const delta = (a, b) => (b ? `${a >= b ? "📈 +" : "📉 "}${Math.round(((a - b) / b) * 100)}%` : a ? "🆕" : "—");
   const fmtD = (t) => new Date(t + TZ).toISOString().slice(5, 10).split("-").reverse().join(".");
   const { results: [pc] } = await env.DB.prepare("SELECT COUNT(*) c FROM products WHERE active=1").all();
-  let t = `📊 <b>${esc(S.shop_name)} — haftalik hisobot</b>\n🗓 ${fmtD(now - W)} – ${fmtD(now)}\n\n` +
+  let t = `📊 <b>${esc(bold(S.shop_name))} — haftalik hisobot</b>\n🗓 ${fmtD(now - W)} – ${fmtD(now)}\n\n` +
     `🧾 Buyurtmalar: <b>${cur.orders}</b> (${delta(cur.orders, prev.orders)})\n` +
     `💰 Tushum: <b>${usd(cur.revenue)}</b> (${delta(cur.revenue, prev.revenue)})\n` +
     `🧮 O‘rtacha chek: <b>${usd(cur.avg)}</b>\n` +
@@ -639,6 +786,7 @@ async function setStatus(env, id, status) {
   if (o.status === status) return o;
   await env.DB.prepare("UPDATE orders SET status=? WHERE id=?").bind(status, id).run();
   const n = { ...o, status };
+  if (status === "done" || o.status === "done") await syncOrderSale(env, n).catch((e) => console.log("sale", e.message));
   if (o.tg_id && CUSTOMER_TXT[status]) await tg(env, "sendMessage", { chat_id: o.tg_id, text: `${(o.kind || "order") === "tradein" ? "Trade-in" : "Buyurtma"} #${id}\n${CUSTOMER_TXT[status]}` });
   await refreshAdminMessages(env, n);
   return n;
@@ -650,7 +798,7 @@ const appUrl = (env, origin) => (env.WEBAPP_URL ? env.WEBAPP_URL.replace(/\/?$/,
 function welcomeText(S, firstName) {
   const plans = planList(S.plans).map((p) => `${p.months} oy — ${p.pct}%`).join(" · ");
   return `🍏 Assalomu alaykum${firstName ? `, <b>${esc(firstName)}</b>` : ""}!\n\n` +
-    `<b>${esc(S.shop_name)}</b> — ${esc(S.tagline).toLowerCase()}.\n\n` +
+    `<b>${esc(bold(S.shop_name))}</b> — ${esc(S.tagline).toLowerCase()}.\n\n` +
     `📱 iPhone 11 dan iPhone 17 Pro Max gacha deyarli barcha modellar\n` +
     `✅ IMEI ro‘yxatdan o‘tgan, holati tekshirilgan telefonlar\n` +
     `🔄 Trade-in — eski telefoningizni yangisiga almashtiring\n` +
@@ -736,7 +884,7 @@ async function handleUpdate(env, u, origin) {
 async function setupBot(env, origin) {
   const S = await getSettings(env);
   const secret = (await sha(env.BOT_TOKEN + ":wh")).slice(0, 24);
-  const name = S.shop_name.toUpperCase() === S.shop_name ? S.shop_name.charAt(0) + S.shop_name.slice(1).toLowerCase().replace(/ (\w)/g, (x) => x.toUpperCase()) : S.shop_name;
+  const name = bold(S.shop_name);
   const out = {};
   out.webhook = await tg(env, "setWebhook", { url: `${origin}/api/tg/webhook/${secret}`, allowed_updates: ["message", "callback_query", "channel_post", "edited_channel_post"] });
   out.menu = await tg(env, "setChatMenuButton", { menu_button: { type: "web_app", text: "Do‘kon", web_app: { url: appUrl(env, origin) } } });
@@ -748,9 +896,9 @@ async function setupBot(env, origin) {
   });
   out.name = await tg(env, "setMyName", { name });
   out.description = await tg(env, "setMyDescription", {
-    description: `🍏 ${S.shop_name} — ${S.tagline.toLowerCase()}.\n\n📱 iPhone 11 dan eng so‘nggi modellargacha\n✅ IMEI ro‘yxatdan o‘tgan telefonlar\n🔄 Trade-in mavjud\n💳 Muddatli to‘lov\n\n📞 ${S.phone_view}`,
+    description: `${bold(S.shop_name)} — ${S.tagline.toLowerCase()}.\n\n📱 iPhone 11 dan eng so‘nggi modellargacha\n✅ IMEI ro‘yxatdan o‘tgan telefonlar\n🔄 Trade-in mavjud\n💳 Muddatli to‘lov\n\n📞 ${S.phone_view}`,
   });
-  out.short = await tg(env, "setMyShortDescription", { short_description: `🍏 ${S.shop_name} — iPhone do‘koni. Muddatli to‘lov va trade-in. 📞 ${S.phone_view}` });
+  out.short = await tg(env, "setMyShortDescription", { short_description: `${bold(S.shop_name)} — iPhone do‘koni. Muddatli to‘lov va trade-in. 📞 ${S.phone_view}` });
   return out;
 }
 
@@ -882,6 +1030,10 @@ async function adminApi(req, env, url, path, origin) {
     if (method === "PATCH") {
       const b = await body();
       if ("active" in b) await env.DB.prepare("UPDATE products SET active=? WHERE id=?").bind(b.active ? 1 : 0, id).run();
+      if (b.sold === true) {
+        await env.DB.prepare("UPDATE products SET active=0 WHERE id=?").bind(id).run();
+        await recordProductSale(env, id, "admin");
+      } else if (b.sold === false) await undoProductSale(env, id);
       if ("price" in b && num(b.price) > 0) await env.DB.prepare("UPDATE products SET price=? WHERE id=?").bind(Math.round(num(b.price)), id).run();
       if (b.top) {
         const mn = await env.DB.prepare("SELECT COALESCE(MIN(sort),0) m FROM products").first();
@@ -948,6 +1100,12 @@ async function adminApi(req, env, url, path, origin) {
       await env.DB.prepare("DELETE FROM orders WHERE id=?").bind(id).run();
       return J({ ok: true });
     }
+  }
+  if (method === "GET" && path === "/analytics") return J(await analytics(env, url.searchParams.get("period"), url.searchParams.get("off")));
+  if ((m = /^\/sales\/(\d+)$/.exec(path)) && method === "DELETE") {
+    await ensureSales(env);
+    await env.DB.prepare("DELETE FROM sales WHERE id=?").bind(Number(m[1])).run();
+    return J({ ok: true });
   }
   if (method === "GET" && path === "/stats") return J(await stats(env, Math.min(365, Math.max(1, Number(url.searchParams.get("days")) || 30))));
   if (method === "PUT" && path === "/settings") {
