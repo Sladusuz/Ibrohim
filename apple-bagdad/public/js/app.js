@@ -4,6 +4,10 @@ import { ic, APPLE } from "./icons.js";
 import { T, TV, LANG, setLang } from "./i18n.js";
 
 const tg = window.Telegram?.WebApp;
+// Kanal tugmasidan (t.me/bot?startapp=p_ID) ochilganda — qaysi telefon ekanini darhol eslab qolamiz
+const START_PARAM = tg?.initDataUnsafe?.start_param ||
+  (/[#?&]tgWebAppStartParam=([\w-]+)/.exec(location.href) || [])[1] ||
+  (/(?:^|&)start_param=([\w-]+)/.exec(decodeURIComponent(tg?.initData || "")) || [])[1] || "";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const haptic = (t = "light") => { try { tg?.HapticFeedback?.impactOccurred(t); } catch {} };
@@ -991,7 +995,7 @@ async function boot() {
   document.title = S().shop_name;
   render();
   loadMe();
-  const m = /#p=(\d+)/.exec(location.hash) || /^p_(\d+)$/.exec(tg?.initDataUnsafe?.start_param || "");
+  const m = /#p=(\d+)/.exec(location.hash) || /^p_(\d+)$/.exec(START_PARAM);
   if (m) { history.replaceState(null, "", location.pathname); openProduct(m[1]); }
   else if (location.hash) history.replaceState(null, "", location.pathname);
 }
