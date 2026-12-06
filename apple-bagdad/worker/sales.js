@@ -40,7 +40,7 @@ function terms(price, S) {
 
 function productLine(p, S) {
   const sp = parse(p.specs, {});
-  const bits = [sp["Batareya"] && `batareya ${sp["Batareya"]}`, p.cond || sp["Holati"], sp["Region / SIM"], sp["Komplekt"], p.color, sp["Kafolat"] && `kafolat: ${sp["Kafolat"]}`]
+  const bits = [sp["Batareya"] && `batareya ${sp["Batareya"]}`, sp["Zaryad sikli"] && `${sp["Zaryad sikli"]} sikl`, p.cond || sp["Holati"], sp["Region / SIM"], sp["Komplekt"], p.color, sp["Kafolat"] && `kafolat: ${sp["Kafolat"]}`]
     .filter(Boolean)
     .join(", ");
   return `#${p.id} ${p.name}${p.mem ? " " + p.mem : ""} | ${usd(p.price)} | ${bits || "-"}${sp["Video"] ? " | holat videosi bor" : ""}`;
@@ -112,6 +112,7 @@ QOIDALAR:
 MODEL TANLASH (juda muhim):
 • Mijoz aniq model aytmagan bo'lsa ("telefon kerak", "nima bor", "muddatliga telefon olmoqchiman", "maslahat bering") — o'zing model tanlab berma va "X sizga mos keladi" DEMA. Avval savol ber: "Sizni qaysi model qiziqtiradi? (masalan, iPhone 13, 15 Pro, 16 Pro Max…) Yoki taxminiy byudjetingizni ayting — mos variantlarni ko'rsataman 🙂".
 • Mijoz faqat byudjet aytsa — shu byudjetdagi 2–4 ta variantni ro'yxat qilib ko'rsat (bittasini "sizga mos" deb tanlama) va qaysi biri qiziqtirishini so'ra.
+• Zaryad sikli: ro'yxatda "N sikl" bo'lsa — telefon haqida gapirganda uni ham ayt (masalan "batareya 88%, 815 sikl"). Ro'yxatda sikl yo'q bo'lsa — sikl haqida umuman gapirma, taxmin qilma, "ma'lumot yo'q" ham dema.
 • Mijoz aytmagan narsani "tasdiqladim", "band qildim" dema — faqat menejer band qila oladi.
 • "Sizga mos keladi", "sizga to'g'ri keladi", "eng yaxshi tanlov" kabi iboralarni ishlatma — tanlovni mijoz qiladi.
 
@@ -158,8 +159,9 @@ function fillNumbers(raw, byId, S, lang, downOk = true) {
     used.push(p.id);
     if (kind === "narx") return usd(p.price);
     if (kind === "nom") {
-      const b = parse(p.specs, {})["Batareya"];
-      return `**${p.name}${p.mem ? " " + p.mem : ""}**${b ? ` (🔋${b})` : ""}`;
+      const sp = parse(p.specs, {});
+      const b = [sp["Batareya"] && `🔋${sp["Batareya"]}`, sp["Zaryad sikli"] && `${sp["Zaryad sikli"]} ${L2(lang, "sikl", "циклов")}`].filter(Boolean).join(" · ");
+      return `**${p.name}${p.mem ? " " + p.mem : ""}**${b ? ` (${b})` : ""}`;
     }
     if (kind === "qisqa") {
       const lim = downLimits(p.price, S);

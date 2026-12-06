@@ -70,6 +70,11 @@ export function parsePost(text) {
     if (m) battery = m[1];
     if (c) cycle = c[1];
   }
+  // sikl boshqa qatorda yozilgan bo'lsa ham topamiz: "🔄 Sikl: 320", "320 sikl", "Цикл 150"
+  if (!cycle) {
+    const c2 = /(?:sikl|cikl|цикл|сикл|cycle)\w*\s*(?:soni)?\s*[:\-–—]?\s*(\d{1,4})\b/i.exec(t) || /\b(\d{1,4})\s*(?:ta\s*)?(?:sikl|cikl|цикл|сикл|cycle)/i.exec(t);
+    if (c2 && Number(c2[1]) > 0) cycle = c2[1];
+  }
   let cond = "", warranty = "";
   if (/kafolat/i.test(condRaw)) warranty = condRaw.replace(/kafolatli/i, "kafolat");
   else if (condRaw) cond = cap(condRaw.replace(/^holati\s*/i, ""));
