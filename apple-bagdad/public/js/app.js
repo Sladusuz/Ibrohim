@@ -200,7 +200,7 @@ function viewHome() {
     <div class="sec-h" id="all-h"><div><h2>${title}</h2><div class="sub">${T("{n} ta mahsulot", { n: list.length })}</div></div>${sortBox()}</div>
     ${grid(list)}
     <div class="foot2">
-      <img src="/brand/logo-navy.png?v=3" alt="${esc(s.shop_name)}">
+      <img src="/brand/logo-navy.png?v=4" alt="${esc(s.shop_name)}">
       <p>${esc(T(s.tagline || ""))}</p>
       ${s.address ? `<div class="fa">${ic("pin", "s")}<span>${esc(s.address)}</span></div>` : ""}
       <div class="fb"><button data-act="call">${ic("phone", "s")}${T("Qo‘ng‘iroq")}</button><button data-act="channel">${ic("megaphone", "s")}${T("Kanal")}</button></div>
@@ -374,7 +374,7 @@ function viewContacts() {
   if (s.address) rows.push(`<button class="li" data-act="map"><div class="ic">${ic("pin", "s")}</div><div class="tx"><small>${T("Manzil")}</small><b>${esc(s.address)}</b></div>${s.map_url ? ic("chev", "s") : ""}</button>`);
   if (s.hours) rows.push(`<div class="li"><div class="ic">${ic("clock", "s")}</div><div class="tx"><small>${T("Ish vaqti")}</small><b>${esc(s.hours)}</b></div></div>`);
   return `<div class="page-h"><h1>${T("Aloqa")}</h1></div>
-    <div class="contact-hero"><img src="/brand/logo-white.png?v=3" alt="${esc(s.shop_name)}"><p>${esc(T(s.tagline || ""))}</p>
+    <div class="contact-hero"><img src="/brand/logo-white.png?v=4" alt="${esc(s.shop_name)}"><p>${esc(T(s.tagline || ""))}</p>
       <div class="btns"><a href="tel:${esc(s.phone)}">${ic("phone", "s")}${T("Qo‘ng‘iroq")}</a><button data-act="seller">${ic("send", "s")}${T("Yozish")}</button></div></div>
     <button class="promo" data-act="sub" data-id="tradein"><div class="ic">${ic("swap")}</div><div><b>Trade-in</b><span>${T("Eski telefoningizni bepul baholaymiz")}</span></div>${ic("chev", "s")}</button>
     <div class="list">${rows.join("")}</div>

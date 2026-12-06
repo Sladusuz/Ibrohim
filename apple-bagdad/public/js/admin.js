@@ -72,7 +72,7 @@ function renderLogin() {
   $(".fab")?.remove();
   const inTg = !!tg?.initData;
   $("#view").innerHTML = `<div class="login">
-    <img src="/brand/logo-white.png?v=3" alt="">
+    <img src="/brand/logo-white.png?v=4" alt="">
     <h1>Admin panel</h1>
     ${inTg
       ? `<p>Parolni kiriting</p>
