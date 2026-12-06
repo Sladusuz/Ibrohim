@@ -384,7 +384,7 @@ function delta(a, b, period) {
   return `<span class="dl ${d > 0 ? "up" : d < 0 ? "dn" : ""}" title="${PREV_TXT[period]} nisbatan">${d > 0 ? "▲" : d < 0 ? "▼" : "•"} ${Math.abs(d)}%</span>`;
 }
 const pctOf = (a, b) => (b ? Math.round((a / b) * 100) : 0);
-const short$ = (v) => (v >= 1e6 ? (v / 1e6).toFixed(1) + "M\u00a0$" : v >= 1e4 ? Math.round(v / 1e3) + "k\u00a0$" : usd(v));
+const short$ = (v) => (v >= 1e6 ? (v / 1e6).toFixed(1) + "M$" : v >= 1e4 ? Math.round(v / 1e3) + "k$" : usd(v));
 const fmtAt = (t, period) => {
   const d = new Date(t);
   const hm = d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });

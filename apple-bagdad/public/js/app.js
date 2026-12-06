@@ -169,7 +169,7 @@ function tiles() {
 
 function budgets() {
   const all = products();
-  const rows = [["0-300", "300 $ gacha", "Hamyonbop"], ["300-600", "300 – 600 $", "Eng ko‘p tanlanadi"], ["600-0", "600 $ dan", "Flagmanlar"]]
+  const rows = [["0-300", "300$ gacha", "Hamyonbop"], ["300-600", "300–600$", "Eng ko‘p tanlanadi"], ["600-0", "600$ dan", "Flagmanlar"]]
     .map(([k, l, d]) => { const [a, b] = k.split("-").map(Number); return [k, l, d, all.filter((p) => p.price >= a && (!b || p.price < b)).length]; })
     .filter((r) => r[3]);
   if (rows.length < 2) return "";
@@ -221,7 +221,7 @@ function catalogList(f = st.f) {
   if (st.q) list = list.filter((p) => matchQ(p, st.q));
   return sorted(list);
 }
-const PRICES = [["0-300", "300 $ gacha"], ["300-600", "300 – 600 $"], ["600-1000", "600 – 1000 $"], ["1000-0", "1000 $ dan yuqori"]];
+const PRICES = [["0-300", "300$ gacha"], ["300-600", "300–600$"], ["600-1000", "600–1000$"], ["1000-0", "1000$ dan yuqori"]];
 const filterCount = (f) => [f.mem, f.cond, f.price, f.bat].filter(Boolean).length;
 function filterOpts() {
   const all = products();
