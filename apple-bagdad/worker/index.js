@@ -432,11 +432,12 @@ async function silentAdminNote(env, text) {
  * Natija: "added" | "updated" | "sold" | "same" | "skip"
  */
 /* ---- Kanal postiga "Do'konda ko'rish" tugmasi (to'g'ridan-to'g'ri mahsulotga) ---- */
-let BOT_ME = null;
+let BOT_ME = null, BOT_ME_AT = 0;
 async function botMe(env) {
-  if (!BOT_ME) {
+  // 5 daqiqada bir yangilaymiz: BotFather'da Mini App yoqilsa, tugmalar o'zi to'g'ridan-to'g'ri ochadigan bo'ladi
+  if (!BOT_ME || Date.now() - BOT_ME_AT > 300e3) {
     const r = await tg(env, "getMe", {});
-    if (r.ok) BOT_ME = r.result;
+    if (r.ok) (BOT_ME = r.result), (BOT_ME_AT = Date.now());
   }
   return BOT_ME || {};
 }
