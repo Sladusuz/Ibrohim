@@ -140,8 +140,8 @@ async function verifyInitData(env, initData) {
   p.delete("hash");
   const check = [...p.entries()].map(([k, v]) => `${k}=${v}`).sort().join("\n");
   const secret = await hmac("WebAppData", env.BOT_TOKEN);
-  if (!safeEq(hex(await hmac(secret, check)), hash)) return null;
-  if (Date.now() / 1e3 - Number(p.get("auth_date") || 0) > 86400 * 2) return null;
+  if (!safeEq(hex(await hmac(secret, check)), hash)) { console.log("initData: imzo mos emas", [...p.keys()].join(",")); return null; }
+  if (Date.now() / 1e3 - Number(p.get("auth_date") || 0) > 86400 * 2) { console.log("initData: eskirgan"); return null; }
   return parse(p.get("user"), null);
 }
 
@@ -1060,7 +1060,7 @@ async function api(req, env, url) {
   if (method === "POST" && path === "/admin/login") {
     const b = await req.json().catch(() => ({}));
     const user = await verifyInitData(env, req.headers.get("x-init-data"));
-    if (!user) return err("Admin panel faqat Telegram ichida ochiladi", 403);
+    if (!user) return err("Admin panelni @apple_bagdad_bot ichidan oching", 403);
     if (!allowedAdminId(env, user.id)) return err("Sizga ruxsat yo‘q", 403);
     const r = await passwordAttempt(env, user.id, b.password);
     if (r.limited) return err("Ko‘p urinish. 15 daqiqadan so‘ng urinib ko‘ring.", 429);
