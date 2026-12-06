@@ -15,6 +15,24 @@ export function categoryOf(name) {
   return "Aksessuarlar";
 }
 
+const URL_RE = /(?:https?:\/\/|\b(?=(?:t\.me|youtu\.be|(?:www\.)?youtube\.com|(?:www\.)?instagram\.com|(?:vm\.)?tiktok\.com)\/))[^\s<>"'«»]+/gi;
+const VIDEO_LINE = /(holat|video|vidyo|obzor|ko[ʻ‘’'`]?r|видео|обзор|состояни|🎥|📹|🎬|▶|📽)/i;
+const VIDEO_HOST = /(youtu\.?be|youtube\.com|instagram\.com\/(reel|p|tv)\/|tiktok\.com|drive\.google|t\.me\/(c\/)?[\w]+\/\d+)/i;
+const cleanUrl = (u) => {
+  u = u.replace(/[.,;:!?)\]]+$/, "");
+  return /^https?:\/\//i.test(u) ? u : "https://" + u;
+};
+/** Post ichidan telefon holati videosiga havola (bo'lmasa — "") */
+export function videoOf(text) {
+  const lines = String(text || "").split("\n");
+  const all = [];
+  for (const l of lines) for (const m of l.matchAll(URL_RE)) all.push({ u: cleanUrl(m[0]), l });
+  // Kanal/sotuvchi profiliga oddiy havolalar (t.me/apple_bagdad) — video emas
+  const ok = all.filter(({ u }) => !/^https?:\/\/(t\.me|telegram\.me)\/[\w+]+\/?$/i.test(u) && !/^tel:/i.test(u));
+  const hit = ok.find(({ u, l }) => VIDEO_LINE.test(l) && !/^\s*[✈📢]/u.test(l)) || ok.find(({ u }) => VIDEO_HOST.test(u));
+  return hit ? hit.u.slice(0, 300) : "";
+}
+
 export function parsePost(text) {
   if (!text) return null;
   const t = keycaps(String(text));
@@ -33,7 +51,7 @@ export function parsePost(text) {
 
   const get = (emoji) => {
     const l = lines.find((x) => x.startsWith(emoji));
-    return l ? l.slice(emoji.length).replace(/^️/, "").replace(/\s+/g, " ").trim() : "";
+    return l ? l.slice(emoji.length).replace(/^️/, "").replace(URL_RE, "").replace(/[:\-–—]\s*$/, "").replace(/\s+/g, " ").trim() : "";
   };
   const mem = get("📂");
   const bat = get("⚡");
@@ -66,6 +84,8 @@ export function parsePost(text) {
   if (color) specs["Rangi"] = color;
   if (imei) specs["IMEI"] = cap(imei.replace(/roʻyxatidan|roʻyxatdan/gi, "ro‘yxatdan"));
   if (/trade\s*-?in\s*mavjud/i.test(t)) specs["Trade-in"] = "Mavjud";
+  const video = videoOf(t);
+  if (video) specs["Video"] = video;
 
   const note = lines.filter((l) => l.startsWith("❕") || l.startsWith("❗")).map((l) => l.replace(/^[❕❗]\s*/u, "")).join("\n");
   const category = categoryOf(name);

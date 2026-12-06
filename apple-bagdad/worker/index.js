@@ -265,6 +265,11 @@ function parseChannelPage(html) {
     const tm = /tgme_widget_message_text[^>]*>([\s\S]*?)<\/div>/.exec(p);
     const text = tm
       ? tm[1]
+          // yashirin havola: <a href="URL">so'z</a> -> "so'z URL" (video havolani yo'qotmaslik uchun)
+          .replace(/<a\s[^>]*href="(https?:[^"]+)"[^>]*>([\s\S]*?)<\/a>/g, (_, h, t) => {
+            const tt = t.replace(/<[^>]+>/g, "").trim();
+            return /^(https?:|t\.me|@|#)/i.test(tt) ? t : `${t} ${h}`;
+          })
           .replace(/<br\s*\/?>/g, "\n")
           .replace(/<[^>]+>/g, "")
           .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&")
@@ -454,6 +459,17 @@ async function attachAlbumPhoto(env, post) {
   }
 }
 
+/** Bot API: matn ichidagi yashirin havolalarni (text_link) matnga qo'shish */
+function withLinks(text, ents) {
+  let t = String(text || "");
+  const links = (ents || []).filter((e) => e.type === "text_link" && e.url).sort((a, b) => b.offset - a.offset);
+  for (const e of links) {
+    const end = e.offset + e.length;
+    t = t.slice(0, end) + " " + e.url + t.slice(end);
+  }
+  return t;
+}
+
 async function handleChannelPost(env, msg, edited = false) {
   const S = await getSettings(env);
   const ch = chName(S);
@@ -463,7 +479,7 @@ async function handleChannelPost(env, msg, edited = false) {
     if (nm) await silentAdminNote(env, `🖼 Kanal: <b>${esc(nm)}</b> rasmi yangilandi (botda ham almashtirildi).`);
   }
   const photo = msg.photo?.length ? [{ file_id: msg.photo[msg.photo.length - 1].file_id }] : [];
-  const post = { id: msg.message_id, text: msg.caption || msg.text || "", date: (msg.date || Date.now() / 1e3) * 1e3, photos: photo, mgid: msg.media_group_id || null };
+  const post = { id: msg.message_id, text: withLinks(msg.caption || msg.text || "", msg.caption_entities || msg.entities), date: (msg.date || Date.now() / 1e3) * 1e3, photos: photo, mgid: msg.media_group_id || null };
   if (!post.text.trim()) {
     if (post.mgid && photo.length && !edited) await attachAlbumPhoto(env, post);
     return;

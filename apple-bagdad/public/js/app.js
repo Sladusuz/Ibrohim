@@ -453,10 +453,30 @@ function closePage(fromPop = false) {
 }
 function specRows(p) {
   const rows = [];
-  if (p.mem) rows.push([T("Xotira"), p.mem]);
-  if (p.color) rows.push([T("Rangi"), p.color]);
-  for (const [k, v] of Object.entries(p.specs || {})) if (!(k === "Rangi" && p.color)) rows.push([TV(k), TV(v)]);
+  if (p.mem) rows.push([T("Xotira"), p.mem, "mem"]);
+  if (p.color) rows.push([T("Rangi"), p.color, "Rangi"]);
+  for (const [k, v] of Object.entries(p.specs || {})) if (!(k === "Rangi" && p.color) && k !== "Video") rows.push([TV(k), TV(v), k]);
   return rows;
+}
+const videoUrl = (p) => {
+  const v = p.specs?.Video;
+  return typeof v === "string" && /^https:\/\//i.test(v) ? v : "";
+};
+const PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.6-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z" fill="currentColor"/></svg>';
+function videoCard() {
+  return `<button class="vcard" data-act="video"><span class="play">${PLAY}</span><span class="tx"><b>${T("Holatini videoda ko‘ring")}</b><small>${T("Telefonning haqiqiy holati — videoda")}</small></span>${ic("arrow", "s")}</button>`;
+}
+function specsHTML(p) {
+  const rows = specRows(p);
+  const vid = videoUrl(p);
+  if (!rows.length && !vid) return "";
+  let placed = false;
+  const body = rows.map(([k, v, raw]) => {
+    const row = `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`;
+    if (vid && raw === "Holati") { placed = true; return row + videoCard(); }
+    return row;
+  }).join("");
+  return `<div class="card2"><h3>${ic("chip", "s")}${T("Xususiyatlari")}</h3>${vid && !placed ? videoCard() : ""}<div class="specs">${body}</div></div>`;
 }
 function highlights(p) {
   const h = [];
@@ -490,7 +510,8 @@ function renderProduct() {
       <div class="r"><button class="hbtn" data-act="share" aria-label="${T("Ulashish")}">${ic("share", "s")}</button><button class="hbtn ${st.favs.has(p.id) ? "fav-on" : ""}" data-act="fav" data-id="${p.id}" aria-label="${T("Sevimli")}" style="${st.favs.has(p.id) ? "color:var(--red)" : ""}">${ic("heart", "s")}</button></div></div>
     <div class="gallery"><div class="gal-track" id="gal">${imgs.map((u) => (u ? `<img src="${esc(u)}" alt="${esc(p.name)}">` : `<div class="ph" style="flex:none;width:100%"><div class="noimg">${ic("image")}</div></div>`)).join("")}</div>
       ${imgs.length > 1 ? `<div class="gal-dots">${imgs.map((_, i) => `<i class="${i ? "" : "on"}"></i>`).join("")}</div>` : ""}
-      ${isNew(p) ? `<span class="badge-new" style="left:12px;top:12px">${STAR}${T("Yangi").toUpperCase()}</span>` : ""}</div>
+      ${isNew(p) ? `<span class="badge-new" style="left:12px;top:12px">${STAR}${T("Yangi").toUpperCase()}</span>` : ""}
+      ${videoUrl(p) ? `<button class="gal-video" data-act="video">${PLAY}${T("Holati videoda")}</button>` : ""}</div>
     <div class="pinfo">
       <div class="cat">${catName(p.category_id).toLowerCase() === "iphone" ? APPLE.replace('class="i apple"', 'class="i apple" style="width:14px;height:14px;fill:currentColor;stroke:none"') : ""}${esc(TV(catName(p.category_id)))}</div>
       <h1>${esc(p.name)}</h1>
@@ -506,7 +527,7 @@ function renderProduct() {
       ${plans().length ? `<div class="seg"><div class="knob ${st.pay.type === "cash" ? "r" : ""}"></div><button class="${st.pay.type === "installment" ? "on" : ""}" data-act="paytype" data-id="installment">${T("Muddatli to‘lov")}</button><button class="${st.pay.type === "cash" ? "on" : ""}" data-act="paytype" data-id="cash">${T("Naqd")}</button></div>` : ""}
       <div id="calc-p" style="margin-top:6px">${payArea(p)}</div>
     </div>
-    ${specRows(p).length ? `<div class="card2"><h3>${ic("chip", "s")}${T("Xususiyatlari")}</h3><div class="specs">${specRows(p).map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div></div>` : ""}
+    ${specsHTML(p)}
     <div class="card2"><div class="trust">
       <div>${ic("shield", "s")}${T("IMEI ro‘yxatdan o‘tgan")}</div><div>${ic("swap", "s")}${T("Trade-in mavjud")}</div>
       <div>${ic("check", "s")}${T("Holati tekshirilgan")}</div><div>${ic("pin", "s")}${T("Do‘konda ko‘rish mumkin")}</div>
@@ -864,6 +885,13 @@ document.addEventListener("click", (e) => {
     case "map":
       if (!S().map_url) { navigator.clipboard?.writeText(S().address); return toast(T("Manzil nusxalandi")); }
       return tg?.openLink ? tg.openLink(S().map_url) : window.open(S().map_url, "_blank");
+    case "video": {
+      const u = st.product && videoUrl(st.product);
+      if (!u) return;
+      haptic("medium");
+      if (/^https:\/\/t\.me\//i.test(u)) return openTg(u);
+      return tg?.openLink ? tg.openLink(u) : window.open(u, "_blank");
+    }
     case "contact":
       return tg.requestContact((ok, res) => {
         const c = res?.responseUnsafe?.contact;
