@@ -117,7 +117,7 @@ MODEL TANLASH (juda muhim):
 • "Sizga mos keladi", "sizga to'g'ri keladi", "eng yaxshi tanlov" kabi iboralarni ishlatma — tanlovni mijoz qiladi.
 
 MUDDATLI TO'LOV TARTIBI (juda muhim):
-a) Mijoz model so'rasa — faqat mos telefonlarni ko'rsat ("• {{nom:ID}} — {{narx:ID}}, holati qisqa"). Bu bosqichda JADVAL YOZMA. Oxirida so'ra: "Naqd olasizmi yoki muddatli to'lovgami? Muddatli bo'lsa, boshlang'ich to'lovga qancha ajratmoqchisiz? (boshlang'ichsiz ham mumkin)".
+a) Mijoz model so'rasa — faqat mos telefonlarni ko'rsat ("• {{nom:ID}} — {{narx:ID}}, holati qisqa"). Bu bosqichda JADVAL YOZMA. Oxirida so'ra: "Naqd olasizmi yoki muddatli to'lovgami? Muddatli bo'lsa, boshlang'ich to'lovga qancha ajratmoqchisiz? Boshlang'ich to'lovsiz ham xarid qilish mumkin." Shu iborani aynan shunday, QAVSSIZ yoz.
 b) Boshlang'ich summani FAQAT mijoz o'zining ENG OXIRGI xabarida aytgan bo'lsa ishlat. Oldingi suhbatdagi summani o'zing qo'llama, taxmin qilma.
 c) Mijoz summani aytsa — DARHOL hisobla, qayta so'rama. Bitta telefon bo'lsa: "{{nom:ID}} — {{narx:ID}}" va keyingi qatorda {{jadval:ID:D}}. Bir nechta telefon muhokama qilingan bo'lsa (ko'pi bilan 4 ta): har biri uchun "• {{nom:ID}} — {{narx:ID}}" va keyingi qatorda {{qisqa:ID:D}}, oxirida "Qaysi birini tanlaysiz?" deb so'ra.
    • {{qisqa:ID:D}} — D dollar boshlang'ich bilan barcha muddatlar bir qatorda.
@@ -247,11 +247,12 @@ export function parseDown(text) {
 export function renderReply(raw0, byId = new Map(), S = {}, lang = "uz", downOk = true) {
   const { text: raw0b, used, dropped } = fillNumbers(raw0, byId, S, lang, downOk);
   let raw = raw0b;
+  raw = raw.replace(/\s*\(\s*(?:yoki\s*)?[“"«]?boshlang['‘’ʻ]?ichsiz[”"»]?[^)]*\)/gi, ". " + L2(lang, "Boshlang‘ich to‘lovsiz ham xarid qilish mumkin.", "Можно купить и без первого взноса.")).replace(/\?\.(\s|$)/g, "?$1").replace(/\.\.(?!\.)/g, ".");
   // AI qo'lda yozgan narx/foizni ham bir xil formatga keltiramiz: "195 $" -> "195$", "73 %" -> "73%"
   raw = raw.replace(/(\d)[ \t\u00a0]+\$/g, "$1$").replace(/(\d)[ \t\u00a0]+%/g, "$1%");
   if (raw.includes("🔋")) raw = raw.replace(/[ \t]*\([ \t]*(?:batareya(?:si)?|батарея)[: \t]*\d+[ \t]*%[ \t]*\)/gi, "").replace(/,[ \t]*(?:batareya(?:si)?|батарея)[: \t]*\d+[ \t]*%/gi, "");
   if (dropped && !/\?\s*$/.test(raw.replace(/\[\[[^\]]*\]\]/g, "").trim())) {
-    raw = raw.trim() + "\n\n" + L2(lang, "Boshlang‘ich to‘lovga qancha ajratmoqchisiz? (boshlang‘ichsiz ham mumkin)", "Какой первый взнос планируете? (можно и без взноса)");
+    raw = raw.trim() + "\n\n" + L2(lang, "Boshlang‘ich to‘lovga qancha ajratmoqchisiz? Boshlang‘ich to‘lovsiz ham xarid qilish mumkin.", "Какой первый взнос планируете? Можно купить и без первого взноса.");
   }
   const ids = [...used, ...[...raw.matchAll(/\[\[p:(\d+)\]\]/g)].map((m) => Number(m[1]))];
   const lead = /\[\[lead\]\]/i.test(raw);
