@@ -184,13 +184,48 @@ function fillNumbers(raw, byId, S, lang, downOk = true) {
   return { text: clean, used, dropped };
 }
 
+/** So'mda aytilgan summa: "2 mln", "1,5 mln so'm", "500 ming", "2 000 000 so'm", "3000000" -> so'm yoki null */
+export function parseSom(text) {
+  const t = String(text || "").toLowerCase().replace(/ʻ|‘|’|`/g, "'");
+  if (/\$|dollar|доллар|долл|usd|у\.?е\b/.test(t)) return null;
+  let m = /(\d+(?:[.,]\d+)?)\s*(mln|million|milyon|mlyon|млн|миллион|mil\b)/.exec(t);
+  if (m) return Math.round(Number(m[1].replace(",", ".")) * 1e6);
+  m = /(\d+(?:[.,]\d+)?)\s*(ming|минг|тыс|k\b)/.exec(t);
+  if (m) return Math.round(Number(m[1].replace(",", ".")) * 1e3);
+  m = /(\d{1,3}(?:[ .,]\d{3}){1,3}|\d{5,10})\s*(so'?m|sum|сум|сўм)?/.exec(t);
+  if (m) {
+    const n = Number(m[1].replace(/[ .,]/g, ""));
+    if (n >= 50000 || m[2]) return n;
+  }
+  return null;
+}
+
+/** Dollar kursi: admin kiritgan kurs, bo'lmasa Markaziy bank (CBU) kursi */
+export async function usdRate(env, S) {
+  const own = Number(S.usd_rate) || 0;
+  if (own > 0) return own;
+  const c = Number(await env.IMG.get("cbu_usd"));
+  if (c > 0) return c;
+  try {
+    const r = await fetch("https://cbu.uz/uz/arkhiv-kursov-valyut/json/USD/", { headers: { "user-agent": "Mozilla/5.0" } });
+    const v = Math.round(Number((await r.json())?.[0]?.Rate));
+    if (v > 1000) {
+      await env.IMG.put("cbu_usd", String(v), { expirationTtl: 6 * 3600 });
+      return v;
+    }
+  } catch (e) {
+    console.log("cbu", e.message);
+  }
+  return 0;
+}
+
 /** Mijoz xabaridan boshlang'ich to'lov summasini topish: null — aytilmagan, 0 — boshlang'ichsiz */
 export function parseDown(text) {
   const t = String(text || "").toLowerCase().replace(/ʻ|‘|’|`/g, "'");
   if (/boshlang'?ichsiz|boshlang'?ich\s*(to'?lov\w*)?\s*(yo'?q|kerak\s*emas)|без\s*(первого\s*)?взнос|без\s*предоплат/.test(t)) return 0;
   const cur = /(\b[1-9] \d{3}|\d{1,6})\s*(\$|dollar|долл|доллар|у\.?е\b|usd)/.exec(t) || /\$\s*(\d{1,6})/.exec(t);
   if (cur) return Number(cur[1].replace(/\s/g, ""));
-  if (/ming|минг|тыс|so'?m|сум/.test(t)) return null;
+  if (/ming|минг|тыс|so'?m|сум|mln|млн/.test(t) || parseSom(t) != null) return null;
   const c = t
     .replace(/(iphone|айфон)?\s*\b(1[1-9]|[3-9])\s*(pro\s*max|pro|max|plus|mini|e)\b/g, " ")
     .replace(/iphone\s*\d+|айфон\s*\d+/g, " ")
@@ -406,10 +441,21 @@ export async function handleSalesMessage(ctx, m) {
     return true;
   }
   const byId = new Map(list.map((p) => [p.id, p]));
-  const down = parseDown(text);
+  let down = parseDown(text);
+  let somNote = "";
+  let force = false;
+  if (down == null) {
+    const sm = parseSom(text);
+    const rate = sm ? await usdRate(env, S) : 0;
+    if (sm && rate) {
+      down = Math.round(sm / rate);
+      somNote = ` ${fmtSom(sm)} (≈ ${usd(down)}, ${L2(msgLang, "kurs", "курс")} ${fmtSom(rate).replace(/ so‘m$/, "")})`;
+      force = true; // AI so'mni dollarga to'g'ri aylantira olmasligi mumkin — hisobni server qiladi
+    }
+  }
   const downOk = down != null;
-  if (downOk && !/\{\{\s*(?:(?:jadval|qisqa)\s*:\s*\d+\s*:\s*\d+|(?:oy|jami)\s*:\s*\d+\s*:\s*\d+\s*:\s*\d+)/i.test(raw)) {
-    // AI hisoblamay qoldi — o'zimiz aniq hisoblab beramiz
+  if (downOk && (force || !/\{\{\s*(?:(?:jadval|qisqa)\s*:\s*\d+\s*:\s*\d+|(?:oy|jami)\s*:\s*\d+\s*:\s*\d+\s*:\s*\d+)/i.test(raw))) {
+    // AI hisoblamay qoldi (yoki so'mda aytildi) — o'zimiz aniq hisoblab beramiz
     const idsOf = (x) => [...String(x).matchAll(/(?:\{\{\s*(?:nom|narx|oy|jami|jadval|qisqa)\s*:\s*|\[\[p:)(\d+)/gi)].map((q) => Number(q[1]));
     let ids = idsOf(raw).filter((id) => byId.has(id));
     if (!ids.length) {
@@ -421,9 +467,10 @@ export async function handleSalesMessage(ctx, m) {
       const intro = down
         ? L2(msgLang, `Boshlang‘ich ${usd(down)} bilan oylik to‘lovlar:`, `Ежемесячные платежи с первым взносом ${usd(down)}:`)
         : L2(msgLang, "Boshlang‘ich to‘lovsiz oylik to‘lovlar:", "Ежемесячные платежи без первого взноса:");
+      const intro2 = somNote ? L2(msgLang, `Boshlang‘ich${somNote} bilan oylik to‘lovlar:`, `Ежемесячные платежи с первым взносом${somNote}:`) : intro;
       raw = ids.length === 1
-        ? `${intro}\n\n{{nom:${ids[0]}}}\n{{jadval:${ids[0]}:${down}}}\n${L2(msgLang, "Qaysi muddat sizga qulay? Buyurtma berish uchun tugmani bosing 👇", "Какой срок вам удобен? Для заказа нажмите кнопку 👇")}\n[[p:${ids[0]}]]`
-        : `${intro}\n\n${ids.map((id) => `• {{nom:${id}}} — {{narx:${id}}}{{qisqa:${id}:${down}}}`).join("\n")}\n${L2(msgLang, "Qaysi birini tanlaysiz?", "Какой выбираете?")}\n${ids.map((id) => `[[p:${id}]]`).join(" ")}`;
+        ? `${intro2}\n\n{{nom:${ids[0]}}}\n{{jadval:${ids[0]}:${down}}}\n${L2(msgLang, "Qaysi muddat sizga qulay? Buyurtma berish uchun tugmani bosing 👇", "Какой срок вам удобен? Для заказа нажмите кнопку 👇")}\n[[p:${ids[0]}]]`
+        : `${intro2}\n\n${ids.map((id) => `• {{nom:${id}}} — {{narx:${id}}}{{qisqa:${id}:${down}}}`).join("\n")}\n${L2(msgLang, "Qaysi birini tanlaysiz?", "Какой выбираете?")}\n${ids.map((id) => `[[p:${id}]]`).join(" ")}`;
     }
   }
   const r = renderReply(raw, byId, S, msgLang, downOk);

@@ -2,7 +2,7 @@
 import { calcInstallment, planList, downLimits, DEFAULT_PLANS, usd } from "../public/js/calc.js";
 import { parsePost, isSold } from "../public/js/parse.js";
 import STATIC from "./static-gen.js";
-import { handleSalesMessage, forget as forgetAI } from "./sales.js";
+import { handleSalesMessage, forget as forgetAI, usdRate } from "./sales.js";
 
 const bin = {};
 function serveStatic(req) {
@@ -1377,6 +1377,10 @@ async function api(req, env, url) {
     const { value, metadata } = await env.IMG.getWithMetadata(path.slice(5), "arrayBuffer");
     if (!value) return new Response("yo‘q", { status: 404 });
     return new Response(value, { headers: { "content-type": metadata?.type || "image/jpeg", "cache-control": "public, max-age=31536000, immutable" } });
+  }
+  if (method === "GET" && path === "/rate") {
+    const S = await getSettings(env);
+    return J({ usd: await usdRate(env, S), own: Number(S.usd_rate) > 0 });
   }
   if (method === "GET" && path === "/catalog") {
     const [c, p, S, bot] = await Promise.all([
