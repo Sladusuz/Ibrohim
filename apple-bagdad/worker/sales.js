@@ -330,7 +330,7 @@ function cardText(p, S, lang, { sold = false } = {}) {
 
 /** Do'kon tugmasi: bot chatida — mini-ilova, biznes (shaxsiy profil) chatida — bot havolasi */
 function shopBtn(ctx, text, pid) {
-  if (ctx.biz) return { text, url: `https://t.me/${ctx.botUser}?start=${pid ? "p_" + pid : "shop"}` };
+  if (ctx.biz) return { text, url: `https://t.me/${ctx.botUser}?${ctx.mainApp ? "startapp" : "start"}=${pid ? "p_" + pid : "shop"}` };
   return { text, web_app: { url: `${ctx.app}?lang=${ctx.lang}${pid ? "#p=" + pid : ""}` } };
 }
 

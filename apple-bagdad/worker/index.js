@@ -1193,6 +1193,7 @@ async function handleBusiness(env, u, origin, S) {
     env, tg: btg, S, lang,
     biz: true,
     botUser: await botUsername(env),
+    mainApp: !!(await botMe(env)).has_main_web_app,
     app: appUrl(env, origin),
     ch: chName(S),
     phone: me?.phone_view,
