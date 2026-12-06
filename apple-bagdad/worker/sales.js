@@ -247,7 +247,7 @@ export function parseDown(text) {
 export function renderReply(raw0, byId = new Map(), S = {}, lang = "uz", downOk = true) {
   const { text: raw0b, used, dropped } = fillNumbers(raw0, byId, S, lang, downOk);
   let raw = raw0b;
-  raw = raw.replace(/\s*\(\s*(?:yoki\s*)?[“"«]?boshlang['‘’ʻ]?ichsiz[”"»]?[^)]*\)/gi, ". " + L2(lang, "Boshlang‘ich to‘lovsiz ham xarid qilish mumkin.", "Можно купить и без первого взноса.")).replace(/\?\.(\s|$)/g, "?$1").replace(/\.\.(?!\.)/g, ".");
+  raw = raw.replace(/\s*\(\s*(?:yoki\s*)?[“"«]?boshlang['‘’ʻ]?ichsiz[”"»]?[^)]*\)/gi, ". " + L2(lang, "Boshlang‘ich to‘lovsiz ham xarid qilish mumkin.", "Можно купить и без первого взноса.")).replace(/\?\.(\s|$)/g, "?$1").replace(/(?<!\.)\.\.(?!\.)/g, ".");
   // AI qo'lda yozgan narx/foizni ham bir xil formatga keltiramiz: "195 $" -> "195$", "73 %" -> "73%"
   raw = raw.replace(/(\d)[ \t\u00a0]+\$/g, "$1$").replace(/(\d)[ \t\u00a0]+%/g, "$1%");
   if (raw.includes("🔋")) raw = raw.replace(/[ \t]*\([ \t]*(?:batareya(?:si)?|батарея)[: \t]*\d+[ \t]*%[ \t]*\)/gi, "").replace(/,[ \t]*(?:batareya(?:si)?|батарея)[: \t]*\d+[ \t]*%/gi, "");
