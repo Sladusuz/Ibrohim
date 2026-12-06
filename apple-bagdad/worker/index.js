@@ -1,0 +1,1027 @@
+// APPLE BAGDAD — Telegram do'kon boti + Mini App serveri (Cloudflare Worker)
+import { calcInstallment, planList, downLimits, DEFAULT_PLANS, usd } from "../public/js/calc.js";
+import { parsePost, isSold } from "../public/js/parse.js";
+
+const TZ = 5 * 3600e3; // Toshkent vaqti
+const enc = new TextEncoder();
+const J = (data, status = 200, extra = {}) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...extra },
+  });
+const err = (msg, status = 400) => J({ error: msg }, status);
+const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+const b64u = (s) => btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64u = (s) => atob(s.replace(/-/g, "+").replace(/_/g, "/"));
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const str = (v, n) => String(v ?? "").trim().slice(0, n);
+const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+const parse = (s, d) => {
+  try {
+    return JSON.parse(s) ?? d;
+  } catch {
+    return d;
+  }
+};
+
+async function hmac(key, data) {
+  const k = await crypto.subtle.importKey("raw", typeof key === "string" ? enc.encode(key) : key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return crypto.subtle.sign("HMAC", k, enc.encode(data));
+}
+const sha = async (s) => hex(await crypto.subtle.digest("SHA-256", enc.encode(s)));
+const safeEq = (a, b) => {
+  if (a.length !== b.length) return false;
+  let r = 0;
+  for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return r === 0;
+};
+
+async function tg(env, method, body) {
+  try {
+    const r = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return await r.json();
+  } catch (e) {
+    return { ok: false, description: String(e) };
+  }
+}
+
+async function verifyInitData(env, initData) {
+  if (!initData || !env.BOT_TOKEN) return null;
+  const p = new URLSearchParams(initData);
+  const hash = p.get("hash");
+  if (!hash) return null;
+  p.delete("hash");
+  const check = [...p.entries()].map(([k, v]) => `${k}=${v}`).sort().join("\n");
+  const secret = await hmac("WebAppData", env.BOT_TOKEN);
+  if (!safeEq(hex(await hmac(secret, check)), hash)) return null;
+  if (Date.now() / 1e3 - Number(p.get("auth_date") || 0) > 86400 * 2) return null;
+  return parse(p.get("user"), null);
+}
+
+/* ---------------- Sozlamalar ---------------- */
+const DEFAULTS = {
+  shop_name: "APPLE BAGDAD",
+  tagline: "Siz ishonch bilan tanlaydigan manzil",
+  seller: "@sh_abdumalikof",
+  phone: "+998990232003",
+  phone_view: "+998 99 023 20 03",
+  telegram: "sh_abdumalikof",
+  channel: "apple_bagdad",
+  address: "Eski Yandex Market o‘rni, Meni Cafeim orqa tarafi, Wildberries ro‘parasi",
+  map_url: "",
+  hours: "",
+  docs: "",
+  usd_rate: "0",
+  min_down_pct: "0",
+  max_down_pct: "90",
+  sync_enabled: "1",
+};
+const TEXT_KEYS = ["shop_name", "tagline", "seller", "phone", "phone_view", "telegram", "channel", "address", "map_url", "hours", "docs"];
+
+async function getSettings(env) {
+  const { results } = await env.DB.prepare("SELECT key,value FROM settings").all();
+  const s = { ...DEFAULTS, ...Object.fromEntries(results.map((r) => [r.key, r.value])) };
+  let plans = parse(s.plans, null);
+  if (!plans || typeof plans !== "object" || Array.isArray(plans) || !Object.keys(plans).length) plans = DEFAULT_PLANS;
+  return {
+    ...s,
+    plans,
+    usd_rate: num(s.usd_rate),
+    min_down_pct: num(s.min_down_pct),
+    max_down_pct: num(s.max_down_pct) || 90,
+  };
+}
+
+/* ---------------- Mahsulotlar ---------------- */
+const rowToProduct = (r) => ({
+  id: r.id,
+  category_id: r.category_id,
+  name: r.name,
+  price: r.price,
+  old_price: r.old_price,
+  description: r.description || "",
+  specs: parse(r.specs, {}),
+  mem: r.mem,
+  color: r.color,
+  cond: r.cond,
+  tag: r.tag,
+  images: parse(r.images, []),
+  hit: !!r.hit,
+  is_new: !!r.is_new,
+  active: !!r.active,
+  sort: r.sort,
+  created_at: r.created_at,
+});
+
+function cleanProduct(b) {
+  const name = str(b.name, 120);
+  const price = Math.round(num(b.price));
+  if (!name) throw new Error("Nomini kiriting");
+  if (!(price > 0)) throw new Error("Narx noto‘g‘ri");
+  const images = (Array.isArray(b.images) ? b.images : [])
+    .map((x) => str(x, 200))
+    .filter((x) => /^\/api\/img\/[\w.\-]+$/.test(x))
+    .slice(0, 10);
+  const specs = {};
+  for (const [k, v] of Object.entries(b.specs || {}).slice(0, 30)) {
+    const kk = str(k, 40), vv = str(v, 200);
+    if (kk && vv) specs[kk] = vv;
+  }
+  return {
+    category_id: Number(b.category_id) || null,
+    name,
+    price,
+    old_price: num(b.old_price) > price ? Math.round(num(b.old_price)) : null,
+    description: str(b.description, 3000),
+    specs: JSON.stringify(specs),
+    mem: str(b.mem, 30) || null,
+    color: str(b.color, 40) || null,
+    cond: str(b.cond, 30) || null,
+    tag: str(b.tag, 30) || null,
+    images: JSON.stringify(images),
+    hit: b.hit ? 1 : 0,
+    is_new: b.is_new ? 1 : 0,
+    active: b.active === false ? 0 : 1,
+  };
+}
+
+async function dropImages(env, urls) {
+  for (const u of urls) if (u.startsWith("/api/img/")) await env.IMG.delete(u.slice(9));
+}
+
+async function categoryId(env, name) {
+  const c = await env.DB.prepare("SELECT id FROM categories WHERE name=?").bind(name).first();
+  if (c) return c.id;
+  const r = await env.DB.prepare("INSERT INTO categories(name,icon,sort) VALUES(?,?,(SELECT COALESCE(MAX(sort),0)+1 FROM categories))")
+    .bind(name, "")
+    .run();
+  return r.meta.last_row_id;
+}
+
+/* ---------------- Kanal bilan avtomatik sinxronlash ----------------
+ * 1) Bot kanalga admin qilinsa: har bir yangi/tahrirlangan post darhol keladi (webhook).
+ * 2) Zaxira: har 10 daqiqada t.me/s/<kanal> sahifasi o'qiladi — narx/ma'lumot o'zgarishi,
+ *    "SOTILDI" yozuvi va o'chirilgan postlar aniqlanadi.
+ */
+const chName = (S) => String(S.channel || "").trim().replace(/^@/, "").replace(/^https?:\/\/t\.me\//, "").replace(/\/.*$/, "");
+const fingerprint = (d, sold) => JSON.stringify([d.name, d.price, d.mem, d.color, d.cond, d.is_new, d.specs, d.description, sold]);
+
+function parseChannelPage(html) {
+  const out = [];
+  const parts = html.split('<div class="tgme_widget_message_wrap').slice(1);
+  for (const p of parts) {
+    const id = /data-post="[^"/]+\/(\d+)"/.exec(p)?.[1];
+    if (!id) continue;
+    const tm = /tgme_widget_message_text[^>]*>([\s\S]*?)<\/div>/.exec(p);
+    const text = tm
+      ? tm[1]
+          .replace(/<br\s*\/?>/g, "\n")
+          .replace(/<[^>]+>/g, "")
+          .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&")
+      : "";
+    const photos = [...p.matchAll(/tgme_widget_message_photo_wrap[^"]*"[^>]*background-image:url\('([^']+)'\)/g)].map((m) => ({ url: m[1] }));
+    const dt = /datetime="([^"]+)"/.exec(p)?.[1];
+    out.push({ id: Number(id), text, photos, date: dt ? Date.parse(dt) : Date.now() });
+  }
+  return { posts: out, before: /data-before="(\d+)"/.exec(html)?.[1] };
+}
+
+/** Rasmni KV ga saqlash: {url} (kanal sahifasidan) yoki {file_id} (Bot API orqali) */
+async function storePhoto(env, ph, key) {
+  try {
+    let url = ph.url;
+    if (ph.file_id) {
+      const f = await tg(env, "getFile", { file_id: ph.file_id });
+      if (!f.ok) return null;
+      url = `https://api.telegram.org/file/bot${env.BOT_TOKEN}/${f.result.file_path}`;
+    }
+    const r = await fetch(url);
+    if (!r.ok) return null;
+    let type = r.headers.get("content-type") || "image/jpeg";
+    if (!/^image\//.test(type)) type = "image/jpeg";
+    const k = `${key}.${type.includes("png") ? "png" : type.includes("webp") ? "webp" : "jpg"}`;
+    await env.IMG.put(k, await r.arrayBuffer(), { metadata: { type } });
+    return `/api/img/${k}`;
+  } catch {
+    return null;
+  }
+}
+
+async function silentAdminNote(env, text) {
+  const { results } = await env.DB.prepare("SELECT tg_id FROM admins").all();
+  await Promise.all(results.map((a) => tg(env, "sendMessage", { chat_id: a.tg_id, text, parse_mode: "HTML", disable_notification: true })));
+}
+
+/**
+ * Bitta kanal postini katalog bilan moslashtirish.
+ * post = { id, text, date, photos:[{url}|{file_id}], mgid }
+ * Natija: "added" | "updated" | "sold" | "same" | "skip"
+ */
+async function syncPost(env, ch, post, { notify = true } = {}) {
+  const src = `tg:${ch}:${post.id}`;
+  const d = parsePost(post.text);
+  const sold = isSold(post.text);
+  const ex = await env.DB.prepare("SELECT id,name,price,active,src_state FROM products WHERE src=?").bind(src).first();
+
+  if (ex) {
+    if (!d || !d.price || !d.name) {
+      // Post faqat "SOTILDI" deb tahrirlangan bo'lsa
+      if (sold && ex.active) {
+        await env.DB.prepare("UPDATE products SET active=0, src_state=? WHERE id=?").bind(JSON.stringify(["sold-only"]), ex.id).run();
+        if (notify) await silentAdminNote(env, `✅ Kanal: <b>${esc(ex.name)}</b> — sotildi deb belgilandi va do‘kondan olindi.`);
+        return "sold";
+      }
+      return "skip";
+    }
+    const state = fingerprint(d, sold);
+    if (ex.src_state === state) return "same";
+    const prevSold = (() => {
+      const s = parse(ex.src_state, null);
+      return Array.isArray(s) ? s[s.length - 1] === true || s[0] === "sold-only" : false;
+    })();
+    const active = sold ? 0 : prevSold ? 1 : ex.active;
+    const cat = await categoryId(env, d.category);
+    await env.DB.prepare("UPDATE products SET category_id=?,name=?,price=?,description=?,specs=?,mem=?,color=?,cond=?,is_new=?,active=?,src_state=? WHERE id=?")
+      .bind(cat, d.name, d.price, d.description, JSON.stringify(d.specs), d.mem || null, d.color || null, d.cond || null, d.is_new, active, state, ex.id)
+      .run();
+    if (notify) {
+      if (sold && ex.active) await silentAdminNote(env, `✅ Kanal: <b>${esc(d.name)}</b> — sotildi deb belgilandi va do‘kondan olindi.`);
+      else if (ex.price !== d.price) await silentAdminNote(env, `🔄 Kanal: <b>${esc(d.name)}</b> narxi ${usd(ex.price)} → <b>${usd(d.price)}</b> (botda yangilandi).`);
+    }
+    return sold ? "sold" : "updated";
+  }
+
+  if (!d || !d.price || !d.name || sold) return "skip";
+  if (!post.photos?.length && !post.mgid) return "skip";
+  // Albom posti boshqa id bilan avval qo'shilgan bo'lsa — dublikat yaratmaymiz
+  const twin = await env.DB.prepare("SELECT id FROM products WHERE src LIKE ? AND name=? AND price=? AND ABS(created_at-?) < 21600000")
+    .bind(`tg:${ch}:%`, d.name, d.price, post.date)
+    .first();
+  if (twin) return "same";
+
+  const images = [];
+  for (const [i, ph] of post.photos.slice(0, 6).entries()) {
+    const u = await storePhoto(env, ph, `tg${post.id}_${i}`);
+    if (u) images.push(u);
+  }
+  if (post.mgid) {
+    const { results } = await env.DB.prepare("SELECT url FROM pending_media WHERE mgid=? ORDER BY ts").bind(post.mgid).all();
+    images.push(...results.map((r) => r.url));
+    await env.DB.prepare("DELETE FROM pending_media WHERE mgid=?").bind(post.mgid).run();
+  }
+  if (!images.length && !post.mgid) return "skip";
+  const cat = await categoryId(env, d.category);
+  await env.DB.prepare(
+    "INSERT INTO products(category_id,name,price,old_price,description,specs,mem,color,cond,tag,hl,images,glow,hit,is_new,active,sort,created_at,src,src_state,mgid) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+  )
+    .bind(cat, d.name, d.price, null, d.description, JSON.stringify(d.specs), d.mem || null, d.color || null, d.cond || null, null, "[]", JSON.stringify(images.slice(0, 10)), null, 0, d.is_new, 1, -post.id, post.date, src, fingerprint(d, false), post.mgid || null)
+    .run();
+  if (notify) await silentAdminNote(env, `🆕 Kanal: <b>${esc(d.name)}</b>${d.mem ? " · " + esc(d.mem) : ""} — ${usd(d.price)} do‘konga qo‘shildi.`);
+  return "added";
+}
+
+/** Albomning izohsiz qo'shimcha rasmi (webhook orqali) */
+async function attachAlbumPhoto(env, post) {
+  const u = await storePhoto(env, post.photos[0], `tg${post.id}_0`);
+  if (!u) return;
+  const p = await env.DB.prepare("SELECT id,images FROM products WHERE mgid=?").bind(post.mgid).first();
+  if (p) {
+    const imgs = parse(p.images, []);
+    if (imgs.length < 10 && !imgs.includes(u)) await env.DB.prepare("UPDATE products SET images=? WHERE id=?").bind(JSON.stringify([...imgs, u]), p.id).run();
+  } else {
+    await env.DB.prepare("INSERT INTO pending_media(mgid,url,ts) VALUES(?,?,?)").bind(post.mgid, u, Date.now()).run();
+  }
+}
+
+async function handleChannelPost(env, msg) {
+  const S = await getSettings(env);
+  const ch = chName(S);
+  if (!ch || (msg.chat?.username || "").toLowerCase() !== ch.toLowerCase()) return;
+  const photo = msg.photo?.length ? [{ file_id: msg.photo[msg.photo.length - 1].file_id }] : [];
+  const post = { id: msg.message_id, text: msg.caption || msg.text || "", date: (msg.date || Date.now() / 1e3) * 1e3, photos: photo, mgid: msg.media_group_id || null };
+  if (!post.text.trim()) {
+    if (post.mgid && photo.length) await attachAlbumPhoto(env, post);
+    return;
+  }
+  await syncPost(env, ch, post);
+}
+
+/** Kanal sahifasini o'qib, katalogni yangilash (cron va admin tugmasi) */
+async function syncChannel(env, pages = 2, { notify = true } = {}) {
+  const S = await getSettings(env);
+  const ch = chName(S);
+  if (!/^\w{4,}$/.test(ch)) throw new Error("Kanal username noto‘g‘ri");
+  const posts = [];
+  let url = `https://t.me/s/${ch}`, okPages = 0;
+  for (let i = 0; i < Math.min(5, pages); i++) {
+    const r = await fetch(url, { headers: { "user-agent": "Mozilla/5.0 (compatible; ShopSync/1.0)" } });
+    if (!r.ok) break;
+    const { posts: ps, before } = parseChannelPage(await r.text());
+    posts.push(...ps);
+    okPages++;
+    if (!before) break;
+    url = `https://t.me/s/${ch}?before=${before}`;
+  }
+  const res = { added: 0, updated: 0, sold: 0, removed: 0, same: 0, scanned: posts.length };
+  for (const p of posts.sort((a, b) => a.id - b.id)) {
+    const r = await syncPost(env, ch, p, { notify });
+    if (res[r] !== undefined) res[r]++;
+  }
+  // Kanaldan o'chirilgan postlar -> sotuvdan olinadi (faqat o'qilgan oraliq ichida)
+  if (okPages && posts.length >= 5) {
+    const ids = new Set(posts.map((p) => p.id));
+    const lo = Math.min(...ids), hi = Math.max(...ids);
+    const { results } = await env.DB.prepare("SELECT id,name,src FROM products WHERE active=1 AND src LIKE ? AND mgid IS NULL").bind(`tg:${ch}:%`).all();
+    for (const pr of results) {
+      const pid = Number(pr.src.split(":")[2]);
+      if (pid >= lo && pid <= hi && !ids.has(pid)) {
+        await env.DB.prepare("UPDATE products SET active=0, src_state=? WHERE id=?").bind(JSON.stringify(["deleted"]), pr.id).run();
+        res.removed++;
+        if (notify) await silentAdminNote(env, `🗑 Kanal: <b>${esc(pr.name)}</b> posti o‘chirildi — do‘kondan olindi.`);
+      }
+    }
+  }
+  await env.DB.prepare("INSERT INTO settings(key,value) VALUES('last_sync',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
+    .bind(JSON.stringify({ at: Date.now(), ...res }))
+    .run();
+  return res;
+}
+
+/* ---------------- Statistika ---------------- */
+function computeStats(rows, days, now) {
+  const live = rows.filter((o) => o.status !== "cancelled" && (o.kind || "order") === "order");
+  const revenue = live.reduce((s, o) => s + o.total, 0);
+  const byDay = {};
+  for (let i = days - 1; i >= 0; i--) byDay[new Date(now - i * 864e5 + TZ).toISOString().slice(0, 10)] = { orders: 0, revenue: 0 };
+  const prod = {}, cat = {}, status = { new: 0, confirmed: 0, done: 0, cancelled: 0 };
+  let inst = 0, tradein = 0;
+  const people = new Set();
+  for (const o of rows) {
+    if ((o.kind || "order") === "tradein") tradein++;
+    else status[o.status] = (status[o.status] || 0) + 1;
+  }
+  for (const o of live) {
+    const d = new Date(o.created_at + TZ).toISOString().slice(0, 10);
+    if (byDay[d]) {
+      byDay[d].orders++;
+      byDay[d].revenue += o.total;
+    }
+    if (o.pay === "installment") inst++;
+    people.add(o.tg_id || o.phone);
+    for (const it of parse(o.items, [])) {
+      const p = (prod[it.id] ||= { id: it.id, name: it.name, qty: 0, revenue: 0 });
+      p.qty += it.qty || 1;
+      p.revenue += (it.qty || 1) * it.price;
+      const c = (cat[it.cat || "Boshqa"] ||= { name: it.cat || "Boshqa", qty: 0, revenue: 0 });
+      c.qty += it.qty || 1;
+      c.revenue += (it.qty || 1) * it.price;
+    }
+  }
+  return {
+    days,
+    orders: live.length,
+    revenue,
+    avg: live.length ? revenue / live.length : 0,
+    installment: inst,
+    cash: live.length - inst,
+    tradein,
+    customers: people.size,
+    status,
+    byDay: Object.entries(byDay).map(([date, v]) => ({ date, ...v })),
+    topProducts: Object.values(prod).sort((a, b) => b.qty - a.qty || b.revenue - a.revenue).slice(0, 8),
+    categories: Object.values(cat).sort((a, b) => b.revenue - a.revenue),
+  };
+}
+
+async function stats(env, days) {
+  const now = Date.now(), D = days * 864e5;
+  const { results } = await env.DB.prepare("SELECT * FROM orders WHERE created_at>=? ORDER BY created_at").bind(now - 2 * D).all();
+  const cur = computeStats(results.filter((o) => o.created_at >= now - D), days, now);
+  const prev = computeStats(results.filter((o) => o.created_at < now - D), days, now - D);
+  return { ...cur, prev: { orders: prev.orders, revenue: prev.revenue, avg: prev.avg, customers: prev.customers } };
+}
+
+async function weeklyReport(env) {
+  const S = await getSettings(env);
+  const now = Date.now(), W = 7 * 864e5;
+  const { results } = await env.DB.prepare("SELECT * FROM orders WHERE created_at>=?").bind(now - 2 * W).all();
+  const cur = computeStats(results.filter((o) => o.created_at >= now - W), 7, now);
+  const prev = computeStats(results.filter((o) => o.created_at < now - W), 7, now - W);
+  const delta = (a, b) => (b ? `${a >= b ? "📈 +" : "📉 "}${Math.round(((a - b) / b) * 100)}%` : a ? "🆕" : "—");
+  const fmtD = (t) => new Date(t + TZ).toISOString().slice(5, 10).split("-").reverse().join(".");
+  const { results: [pc] } = await env.DB.prepare("SELECT COUNT(*) c FROM products WHERE active=1").all();
+  let t = `📊 <b>${esc(S.shop_name)} — haftalik hisobot</b>\n🗓 ${fmtD(now - W)} – ${fmtD(now)}\n\n` +
+    `🧾 Buyurtmalar: <b>${cur.orders}</b> (${delta(cur.orders, prev.orders)})\n` +
+    `💰 Tushum: <b>${usd(cur.revenue)}</b> (${delta(cur.revenue, prev.revenue)})\n` +
+    `🧮 O‘rtacha chek: <b>${usd(cur.avg)}</b>\n` +
+    `👥 Mijozlar: <b>${cur.customers}</b>\n` +
+    `💳 Muddatli: <b>${cur.installment}</b> · 💵 Naqd: <b>${cur.cash}</b>\n` +
+    `🔄 Trade-in so‘rovlari: <b>${cur.tradein}</b>\n` +
+    `❌ Bekor: ${cur.status.cancelled || 0} · 🆕 Ko‘rilmagan: ${cur.status.new || 0}\n`;
+  if (cur.topProducts.length)
+    t += `\n🏆 <b>Eng ko‘p sotilgan</b>\n` + cur.topProducts.slice(0, 5).map((p, i) => `${i + 1}. ${esc(p.name)} — ${p.qty} ta (${usd(p.revenue)})`).join("\n") + "\n";
+  t += `\n📦 Sotuvdagi mahsulotlar: ${pc.c}`;
+  return t;
+}
+
+/* ---------------- Admin sessiyasi ---------------- */
+const signKey = (env) => sha(`${env.ADMIN_PASSWORD}:${env.BOT_TOKEN}:session:v2`);
+async function makeToken(env, tgId) {
+  const body = b64u(JSON.stringify({ exp: Date.now() + 14 * 864e5, tg: tgId }));
+  return `${body}.${hex(await hmac(await signKey(env), body))}`;
+}
+async function adminOf(env, req) {
+  const t = (req.headers.get("authorization") || "").replace(/^Bearer /, "");
+  const [body, sig] = t.split(".");
+  if (!body || !sig || !env.ADMIN_PASSWORD) return null;
+  if (!safeEq(hex(await hmac(await signKey(env), body)), sig)) return null;
+  const p = parse(unb64u(body), null);
+  if (!p || !(p.exp > Date.now()) || !p.tg) return null;
+  // Ro'yxatdan o'chirilgan admin darhol kirish huquqini yo'qotadi
+  const a = await env.DB.prepare("SELECT 1 FROM admins WHERE tg_id=?").bind(p.tg).first();
+  return a ? p : null;
+}
+async function rateLimited(env, key, max = 6, win = 9e5) {
+  const r = await env.DB.prepare("SELECT n,ts FROM attempts WHERE k=?").bind(key).first();
+  return !!(r && r.n >= max && Date.now() - r.ts < win);
+}
+async function bump(env, key, ok, win = 9e5) {
+  if (ok) return env.DB.prepare("DELETE FROM attempts WHERE k=?").bind(key).run();
+  const r = await env.DB.prepare("SELECT n,ts FROM attempts WHERE k=?").bind(key).first();
+  const now = Date.now();
+  const n = r && now - r.ts < win ? r.n + 1 : 1;
+  const ts = r && now - r.ts < win ? r.ts : now;
+  return env.DB.prepare("INSERT INTO attempts(k,n,ts) VALUES(?,?,?) ON CONFLICT(k) DO UPDATE SET n=?,ts=?").bind(key, n, ts, n, ts).run();
+}
+const passOk = (env, p) => !!env.ADMIN_PASSWORD && safeEq(String(p || ""), env.ADMIN_PASSWORD);
+const allowedAdminId = (env, id) => !env.ADMIN_IDS || env.ADMIN_IDS.split(",").map((x) => x.trim()).includes(String(id));
+async function registerAdmin(env, user) {
+  if (!user?.id) return;
+  const name = [user.first_name, user.last_name].filter(Boolean).join(" ") + (user.username ? ` @${user.username}` : "");
+  await env.DB.prepare("INSERT INTO admins(tg_id,name,added_at) VALUES(?,?,?) ON CONFLICT(tg_id) DO UPDATE SET name=excluded.name").bind(user.id, name, Date.now()).run();
+}
+async function passwordAttempt(env, keyId, password) {
+  // har bir foydalanuvchiga 15 daqiqada 6 ta, umumiy 40 ta urinish
+  if ((await rateLimited(env, `pw:${keyId}`)) || (await rateLimited(env, "pw:all", 40))) return { limited: true };
+  const ok = passOk(env, password);
+  await bump(env, `pw:${keyId}`, ok);
+  if (!ok) await bump(env, "pw:all", false);
+  return { ok };
+}
+
+/* ---------------- Buyurtmalar ---------------- */
+const STATUS_TXT = { new: "🆕 Yangi", confirmed: "✅ Tasdiqlandi", done: "📦 Topshirildi", cancelled: "❌ Bekor qilindi" };
+const CUSTOMER_TXT = {
+  confirmed: "✅ Buyurtmangiz tasdiqlandi! Tez orada siz bilan bog‘lanamiz.",
+  done: "📦 Buyurtmangiz topshirildi. Xaridingiz uchun rahmat! 🍏",
+  cancelled: "❌ Buyurtmangiz bekor qilindi. Savollar bo‘lsa, biz bilan bog‘laning.",
+};
+
+function orderText(o, S) {
+  const items = parse(o.items, []);
+  const extra = parse(o.extra, {});
+  const who = o.tg_user ? `@${esc(o.tg_user)}` : o.tg_id ? `<a href="tg://user?id=${o.tg_id}">Telegram profil</a>` : "sayt orqali";
+  const when = new Date(o.created_at + TZ).toISOString().slice(0, 16).replace("T", " ");
+  let t;
+  if ((o.kind || "order") === "tradein") {
+    t = `🔄 <b>Trade-in so‘rovi #${o.id}</b>\n\n` +
+      `📱 Telefoni: <b>${esc(extra.model)}</b>${extra.mem ? ` · ${esc(extra.mem)}` : ""}\n` +
+      (extra.battery ? `🔋 Batareya: ${esc(extra.battery)}%\n` : "") +
+      (extra.cond ? `⚙️ Holati: ${esc(extra.cond)}\n` : "") +
+      (extra.box ? `📦 Karobka: ${esc(extra.box)}\n` : "") +
+      (extra.want ? `🎯 Olmoqchi: <b>${esc(extra.want)}</b>\n` : "");
+  } else {
+    const it = items[0] || {};
+    t = `🛒 <b>Yangi buyurtma #${o.id}</b>\n\n📱 <b>${esc(it.name)}</b>${it.mem ? ` · ${esc(it.mem)}` : ""}\n💲 Narxi: <b>${usd(it.price)}</b>\n\n`;
+    if (o.pay === "installment") {
+      const c = calcInstallment(it.price, o.down || 0, o.term, extra.pct ?? 0);
+      t += `💳 <b>Muddatli to‘lov — ${o.term} oy</b> (+${extra.pct ?? "?"}%)\n` +
+        `• Boshlang‘ich: <b>${usd(o.down || 0)}</b>\n` +
+        `• Qolgan: ${usd(c.rest)} + ustama ${usd(c.markup)}\n` +
+        `• Oylik: <b>${usd(o.monthly)}</b> × ${o.term} oy\n` +
+        `• Jami: <b>${usd(o.total)}</b>\n`;
+    } else t += `💵 <b>Naqd to‘lov:</b> ${usd(o.total)}\n`;
+  }
+  t += `\n👤 ${esc(o.name)}\n📞 ${esc(o.phone)}${o.note ? `\n💬 ${esc(o.note)}` : ""}\n🔗 ${who}\n🕐 ${when}\n\nHolati: <b>${STATUS_TXT[o.status] || o.status}</b>`;
+  return t;
+}
+
+function orderKeyboard(o) {
+  const b = (text, st) => ({ text, callback_data: `o:${o.id}:${st}` });
+  if (o.status === "new") return [[b("✅ Tasdiqlash", "confirmed"), b("❌ Bekor", "cancelled")]];
+  if (o.status === "confirmed") return [[b("📦 Topshirildi", "done"), b("❌ Bekor", "cancelled")]];
+  return [];
+}
+
+async function notifyAdminsOrder(env, o) {
+  const S = await getSettings(env);
+  const { results } = await env.DB.prepare("SELECT tg_id FROM admins").all();
+  const sent = await Promise.all(
+    results.map((a) => tg(env, "sendMessage", { chat_id: a.tg_id, text: orderText(o, S), parse_mode: "HTML", reply_markup: { inline_keyboard: orderKeyboard(o) } }))
+  );
+  const notif = sent.filter((r) => r.ok).map((r) => [r.result.chat.id, r.result.message_id]);
+  await env.DB.prepare("UPDATE orders SET notif=? WHERE id=?").bind(JSON.stringify(notif), o.id).run();
+}
+
+async function refreshAdminMessages(env, o) {
+  const S = await getSettings(env);
+  for (const [chat, mid] of parse(o.notif, [])) {
+    await tg(env, "editMessageText", { chat_id: chat, message_id: mid, text: orderText(o, S), parse_mode: "HTML", reply_markup: { inline_keyboard: orderKeyboard(o) } });
+  }
+}
+
+async function notifyAdmins(env, text, extra = {}) {
+  const { results } = await env.DB.prepare("SELECT tg_id FROM admins").all();
+  await Promise.all(results.map((a) => tg(env, "sendMessage", { chat_id: a.tg_id, text, parse_mode: "HTML", ...extra })));
+  return results.length;
+}
+
+async function orderGuard(env, req, user) {
+  const key = user ? `ord:u:${user.id}` : `ord:ip:${req.headers.get("cf-connecting-ip") || "x"}`;
+  const max = user ? 8 : 3;
+  if (await rateLimited(env, key, max, 36e5)) return "Juda ko‘p so‘rov. Birozdan so‘ng urinib ko‘ring.";
+  await bump(env, key, false, 36e5);
+  return null;
+}
+
+async function createOrder(env, req) {
+  const b = await req.json().catch(() => null);
+  if (!b) return err("Noto‘g‘ri so‘rov");
+  const user = await verifyInitData(env, req.headers.get("x-init-data"));
+  if (!user && env.REQUIRE_TELEGRAM === "1") return err("Do‘konni Telegram orqali oching", 401);
+  const name = str(b.name, 100), phone = str(b.phone, 30), note = str(b.note, 300);
+  if (!name || phone.replace(/\D/g, "").length < 9) return err("Ism va telefon raqamini to‘ldiring");
+  const pid = Number(b.product_id ?? b.items?.[0]?.id);
+  const p = await env.DB.prepare("SELECT p.*, c.name AS cat FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.active=1 AND p.id=?").bind(pid).first();
+  if (!p) return err("Bu mahsulot sotuvda yo‘q");
+  const limited = await orderGuard(env, req, user);
+  if (limited) return err(limited, 429);
+
+  const S = await getSettings(env);
+  const item = { id: p.id, name: p.name, mem: p.mem, price: p.price, qty: 1, cat: p.cat || "Boshqa", img: parse(p.images, [])[0] || "" };
+  let pay = "cash", term = null, monthly = null, down = null, total = p.price, extra = {};
+  if (b.pay?.type === "installment") {
+    const plan = planList(S.plans).find((x) => x.months === Number(b.pay.term));
+    if (!plan) return err("Bunday muddat mavjud emas");
+    const lim = downLimits(p.price, S);
+    const d = Math.round(num(b.pay.down));
+    if (d < lim.min) return err(`Boshlang‘ich to‘lov kamida ${usd(lim.min)} bo‘lishi kerak`);
+    if (d > lim.max) return err(`Boshlang‘ich to‘lov ${usd(lim.max)} dan oshmasin`);
+    const c = calcInstallment(p.price, d, plan.months, plan.pct);
+    pay = "installment"; term = plan.months; monthly = c.monthly; down = c.down; total = c.total; extra = { pct: plan.pct };
+  }
+  const r = await env.DB.prepare(
+    "INSERT INTO orders(created_at,tg_id,tg_user,name,phone,note,items,total,pay,term,monthly,status,down,kind,extra) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+  )
+    .bind(Date.now(), user?.id || null, user?.username || null, name, phone, note, JSON.stringify([item]), total, pay, term, monthly, "new", down, "order", JSON.stringify(extra))
+    .run();
+  const o = await env.DB.prepare("SELECT * FROM orders WHERE id=?").bind(r.meta.last_row_id).first();
+  await notifyAdminsOrder(env, o);
+  if (user) {
+    const payTxt = pay === "installment"
+      ? `💳 Muddatli: ${term} oy\n• Boshlang‘ich: ${usd(down)}\n• Oylik: ${usd(monthly)}\n• Jami: ${usd(total)}`
+      : `💵 Naqd: ${usd(total)}`;
+    await tg(env, "sendMessage", {
+      chat_id: user.id,
+      text: `✅ Buyurtmangiz #${o.id} qabul qilindi!\n\n📱 ${item.name}${item.mem ? " · " + item.mem : ""}\n${payTxt}\n\nSotuvchi tez orada siz bilan bog‘lanadi.\n📞 ${S.phone_view}`,
+    });
+  }
+  return J({ id: o.id, total, monthly, pay, term, down });
+}
+
+async function createTradein(env, req) {
+  const b = await req.json().catch(() => null);
+  if (!b) return err("Noto‘g‘ri so‘rov");
+  const user = await verifyInitData(env, req.headers.get("x-init-data"));
+  if (!user && env.REQUIRE_TELEGRAM === "1") return err("Do‘konni Telegram orqali oching", 401);
+  const name = str(b.name, 100), phone = str(b.phone, 30), note = str(b.note, 300);
+  const extra = { model: str(b.model, 60), mem: str(b.mem, 20), battery: str(b.battery, 3).replace(/\D/g, ""), cond: str(b.cond, 30), box: str(b.box, 20), want: str(b.want, 120) };
+  if (!extra.model) return err("Telefoningiz modelini yozing");
+  if (!name || phone.replace(/\D/g, "").length < 9) return err("Ism va telefon raqamini to‘ldiring");
+  const limited = await orderGuard(env, req, user);
+  if (limited) return err(limited, 429);
+  const r = await env.DB.prepare(
+    "INSERT INTO orders(created_at,tg_id,tg_user,name,phone,note,items,total,pay,status,kind,extra) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)"
+  )
+    .bind(Date.now(), user?.id || null, user?.username || null, name, phone, note, "[]", 0, "tradein", "new", "tradein", JSON.stringify(extra))
+    .run();
+  const o = await env.DB.prepare("SELECT * FROM orders WHERE id=?").bind(r.meta.last_row_id).first();
+  await notifyAdminsOrder(env, o);
+  if (user) await tg(env, "sendMessage", { chat_id: user.id, text: `🔄 Trade-in so‘rovingiz #${o.id} qabul qilindi!\nSotuvchi telefoningizni baholab, siz bilan bog‘lanadi.` });
+  return J({ id: o.id });
+}
+
+async function setStatus(env, id, status) {
+  if (!STATUS_TXT[status]) return null;
+  const o = await env.DB.prepare("SELECT * FROM orders WHERE id=?").bind(id).first();
+  if (!o) return null;
+  if (o.status === status) return o;
+  await env.DB.prepare("UPDATE orders SET status=? WHERE id=?").bind(status, id).run();
+  const n = { ...o, status };
+  if (o.tg_id && CUSTOMER_TXT[status]) await tg(env, "sendMessage", { chat_id: o.tg_id, text: `${(o.kind || "order") === "tradein" ? "Trade-in" : "Buyurtma"} #${id}\n${CUSTOMER_TXT[status]}` });
+  await refreshAdminMessages(env, n);
+  return n;
+}
+
+/* ---------------- Bot ---------------- */
+const appUrl = (env, origin) => (env.WEBAPP_URL ? env.WEBAPP_URL.replace(/\/?$/, "/") : origin + "/");
+
+function welcomeText(S, firstName) {
+  const plans = planList(S.plans).map((p) => `${p.months} oy — ${p.pct}%`).join(" · ");
+  return `🍏 Assalomu alaykum${firstName ? `, <b>${esc(firstName)}</b>` : ""}!\n\n` +
+    `<b>${esc(S.shop_name)}</b> — ${esc(S.tagline).toLowerCase()}.\n\n` +
+    `📱 iPhone 11 dan iPhone 17 Pro Max gacha deyarli barcha modellar\n` +
+    `✅ IMEI ro‘yxatdan o‘tgan, holati tekshirilgan telefonlar\n` +
+    `🔄 Trade-in — eski telefoningizni yangisiga almashtiring\n` +
+    `💳 Muddatli to‘lov: ${plans}\n\n` +
+    `Katalogni ochish uchun pastdagi tugmani bosing 👇\n\n` +
+    `📍 ${esc(S.address)}\n📞 ${esc(S.phone_view)}`;
+}
+
+function mainKeyboard(env, origin, S, hash = "") {
+  const rows = [[{ text: "🛍 Do‘konni ochish", web_app: { url: appUrl(env, origin) + hash } }]];
+  const r2 = [];
+  if (S.channel) r2.push({ text: "📢 Kanal", url: `https://t.me/${S.channel.replace(/^@/, "")}` });
+  if (S.telegram) r2.push({ text: "💬 Sotuvchi", url: `https://t.me/${S.telegram.replace(/^@/, "")}` });
+  if (r2.length) rows.push(r2);
+  return { inline_keyboard: rows };
+}
+
+async function handleUpdate(env, u, origin) {
+  const S = await getSettings(env);
+  if (u.callback_query) {
+    const cq = u.callback_query;
+    const m2 = /^o:(\d+):(\w+)$/.exec(cq.data || "");
+    const adm = await env.DB.prepare("SELECT 1 FROM admins WHERE tg_id=?").bind(cq.from.id).first();
+    if (m2 && adm) {
+      const o = await setStatus(env, Number(m2[1]), m2[2]);
+      await tg(env, "answerCallbackQuery", { callback_query_id: cq.id, text: o ? STATUS_TXT[m2[2]] : "Topilmadi" });
+    } else await tg(env, "answerCallbackQuery", { callback_query_id: cq.id, text: m2 ? "Faqat adminlar uchun" : "" });
+    return;
+  }
+  if (u.channel_post || u.edited_channel_post) return handleChannelPost(env, u.channel_post || u.edited_channel_post);
+  const m = u.message;
+  if (!m) return;
+  const chat = m.chat.id;
+  if (m.chat.type !== "private") return;
+  const t = (m.text || "").trim();
+
+  if (t.startsWith("/admin")) {
+    const pw = t.replace(/^\/admin(@\w+)?\s*/, "");
+    tg(env, "deleteMessage", { chat_id: chat, message_id: m.message_id });
+    if (!pw) return tg(env, "sendMessage", { chat_id: chat, text: "🔐 Admin kirishi: /admin <parol>" });
+    if (!allowedAdminId(env, m.from.id)) return tg(env, "sendMessage", { chat_id: chat, text: "🔒 Sizga ruxsat yo‘q." });
+    const r = await passwordAttempt(env, m.from.id, pw);
+    if (r.limited) return tg(env, "sendMessage", { chat_id: chat, text: "⏳ Ko‘p urinish. 15 daqiqadan so‘ng qayta urinib ko‘ring." });
+    if (!r.ok) return tg(env, "sendMessage", { chat_id: chat, text: "🔒 Parol noto‘g‘ri." });
+    await registerAdmin(env, m.from);
+    return tg(env, "sendMessage", {
+      chat_id: chat,
+      text: "🔐 Siz admin sifatida tasdiqlandingiz.\nYangi buyurtmalar, trade-in so‘rovlari va haftalik hisobot shu yerga keladi.",
+      reply_markup: { inline_keyboard: [[{ text: "⚙️ Admin panel", web_app: { url: appUrl(env, origin) + "admin.html" } }]] },
+    });
+  }
+  if (t.startsWith("/hisobot") || t.startsWith("/panel")) {
+    const a = await env.DB.prepare("SELECT 1 FROM admins WHERE tg_id=?").bind(m.from.id).first();
+    if (a && t.startsWith("/hisobot")) return tg(env, "sendMessage", { chat_id: chat, text: await weeklyReport(env), parse_mode: "HTML" });
+    if (a) return tg(env, "sendMessage", { chat_id: chat, text: "⚙️ Admin panel", reply_markup: { inline_keyboard: [[{ text: "⚙️ Admin panelni ochish", web_app: { url: appUrl(env, origin) + "admin.html" } }]] } });
+  }
+  if (t.startsWith("/aloqa")) {
+    return tg(env, "sendMessage", {
+      chat_id: chat,
+      parse_mode: "HTML",
+      text: `📍 <b>Manzil:</b> ${esc(S.address)}\n📞 <b>Telefon:</b> ${esc(S.phone_view)}\n💬 <b>Telegram:</b> @${esc(S.telegram)}${S.hours ? `\n🕘 <b>Ish vaqti:</b> ${esc(S.hours)}` : ""}`,
+      reply_markup: mainKeyboard(env, origin, S),
+    });
+  }
+  // /start p_12 — ulashilgan mahsulot havolasi
+  const deep = /^\/start\s+p_(\d+)/.exec(t);
+  if (deep) {
+    const p = await env.DB.prepare("SELECT * FROM products WHERE id=? AND active=1").bind(Number(deep[1])).first();
+    if (p) {
+      const img = parse(p.images, [])[0];
+      const caption = `📱 <b>${esc(p.name)}</b>${p.mem ? ` · ${esc(p.mem)}` : ""}\n💰 <b>${usd(p.price)}</b>\n\nBatafsil ko‘rish va muddatli to‘lovni hisoblash uchun tugmani bosing 👇`;
+      const kb = { inline_keyboard: [[{ text: "📱 Ko‘rish va buyurtma berish", web_app: { url: appUrl(env, origin) + `#p=${p.id}` } }]] };
+      const r = img ? await tg(env, "sendPhoto", { chat_id: chat, photo: origin + img, caption, parse_mode: "HTML", reply_markup: kb }) : { ok: false };
+      if (!r.ok) await tg(env, "sendMessage", { chat_id: chat, text: caption, parse_mode: "HTML", reply_markup: kb });
+      return;
+    }
+  }
+  const caption = welcomeText(S, m.from.first_name);
+  const r = await tg(env, "sendPhoto", { chat_id: chat, photo: `${origin}/brand/avatar.jpg`, caption, parse_mode: "HTML", reply_markup: mainKeyboard(env, origin, S) });
+  if (!r.ok) await tg(env, "sendMessage", { chat_id: chat, text: caption, parse_mode: "HTML", reply_markup: mainKeyboard(env, origin, S) });
+}
+
+async function setupBot(env, origin) {
+  const S = await getSettings(env);
+  const secret = (await sha(env.BOT_TOKEN + ":wh")).slice(0, 24);
+  const name = S.shop_name.toUpperCase() === S.shop_name ? S.shop_name.charAt(0) + S.shop_name.slice(1).toLowerCase().replace(/ (\w)/g, (x) => x.toUpperCase()) : S.shop_name;
+  const out = {};
+  out.webhook = await tg(env, "setWebhook", { url: `${origin}/api/tg/webhook/${secret}`, allowed_updates: ["message", "callback_query", "channel_post", "edited_channel_post"] });
+  out.menu = await tg(env, "setChatMenuButton", { menu_button: { type: "web_app", text: "Do‘kon", web_app: { url: appUrl(env, origin) } } });
+  out.commands = await tg(env, "setMyCommands", {
+    commands: [
+      { command: "start", description: "Do‘konni ochish" },
+      { command: "aloqa", description: "Manzil va aloqa" },
+    ],
+  });
+  out.name = await tg(env, "setMyName", { name });
+  out.description = await tg(env, "setMyDescription", {
+    description: `🍏 ${S.shop_name} — ${S.tagline.toLowerCase()}.\n\n📱 iPhone 11 dan eng so‘nggi modellargacha\n✅ IMEI ro‘yxatdan o‘tgan telefonlar\n🔄 Trade-in mavjud\n💳 Muddatli to‘lov\n\n📞 ${S.phone_view}`,
+  });
+  out.short = await tg(env, "setMyShortDescription", { short_description: `🍏 ${S.shop_name} — iPhone do‘koni. Muddatli to‘lov va trade-in. 📞 ${S.phone_view}` });
+  return out;
+}
+
+/* ---------------- API ---------------- */
+let BOT_USER = null;
+async function botUsername(env) {
+  if (!BOT_USER) {
+    const r = await tg(env, "getMe", {});
+    if (r.ok) BOT_USER = r.result.username;
+  }
+  return BOT_USER;
+}
+
+async function api(req, env, url) {
+  const path = url.pathname.replace(/^\/api/, "");
+  const method = req.method;
+  const origin = url.origin;
+
+  if (method === "GET" && path.startsWith("/img/")) {
+    const { value, metadata } = await env.IMG.getWithMetadata(path.slice(5), "arrayBuffer");
+    if (!value) return new Response("yo‘q", { status: 404 });
+    return new Response(value, { headers: { "content-type": metadata?.type || "image/jpeg", "cache-control": "public, max-age=31536000, immutable" } });
+  }
+  if (method === "GET" && path === "/catalog") {
+    const [c, p, S, bot] = await Promise.all([
+      env.DB.prepare("SELECT * FROM categories ORDER BY sort,id").all(),
+      env.DB.prepare("SELECT * FROM products WHERE active=1 ORDER BY sort,created_at DESC").all(),
+      getSettings(env),
+      botUsername(env),
+    ]);
+    const { last_sync, sync_enabled, ...pub } = S;
+    return J({ settings: pub, bot, categories: c.results, products: p.results.map(rowToProduct) }, 200, { "cache-control": "public, max-age=15" });
+  }
+  if (method === "POST" && path === "/orders") return createOrder(env, req);
+  if (method === "POST" && path === "/tradein") return createTradein(env, req);
+  if (method === "GET" && path === "/orders/mine") {
+    const user = await verifyInitData(env, req.headers.get("x-init-data"));
+    if (!user) return J({ orders: [] });
+    const { results } = await env.DB.prepare("SELECT id,created_at,items,total,pay,term,monthly,down,status,kind,extra FROM orders WHERE tg_id=? ORDER BY id DESC LIMIT 30").bind(user.id).all();
+    return J({ orders: results.map((o) => ({ ...o, items: parse(o.items, []), extra: parse(o.extra, {}) })) });
+  }
+  if (method === "POST" && path.startsWith("/tg/webhook/")) {
+    if (path.split("/")[3] !== (await sha(env.BOT_TOKEN + ":wh")).slice(0, 24)) return err("x", 403);
+    const u = await req.json().catch(() => null);
+    if (u) await handleUpdate(env, u, origin).catch((e) => console.error(e));
+    return J({ ok: true });
+  }
+  if (method === "POST" && path === "/admin/login") {
+    const b = await req.json().catch(() => ({}));
+    const user = await verifyInitData(env, req.headers.get("x-init-data"));
+    if (!user) return err("Admin panel faqat Telegram ichida ochiladi", 403);
+    if (!allowedAdminId(env, user.id)) return err("Sizga ruxsat yo‘q", 403);
+    const r = await passwordAttempt(env, user.id, b.password);
+    if (r.limited) return err("Ko‘p urinish. 15 daqiqadan so‘ng urinib ko‘ring.", 429);
+    if (!r.ok) return err("Parol noto‘g‘ri", 401);
+    await registerAdmin(env, user);
+    return J({ token: await makeToken(env, user.id), user: { id: user.id, name: user.first_name } });
+  }
+  if (path.startsWith("/admin/")) return adminApi(req, env, url, path.slice(6), origin);
+  return err("Topilmadi", 404);
+}
+
+async function adminApi(req, env, url, path, origin) {
+  const me = await adminOf(env, req);
+  if (!me) return err("Avtorizatsiya kerak", 401);
+  const method = req.method;
+  const body = async () => await req.json().catch(() => ({}));
+  let m;
+
+  if (method === "GET" && path === "/me") {
+    const sch = await ensureSchedule(env);
+    return J({ ok: true, me: me.tg, next_report: sch?.next, admins: (await env.DB.prepare("SELECT * FROM admins ORDER BY added_at").all()).results });
+  }
+  if (method === "GET" && path === "/data") {
+    const [c, p, S, n] = await Promise.all([
+      env.DB.prepare("SELECT * FROM categories ORDER BY sort,id").all(),
+      env.DB.prepare("SELECT * FROM products ORDER BY sort,created_at DESC").all(),
+      getSettings(env),
+      env.DB.prepare("SELECT COUNT(*) c FROM orders WHERE status='new'").first(),
+    ]);
+    return J({ categories: c.results, products: p.results.map(rowToProduct), settings: S, new_orders: n.c });
+  }
+  if (method === "POST" && path === "/upload") {
+    const type = (req.headers.get("content-type") || "").split(";")[0];
+    if (!/^image\/(webp|jpeg|png)$/.test(type)) return err("Faqat rasm (webp/jpg/png)");
+    const buf = await req.arrayBuffer();
+    if (buf.byteLength > 3e6 || buf.byteLength < 100) return err("Rasm hajmi 3 MB dan oshmasin");
+    const key = crypto.randomUUID().replace(/-/g, "") + "." + type.split("/")[1];
+    await env.IMG.put(key, buf, { metadata: { type } });
+    return J({ url: `/api/img/${key}` });
+  }
+  if (method === "POST" && path === "/import") {
+    const b = await body();
+    return J(await syncChannel(env, Math.max(1, Math.min(5, Number(b.pages) || 2)), { notify: false }));
+  }
+  if (method === "POST" && path === "/products") {
+    let c;
+    try {
+      c = cleanProduct(await body());
+    } catch (e) {
+      return err(e.message);
+    }
+    const mn = await env.DB.prepare("SELECT COALESCE(MIN(sort),0) m FROM products").first();
+    const r = await env.DB.prepare(
+      "INSERT INTO products(category_id,name,price,old_price,description,specs,mem,color,cond,tag,hl,images,glow,hit,is_new,active,sort,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+    )
+      .bind(c.category_id, c.name, c.price, c.old_price, c.description, c.specs, c.mem, c.color, c.cond, c.tag, "[]", c.images, null, c.hit, c.is_new, c.active, mn.m - 1, Date.now())
+      .run();
+    return J({ id: r.meta.last_row_id });
+  }
+  if ((m = /^\/products\/(\d+)$/.exec(path))) {
+    const id = Number(m[1]);
+    if (method === "PUT") {
+      const old = await env.DB.prepare("SELECT images FROM products WHERE id=?").bind(id).first();
+      if (!old) return err("Topilmadi", 404);
+      let c;
+      try {
+        c = cleanProduct(await body());
+      } catch (e) {
+        return err(e.message);
+      }
+      await env.DB.prepare("UPDATE products SET category_id=?,name=?,price=?,old_price=?,description=?,specs=?,mem=?,color=?,cond=?,tag=?,images=?,hit=?,is_new=?,active=? WHERE id=?")
+        .bind(c.category_id, c.name, c.price, c.old_price, c.description, c.specs, c.mem, c.color, c.cond, c.tag, c.images, c.hit, c.is_new, c.active, id)
+        .run();
+      const keep = new Set(JSON.parse(c.images));
+      await dropImages(env, parse(old.images, []).filter((u) => !keep.has(u)));
+      return J({ ok: true });
+    }
+    if (method === "PATCH") {
+      const b = await body();
+      if ("active" in b) await env.DB.prepare("UPDATE products SET active=? WHERE id=?").bind(b.active ? 1 : 0, id).run();
+      if ("price" in b && num(b.price) > 0) await env.DB.prepare("UPDATE products SET price=? WHERE id=?").bind(Math.round(num(b.price)), id).run();
+      if (b.top) {
+        const mn = await env.DB.prepare("SELECT COALESCE(MIN(sort),0) m FROM products").first();
+        await env.DB.prepare("UPDATE products SET sort=? WHERE id=?").bind(mn.m - 1, id).run();
+      }
+      return J({ ok: true });
+    }
+    if (method === "DELETE") {
+      const old = await env.DB.prepare("SELECT images FROM products WHERE id=?").bind(id).first();
+      await env.DB.prepare("DELETE FROM products WHERE id=?").bind(id).run();
+      // Buyurtmalar tarixida ishlatilgan rasm saqlanib qoladi
+      if (old) {
+        const used = await env.DB.prepare("SELECT items FROM orders WHERE items LIKE ?").bind(`%"id":${id},%`).all();
+        const keep = new Set(used.results.flatMap((o) => parse(o.items, []).map((i) => i.img)));
+        await dropImages(env, parse(old.images, []).filter((u) => !keep.has(u)));
+      }
+      return J({ ok: true });
+    }
+  }
+  if (method === "POST" && path === "/categories") {
+    const b = await body();
+    const name = str(b.name, 40);
+    if (!name) return err("Nomini kiriting");
+    const r = await env.DB.prepare("INSERT INTO categories(name,icon,sort) VALUES(?,?,(SELECT COALESCE(MAX(sort),0)+1 FROM categories))").bind(name, str(b.icon, 8)).run();
+    return J({ id: r.meta.last_row_id });
+  }
+  if ((m = /^\/categories\/(\d+)$/.exec(path))) {
+    const id = Number(m[1]);
+    if (method === "PUT") {
+      const b = await body();
+      const name = str(b.name, 40);
+      if (!name) return err("Nomini kiriting");
+      await env.DB.prepare("UPDATE categories SET name=?,icon=? WHERE id=?").bind(name, str(b.icon, 8), id).run();
+      return J({ ok: true });
+    }
+    if (method === "DELETE") {
+      const n = await env.DB.prepare("SELECT COUNT(*) c FROM products WHERE category_id=?").bind(id).first();
+      if (n.c) return err(`Bu kategoriyada ${n.c} ta mahsulot bor. Avval ularni boshqa kategoriyaga o‘tkazing.`);
+      await env.DB.prepare("DELETE FROM categories WHERE id=?").bind(id).run();
+      return J({ ok: true });
+    }
+  }
+  if (method === "GET" && path === "/orders") {
+    const st = url.searchParams.get("status");
+    const q = st
+      ? env.DB.prepare("SELECT * FROM orders WHERE status=? ORDER BY id DESC LIMIT 300").bind(st)
+      : env.DB.prepare("SELECT * FROM orders ORDER BY id DESC LIMIT 300");
+    const { results } = await q.all();
+    const counts = await env.DB.prepare("SELECT status, COUNT(*) c FROM orders GROUP BY status").all();
+    return J({
+      orders: results.map((o) => ({ ...o, items: parse(o.items, []), extra: parse(o.extra, {}), notif: undefined })),
+      counts: Object.fromEntries(counts.results.map((r) => [r.status, r.c])),
+    });
+  }
+  if ((m = /^\/orders\/(\d+)$/.exec(path))) {
+    const id = Number(m[1]);
+    if (method === "PUT") {
+      const o = await setStatus(env, id, (await body()).status);
+      return o ? J({ ok: true }) : err("Topilmadi", 404);
+    }
+    if (method === "DELETE") {
+      const o = await env.DB.prepare("SELECT notif FROM orders WHERE id=?").bind(id).first();
+      for (const [chat, mid] of parse(o?.notif, [])) await tg(env, "deleteMessage", { chat_id: chat, message_id: mid });
+      await env.DB.prepare("DELETE FROM orders WHERE id=?").bind(id).run();
+      return J({ ok: true });
+    }
+  }
+  if (method === "GET" && path === "/stats") return J(await stats(env, Math.min(365, Math.max(1, Number(url.searchParams.get("days")) || 30))));
+  if (method === "PUT" && path === "/settings") {
+    const b = await body();
+    const stmts = [];
+    const put = (k, v) => stmts.push(env.DB.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(k, String(v)));
+    for (const k of TEXT_KEYS) if (k in b) put(k, str(b[k], 300));
+    if ("usd_rate" in b) put("usd_rate", Math.max(0, Math.min(1e6, Math.round(num(b.usd_rate)))));
+    if ("min_down_pct" in b) put("min_down_pct", Math.max(0, Math.min(90, num(b.min_down_pct))));
+    if ("max_down_pct" in b) put("max_down_pct", Math.max(10, Math.min(95, num(b.max_down_pct))));
+    if ("sync_enabled" in b) put("sync_enabled", b.sync_enabled ? "1" : "0");
+    if ("plans" in b) {
+      const plans = {};
+      for (const [k, v] of Object.entries(b.plans || {})) {
+        const mo = Math.round(num(k)), pc = num(v);
+        if (mo >= 1 && mo <= 36 && pc >= 0 && pc <= 200) plans[mo] = Math.round(pc * 10) / 10;
+      }
+      if (!Object.keys(plans).length) return err("Kamida bitta muddat bo‘lishi kerak");
+      put("plans", JSON.stringify(plans));
+    }
+    if (stmts.length) await env.DB.batch(stmts);
+    return J({ ok: true });
+  }
+  if (method === "POST" && path === "/report") return J({ sent: await notifyAdmins(env, await weeklyReport(env)) });
+  if (method === "POST" && path === "/setup-bot") return J(await setupBot(env, origin));
+  if ((m = /^\/admins\/(\d+)$/.exec(path)) && method === "DELETE") {
+    await env.DB.prepare("DELETE FROM admins WHERE tg_id=?").bind(Number(m[1])).run();
+    return J({ ok: true });
+  }
+  return err("Topilmadi", 404);
+}
+
+/* ---------------- Haftalik hisobot (yakshanba 20:00 Toshkent) ---------------- */
+const nextRun = () => {
+  const n = new Date();
+  let days = (7 - n.getUTCDay()) % 7;
+  if (days === 0 && n.getUTCHours() >= 15) days = 7;
+  return Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate() + days, 15, 0, 0);
+};
+export class Scheduler {
+  constructor(state, env) {
+    this.state = state;
+    this.env = env;
+  }
+  async fetch() {
+    if (!(await this.state.storage.getAlarm())) await this.state.storage.setAlarm(nextRun());
+    return J({ next: new Date((await this.state.storage.getAlarm()) || 0).toISOString() });
+  }
+  async alarm() {
+    try {
+      await notifyAdmins(this.env, await weeklyReport(this.env));
+    } catch (e) {
+      console.error(e);
+    }
+    await this.state.storage.setAlarm(nextRun());
+  }
+}
+const ensureSchedule = (env) =>
+  env.SCHED.get(env.SCHED.idFromName("weekly")).fetch("https://sched/ensure").then((r) => r.json()).catch(() => null);
+
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-headers": "authorization,content-type,x-init-data",
+  "access-control-allow-methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
+  "access-control-max-age": "86400",
+};
+const withCors = (r) => {
+  const x = new Response(r.body, r);
+  for (const [k, v] of Object.entries(CORS)) x.headers.set(k, v);
+  return x;
+};
+
+export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(
+      (async () => {
+        const S = await getSettings(env);
+        if (S.sync_enabled !== "0") await syncChannel(env, 2);
+      })().catch((e) => console.error("sync", e))
+    );
+  },
+  async fetch(req, env, ctx) {
+    const url = new URL(req.url);
+    if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+    try {
+      ctx.waitUntil(ensureSchedule(env));
+      return withCors(await api(req, env, url));
+    } catch (e) {
+      console.error(e);
+      return withCors(err("Server xatosi", 500));
+    }
+  },
+};
