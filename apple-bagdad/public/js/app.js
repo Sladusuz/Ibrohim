@@ -13,6 +13,7 @@ const STAR = '<svg viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 
 
 const st = {
   data: null,
+  me: null,
   tab: "home",
   tile: "all",
   q: "",
@@ -36,7 +37,7 @@ const plans = () => planList(S().plans);
 async function api(path, opts = {}) {
   const r = await fetch("/api" + path, { ...opts, headers: { "content-type": "application/json", "x-init-data": initData(), "x-lang": LANG, ...(opts.headers || {}) } });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || T("Xatolik yuz berdi"));
+  if (!r.ok) throw Object.assign(new Error(j.error || T("Xatolik yuz berdi")), { code: j.code });
   return j;
 }
 let toastT;
@@ -319,14 +320,16 @@ function viewCalc() {
 const STATUS = { new: "Ko‘rib chiqilmoqda", confirmed: "Tasdiqlandi", done: "Topshirildi", cancelled: "Bekor qilindi" };
 function profileHead() {
   const u = tg?.initDataUnsafe?.user;
-  const name = u ? [u.first_name, u.last_name].filter(Boolean).join(" ") : T("Mehmon");
+  const name = st.me?.name || (u ? [u.first_name, u.last_name].filter(Boolean).join(" ") : T("Mehmon"));
   const ava = u?.photo_url ? `<img src="${esc(u.photo_url)}" alt="">` : `<span>${esc((name[0] || "A").toUpperCase())}</span>`;
   const dark = theme() === "dark";
   const favN = st.favs.size;
   return `<div class="page-h"><h1>${T("Profil")}</h1></div>
   <div class="prof">
-    <div class="prof-u"><div class="ava">${ava}</div><div><b>${esc(name)}</b><small>${u?.username ? "@" + esc(u.username) : T("Xush kelibsiz!")}</small></div></div>
+    <div class="prof-u"><div class="ava">${ava}</div><div><b>${esc(name)}</b><small class="num">${st.me ? esc(st.me.phone_view) : u?.username ? "@" + esc(u.username) : T("Xush kelibsiz!")}</small></div>${st.me ? `<span class="vbadge">${ic("check", "xs")}</span>` : ""}</div>
+    ${st.me ? "" : `<div class="reg-cta"><div><b>${T("Ro‘yxatdan o‘ting")}</b><small>${T("Buyurtma berish uchun ism va telefon raqamingiz kerak.")}</small></div><button class="btn primary" data-act="reg">${T("Ro‘yxatdan o‘tish")}</button></div>`}
     <div class="prof-list">
+      ${st.me ? `<button class="prow" data-act="reg-edit"><div class="pi">${ic("edit", "s")}</div><span>${T("Ma’lumotlarim")}</span>${ic("arrow", "xs")}</button>` : ""}
       <div class="prow"><div class="pi">${ic("globe", "s")}</div><span>${T("Til")}</span><div class="lang-seg"><button class="${LANG === "uz" ? "on" : ""}" data-act="lang" data-id="uz">O‘zbekcha</button><button class="${LANG === "ru" ? "on" : ""}" data-act="lang" data-id="ru">Русский</button></div></div>
       <button class="prow" data-act="theme"><div class="pi">${dark ? MOON : SUN}</div><span>${T("Tungi rejim")}</span><i class="sw ${dark ? "on" : ""}"></i></button>
       <button class="prow" data-act="sub" data-id="favs"><div class="pi">${ic("heart", "s")}</div><span>${T("Sevimlilar")}</span>${favN ? `<em class="num">${favN}</em>` : ""}${ic("arrow", "xs")}</button>
@@ -385,7 +388,6 @@ function viewContacts() {
 /* ---------- Sub-pages: Trade-in, Sevimlilar ---------- */
 function viewTradein() {
   const t = st.tradein;
-  const user = tg?.initDataUnsafe?.user;
   const opt = (k, v) => `<button type="button" class="opt ${t[k] === v ? "on" : ""}" data-act="ti-opt" data-k="${k}" data-v="${v}">${TV(v)}</button>`;
   return `<div class="banner b2" style="margin:4px 14px 0;width:auto;min-height:0"><div class="l"><span class="tag">Trade-in</span><h2>${T("Bepul baholash")}</h2><p style="margin:0">${T("So‘rov yuboring — sotuvchi tez orada narxini aytadi.")}</p></div><div class="r" style="width:90px"><div class="big-ic" style="width:78px;height:78px;border-radius:24px">${ic("swap")}</div></div></div>
     <div class="how"><div><i>1</i>${T("Telefoningiz haqida yozing")}</div><div><i>2</i>${T("Sotuvchi baholab, narx aytadi")}</div><div><i>3</i>${T("Farqini naqd yoki muddatli to‘laysiz")}</div></div>
@@ -399,11 +401,7 @@ function viewTradein() {
       <div class="field"><label>${T("Karobka va hujjatlar")}</label><div class="opts">${["Bor", "Yo‘q"].map((v) => opt("box", v)).join("")}</div></div>
       <div class="field"><label>${T("Qaysi telefonni olmoqchisiz?")}</label>
         <select class="inp" name="want"><option value="">${T("Hali tanlamadim")}</option>${products().map((p) => { const v = `${p.name}${p.mem ? " " + p.mem : ""} — ${usd(p.price)}`; return `<option ${t.want === v ? "selected" : ""}>${esc(v)}</option>`; }).join("")}</select></div>
-      <div class="row2">
-        <div class="field"><label>${T("Ismingiz *")}</label><input class="inp" name="name" autocomplete="given-name" value="${esc(t.name || user?.first_name || "")}"></div>
-        <div class="field"><label>${T("Telefon *")}</label><input class="inp num" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+998" value="${esc(t.phone || JSON.parse(localStorage.getItem("ab_me") || "{}").phone || "")}"></div>
-      </div>
-      ${tg?.requestContact ? `<button type="button" class="link-btn" data-act="contact" data-form="ti-form">${ic("phone", "xs")}${T("Telegram raqamimni yuborish")}</button>` : ""}
+      ${st.me ? `<div class="buyer"><div class="pi">${ic("user", "s")}</div><div><small>${T("Aloqa uchun")}</small><b>${esc(st.me.name)}</b><span class="num">${esc(st.me.phone_view)}</span></div><button type="button" data-act="reg-edit">${T("O‘zgartirish")}</button></div>` : `<p class="fineprint" style="text-align:left">${T("Yuborishdan oldin bir marta ro‘yxatdan o‘tasiz.")}</p>`}
       <button class="btn primary block" style="margin-top:20px" type="submit">${ic("send", "s")}${T("Baholashga yuborish")}</button>
     </form>`;
 }
@@ -600,17 +598,63 @@ function payRows(p) {
   }
   return `<div class="r"><span>${T("Naqd to‘lov")}</span><b class="num">${usd(p.price)}</b></div>`;
 }
+/* ---------- Ro'yxatdan o'tish ---------- */
+let afterReg = null;
+async function loadMe() {
+  if (!tg?.initData) return;
+  try { st.me = (await api("/me")).me; } catch {}
+  if (st.tab === "orders" && !st.product && !st.sub) render();
+}
+/** Ro'yxatdan o'tmagan bo'lsa — oynani ochadi va keyin `next` ni bajaradi */
+function needReg(next) {
+  if (st.me) return next();
+  if (!tg?.initData) return toast(T("Do‘konni Telegram orqali oching"), true);
+  openRegister(next);
+}
+function openRegister(next = null, edit = false) {
+  afterReg = next;
+  const u = tg?.initDataUnsafe?.user;
+  const name = st.me?.name || [u?.first_name, u?.last_name].filter(Boolean).join(" ");
+  const phone = st.me?.phone_view || "";
+  openSheet(`<div class="reg-h"><div class="reg-ic">${ic("user")}</div><h2>${edit ? T("Ma’lumotlarim") : T("Ro‘yxatdan o‘tish")}</h2>
+    <p class="lead">${edit ? T("Ism va telefon raqamingizni yangilang.") : T("Buyurtma berish uchun bir marta ro‘yxatdan o‘ting — keyingi safar hech narsa so‘ralmaydi.")}</p></div>
+    <form id="reg-form" autocomplete="on">
+      <div class="field"><label>${T("Ism va familiya")}</label><input class="inp" name="name" autocomplete="name" placeholder="${T("Masalan: Aziz Karimov")}" value="${esc(name)}"></div>
+      <div class="field"><label>${T("Telefon raqam")}</label><input class="inp num" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+998 __ ___ __ __" value="${esc(phone)}"></div>
+      ${tg?.requestContact ? `<button type="button" class="btn ghost block tgc" data-act="contact" data-form="reg-form">${ic("send", "s")}${T("Telegram raqamimni ulashish")}</button>` : ""}
+      <button class="btn primary block" style="margin-top:12px" type="submit">${ic("check", "s")}${edit ? T("Saqlash") : afterReg ? T("Ro‘yxatdan o‘tish va davom etish") : T("Ro‘yxatdan o‘tish")}</button>
+      <p class="fineprint">${T("Ma’lumotlaringiz faqat buyurtmani rasmiylashtirish uchun ishlatiladi.")}</p>
+    </form>`);
+}
+async function submitRegister(form) {
+  const f = Object.fromEntries(new FormData(form));
+  form.querySelectorAll(".inp").forEach((i) => i.classList.remove("bad"));
+  if (f.name.trim().length < 2) return form.name.classList.add("bad"), toast(T("Ism va familiyangizni kiriting"), true);
+  if (!phoneOk(f.phone)) return form.phone.classList.add("bad"), toast(T("Telefon raqamini to‘liq kiriting"), true);
+  const btn = form.querySelector("button[type=submit]");
+  btn.disabled = true;
+  try {
+    st.me = (await api("/me", { method: "POST", body: JSON.stringify({ name: f.name, phone: f.phone }) })).me;
+    notifyH("success");
+    const next = afterReg;
+    afterReg = null;
+    closeSheet(true);
+    if (!st.product && !st.sub) render();
+    if (next) next();
+    else toast(T("Ma’lumotlar saqlandi ✅"));
+  } catch (e) {
+    btn.disabled = false;
+    toast(e.message, true);
+  }
+}
 function openCheckout() {
   const p = st.product;
-  const user = tg?.initDataUnsafe?.user;
-  const saved = JSON.parse(localStorage.getItem("ab_me") || "{}");
-  openSheet(`<h2>${T("Buyurtmani rasmiylashtirish")}</h2><p class="lead">${T("Ma’lumotlaringizni qoldiring — sotuvchi siz bilan bog‘lanadi.")}</p>
+  if (!st.me) return needReg(openCheckout);
+  openSheet(`<h2>${T("Buyurtmani rasmiylashtirish")}</h2><p class="lead">${T("Tekshiring va tasdiqlang — sotuvchi siz bilan bog‘lanadi.")}</p>
     <div class="mini"><img src="${esc(img(p))}" alt=""><div><div class="t">${esc(p.name)}</div><div class="s">${esc([p.mem, p.color].filter(Boolean).join(" · "))}</div></div></div>
     <div class="paybox">${payRows(p)}</div>
     <form id="co-form" autocomplete="on">
-      <div class="field"><label>${T("Ismingiz")}</label><input class="inp" name="name" autocomplete="name" value="${esc(saved.name || [user?.first_name, user?.last_name].filter(Boolean).join(" "))}"></div>
-      <div class="field"><label>${T("Telefon raqamingiz")}</label><input class="inp num" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+998 __ ___ __ __" value="${esc(saved.phone || "")}">
-        ${tg?.requestContact ? `<button type="button" class="link-btn" data-act="contact" data-form="co-form">${ic("phone", "xs")}${T("Telegram raqamimni yuborish")}</button>` : ""}</div>
+      <div class="buyer"><div class="pi">${ic("user", "s")}</div><div><small>${T("Buyurtmachi")}</small><b>${esc(st.me.name)}</b><span class="num">${esc(st.me.phone_view)}</span></div><button type="button" data-act="reg-edit-co">${T("O‘zgartirish")}</button></div>
       <div class="field"><label>${T("Izoh (ixtiyoriy)")}</label><textarea class="inp" name="note" placeholder="${T("Qulay vaqt, savollar…")}"></textarea></div>
       <button class="btn primary block" style="margin-top:18px" type="submit">${ic("check", "s")}${T("Buyurtmani tasdiqlash")}</button>
       <p class="fineprint">${T("Oldindan hech qanday to‘lov talab qilinmaydi.")}</p>
@@ -621,22 +665,19 @@ const successHTML = (title, text, extra = "") => `<div class="success"><div clas
 async function submitCheckout(form) {
   const p = st.product;
   const f = Object.fromEntries(new FormData(form));
-  form.querySelectorAll(".inp").forEach((i) => i.classList.remove("bad"));
-  if (!f.name.trim()) return form.name.classList.add("bad"), toast(T("Ismingizni kiriting"), true);
-  if (!phoneOk(f.phone)) return form.phone.classList.add("bad"), toast(T("Telefon raqamini to‘liq kiriting"), true);
   const btn = form.querySelector("button[type=submit]");
   btn.disabled = true;
   btn.textContent = T("Yuborilmoqda…");
   try {
-    const r = await api("/orders", { method: "POST", body: JSON.stringify({ product_id: p.id, name: f.name, phone: f.phone, note: f.note, pay: st.pay.type === "installment" ? { type: "installment", term: st.pay.term, down: st.pay.down } : { type: "cash" } }) });
-    localStorage.setItem("ab_me", JSON.stringify({ name: f.name, phone: f.phone }));
+    const r = await api("/orders", { method: "POST", body: JSON.stringify({ product_id: p.id, note: f.note, pay: st.pay.type === "installment" ? { type: "installment", term: st.pay.term, down: st.pay.down } : { type: "cash" } }) });
     st.orders = null;
     notifyH("success");
-    $("#sheet").innerHTML = `<div class="grab"></div>` + successHTML(T("Buyurtma #{n} qabul qilindi!", { n: r.id }), T("Sotuvchi tez orada {p} raqamiga qo‘ng‘iroq qiladi.", { p: esc(f.phone) }),
+    $("#sheet").innerHTML = `<div class="grab"></div>` + successHTML(T("Buyurtma #{n} qabul qilindi!", { n: r.id }), T("Sotuvchi tez orada {p} raqamiga qo‘ng‘iroq qiladi.", { p: esc(st.me.phone_view) }),
       `<div class="paybox" style="text-align:left;margin-bottom:18px">${payRows(p)}</div><div class="btns"><button class="btn primary block" data-act="go-orders">${T("Buyurtmalarim")}</button><button class="btn ghost block" data-act="go-home">${T("Bosh sahifaga")}</button></div></div>`);
   } catch (e) {
     btn.disabled = false;
     btn.innerHTML = `${ic("check", "s")}${T("Buyurtmani tasdiqlash")}`;
+    if (e.code === "register") { st.me = null; return openRegister(openCheckout); }
     toast(e.message, true);
   }
 }
@@ -645,8 +686,7 @@ async function submitTradein(form) {
   Object.assign(st.tradein, f);
   form.querySelectorAll(".inp").forEach((i) => i.classList.remove("bad"));
   if (!f.model.trim()) return form.model.classList.add("bad"), toast(T("Telefoningiz modelini yozing"), true);
-  if (!f.name.trim()) return form.name.classList.add("bad"), toast(T("Ismingizni kiriting"), true);
-  if (!phoneOk(f.phone)) return form.phone.classList.add("bad"), toast(T("Telefon raqamini to‘liq kiriting"), true);
+  if (!st.me) return needReg(() => submitTradein(form));
   const btn = form.querySelector("button[type=submit]");
   btn.disabled = true;
   try {
@@ -657,6 +697,7 @@ async function submitTradein(form) {
     openSheet(successHTML(T("So‘rov #{n} yuborildi!", { n: r.id }), T("Sotuvchi telefoningizni baholab, siz bilan bog‘lanadi."), `<div class="btns"><button class="btn primary block" data-act="go-home">${T("Bosh sahifaga")}</button></div></div>`));
   } catch (e) {
     btn.disabled = false;
+    if (e.code === "register") { st.me = null; return openRegister(() => submitTradein(form)); }
     toast(e.message, true);
   }
 }
@@ -825,13 +866,21 @@ document.addEventListener("click", (e) => {
       return tg?.openLink ? tg.openLink(S().map_url) : window.open(S().map_url, "_blank");
     case "contact":
       return tg.requestContact((ok, res) => {
-        const phone = res?.responseUnsafe?.contact?.phone_number;
+        const c = res?.responseUnsafe?.contact;
+        const phone = c?.phone_number;
         if (ok && phone) {
-          const inp = $(`#${el.dataset.form} [name=phone]`);
+          const form = $(`#${el.dataset.form}`);
+          const inp = form?.querySelector("[name=phone]");
           if (inp) inp.value = (phone.startsWith("+") ? "" : "+") + phone;
+          const nm = form?.querySelector("[name=name]");
+          if (nm && !nm.value.trim()) nm.value = [c.first_name, c.last_name].filter(Boolean).join(" ");
           notifyH("success");
+          if (form?.id === "reg-form" && nm?.value.trim()) form.requestSubmit();
         }
       });
+    case "reg": haptic(); return openRegister(null);
+    case "reg-edit": haptic(); return openRegister(st.sub ? () => (openSub(st.sub), toast(T("Ma’lumotlar saqlandi ✅"))) : null, true);
+    case "reg-edit-co": haptic(); return openRegister(openCheckout, true);
     case "ti-opt":
       st.tradein[el.dataset.k] = el.dataset.v;
       el.parentElement.querySelectorAll(".opt").forEach((b) => b.classList.toggle("on", b === el));
@@ -879,6 +928,7 @@ document.addEventListener("submit", (e) => {
   e.preventDefault();
   if (e.target.id === "co-form") submitCheckout(e.target);
   if (e.target.id === "ti-form") submitTradein(e.target);
+  if (e.target.id === "reg-form") submitRegister(e.target);
 });
 window.addEventListener("popstate", () => {
   if ($("#sheet")) closeSheet();
@@ -909,6 +959,7 @@ async function boot() {
   }
   document.title = S().shop_name;
   render();
+  loadMe();
   const m = /#p=(\d+)/.exec(location.hash);
   if (m) { history.replaceState(null, "", location.pathname); openProduct(m[1]); }
   else if (location.hash) history.replaceState(null, "", location.pathname);

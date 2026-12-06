@@ -83,6 +83,9 @@ const RU = {
   "Telefoningiz modelini yozing": "Укажите модель вашего телефона",
   "Juda ko‘p so‘rov. Birozdan so‘ng urinib ko‘ring.": "Слишком много запросов. Попробуйте чуть позже.",
   "Topilmadi": "Не найдено",
+  "Avval ro‘yxatdan o‘ting": "Сначала зарегистрируйтесь",
+  "Ism va familiyangizni kiriting": "Укажите имя и фамилию",
+  "Telefon raqamini to‘liq kiriting": "Введите номер телефона полностью",
   "✅ Buyurtmangiz tasdiqlandi! Tez orada siz bilan bog‘lanamiz.": "✅ Ваш заказ подтверждён! Скоро мы с вами свяжемся.",
   "📦 Buyurtmangiz topshirildi. Xaridingiz uchun rahmat! 🍏": "📦 Заказ выдан. Спасибо за покупку! 🍏",
   "❌ Buyurtmangiz bekor qilindi. Savollar bo‘lsa, biz bilan bog‘laning.": "❌ Ваш заказ отменён. Если есть вопросы — свяжитесь с нами.",
@@ -437,6 +440,38 @@ async function syncChannel(env, pages = 2, { notify = true } = {}) {
   return res;
 }
 
+/* ---------------- Mijozlar (ro'yxatdan o'tish) ---------------- */
+let custReady = null;
+const ensureCustomers = (env) =>
+  (custReady ||= env.DB.prepare(
+    "CREATE TABLE IF NOT EXISTS customers(tg_id INTEGER PRIMARY KEY, name TEXT, phone TEXT, username TEXT, lang TEXT, verified INTEGER DEFAULT 0, created_at INTEGER, updated_at INTEGER)"
+  ).run().catch((e) => { custReady = null; throw e; }));
+const normPhone = (v) => {
+  let d = String(v || "").replace(/\D/g, "");
+  if (d.length === 9) d = "998" + d;
+  return d ? "+" + d : "";
+};
+const phoneView = (p) => {
+  const d = String(p || "").replace(/\D/g, "");
+  const m = /^998(\d{2})(\d{3})(\d{2})(\d{2})$/.exec(d);
+  return m ? `+998 ${m[1]} ${m[2]} ${m[3]} ${m[4]}` : p;
+};
+async function getCustomer(env, id) {
+  if (!id) return null;
+  await ensureCustomers(env);
+  const c = await env.DB.prepare("SELECT tg_id,name,phone,verified,created_at FROM customers WHERE tg_id=?").bind(id).first();
+  return c?.name && c?.phone ? { ...c, phone_view: phoneView(c.phone) } : null;
+}
+async function saveCustomer(env, user, { name, phone, lang, verified }) {
+  await ensureCustomers(env);
+  const now = Date.now();
+  await env.DB.prepare(
+    `INSERT INTO customers(tg_id,name,phone,username,lang,verified,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)
+     ON CONFLICT(tg_id) DO UPDATE SET name=COALESCE(excluded.name,name), phone=excluded.phone, username=excluded.username,
+       lang=COALESCE(excluded.lang,lang), verified=CASE WHEN excluded.phone=phone AND verified=1 THEN 1 ELSE excluded.verified END, updated_at=excluded.updated_at`
+  ).bind(user.id, name || null, phone, user.username || null, lang || null, verified ? 1 : 0, now, now).run();
+}
+
 /* ---------------- Sotuvlar jurnali ---------------- */
 let salesReady = null;
 const ensureSales = (env) =>
@@ -780,8 +815,10 @@ async function createOrder(env, req) {
   if (!b) return E("Noto‘g‘ri so‘rov");
   const user = await verifyInitData(env, req.headers.get("x-init-data"));
   if (!user && env.REQUIRE_TELEGRAM === "1") return E("Do‘konni Telegram orqali oching", 401);
-  const name = str(b.name, 100), phone = str(b.phone, 30), note = str(b.note, 300);
-  if (!name || phone.replace(/\D/g, "").length < 9) return E("Ism va telefon raqamini to‘ldiring");
+  if (!user) return E("Do‘konni Telegram orqali oching", 401);
+  const me = await getCustomer(env, user.id);
+  if (!me) return J({ error: L(lang, "Avval ro‘yxatdan o‘ting"), code: "register" }, 403);
+  const name = me.name, phone = me.phone_view, note = str(b.note, 300);
   const pid = Number(b.product_id ?? b.items?.[0]?.id);
   const p = await env.DB.prepare("SELECT p.*, c.name AS cat FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.active=1 AND p.id=?").bind(pid).first();
   if (!p) return E("Bu mahsulot sotuvda yo‘q");
@@ -829,10 +866,12 @@ async function createTradein(env, req) {
   if (!b) return E("Noto‘g‘ri so‘rov");
   const user = await verifyInitData(env, req.headers.get("x-init-data"));
   if (!user && env.REQUIRE_TELEGRAM === "1") return E("Do‘konni Telegram orqali oching", 401);
-  const name = str(b.name, 100), phone = str(b.phone, 30), note = str(b.note, 300);
+  if (!user) return E("Do‘konni Telegram orqali oching", 401);
+  const me = await getCustomer(env, user.id);
+  if (!me) return J({ error: L(lang, "Avval ro‘yxatdan o‘ting"), code: "register" }, 403);
+  const name = me.name, phone = me.phone_view, note = str(b.note, 300);
   const extra = { model: str(b.model, 60), mem: str(b.mem, 20), battery: str(b.battery, 3).replace(/\D/g, ""), cond: str(b.cond, 30), box: str(b.box, 20), want: str(b.want, 120), lang };
   if (!extra.model) return E("Telefoningiz modelini yozing");
-  if (!name || phone.replace(/\D/g, "").length < 9) return E("Ism va telefon raqamini to‘ldiring");
   const limited = await orderGuard(env, req, user, lang);
   if (limited) return err(limited, 429);
   const r = await env.DB.prepare(
@@ -933,6 +972,14 @@ async function handleUpdate(env, u, origin) {
   if (m.chat.type !== "private") return;
   const t = (m.text || "").trim();
   const lang = await userLang(env, m.from);
+  if (m.contact) {
+    if (m.contact.user_id === m.from.id) {
+      const old = await getCustomer(env, m.from.id);
+      const nm = old?.name || [m.contact.first_name, m.contact.last_name].filter(Boolean).join(" ");
+      await saveCustomer(env, m.from, { name: nm, phone: normPhone(m.contact.phone_number), lang, verified: true });
+    }
+    return;
+  }
 
   if (t.startsWith("/admin")) {
     const pw = t.replace(/^\/admin(@\w+)?\s*/, "");
@@ -1044,6 +1091,23 @@ async function api(req, env, url) {
     const user = await verifyInitData(env, req.headers.get("x-init-data"));
     if (user) await saveLang(env, user.id, reqLang(req));
     return J({ ok: true });
+  }
+  if (path === "/me") {
+    const lang = reqLang(req);
+    const user = await verifyInitData(env, req.headers.get("x-init-data"));
+    if (!user) return method === "GET" ? J({ me: null }) : err(L(lang, "Do‘konni Telegram orqali oching"), 401);
+    if (method === "GET") return J({ me: await getCustomer(env, user.id) });
+    if (method === "POST") {
+      const b = await req.json().catch(() => ({}));
+      const name = str(b.name, 80).replace(/\s+/g, " ").trim();
+      const phone = normPhone(b.phone);
+      if (name.length < 2) return err(L(lang, "Ism va familiyangizni kiriting"));
+      if (phone.replace(/\D/g, "").length < 11 || phone.replace(/\D/g, "").length > 15) return err(L(lang, "Telefon raqamini to‘liq kiriting"));
+      if (await rateLimited(env, `reg:${user.id}`, 20, 36e5)) return err(L(lang, "Juda ko‘p so‘rov. Birozdan so‘ng urinib ko‘ring."), 429);
+      await bump(env, `reg:${user.id}`, false, 36e5);
+      await saveCustomer(env, user, { name, phone, lang });
+      return J({ me: await getCustomer(env, user.id) });
+    }
   }
   if (method === "GET" && path === "/orders/mine") {
     const user = await verifyInitData(env, req.headers.get("x-init-data"));
@@ -1186,6 +1250,23 @@ async function adminApi(req, env, url, path, origin) {
       await env.DB.prepare("DELETE FROM categories WHERE id=?").bind(id).run();
       return J({ ok: true });
     }
+  }
+  if (method === "GET" && path === "/customers") {
+    await ensureCustomers(env);
+    const { results } = await env.DB.prepare(
+      `SELECT c.tg_id,c.name,c.phone,c.username,c.lang,c.verified,c.created_at,
+        (SELECT COUNT(*) FROM orders o WHERE o.tg_id=c.tg_id) AS orders,
+        (SELECT COUNT(*) FROM orders o WHERE o.tg_id=c.tg_id AND o.status='done') AS done,
+        (SELECT COALESCE(SUM(total),0) FROM orders o WHERE o.tg_id=c.tg_id AND o.status='done') AS spent
+       FROM customers c ORDER BY c.created_at DESC LIMIT 1000`
+    ).all();
+    const now = Date.now();
+    return J({
+      customers: results.map((c) => ({ ...c, phone_view: phoneView(c.phone) })),
+      total: results.length,
+      week: results.filter((c) => now - c.created_at < 7 * 864e5).length,
+      buyers: results.filter((c) => c.orders > 0).length,
+    });
   }
   if (method === "GET" && path === "/orders") {
     const st = url.searchParams.get("status");

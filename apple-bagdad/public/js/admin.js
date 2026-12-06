@@ -164,6 +164,30 @@ function viewOrders() {
       : `<div class="empty"><div class="ic">${ic("bag")}</div><h3>${st.ofilter === "new" ? "Yangi buyurtma yo‘q" : "Bo‘sh"}</h3><p>Buyurtma kelganda shu yerda va Telegramda ko‘rasiz.</p></div>`}`;
 }
 
+/* ---------------- Mijozlar ---------------- */
+async function loadCustomers() {
+  try { st.cust = await api("/admin/customers"); } catch (e) { st.cust = { customers: [], total: 0, week: 0, buyers: 0 }; toast(e.message, true); }
+  if (st.tab === "customers") render();
+}
+function viewCustomers() {
+  const head = `<div class="adm-h"><div><h1>Mijozlar</h1><div class="sub">Ro‘yxatdan o‘tgan foydalanuvchilar</div></div><button class="icon-btn" data-act="reload-cust">${ic("refresh", "s")}</button></div>`;
+  if (!st.cust) return head + `<div class="olist">${'<div class="sk" style="height:84px"></div>'.repeat(4)}</div>`;
+  const c = st.cust;
+  const q = (st.cq || "").toLowerCase().trim();
+  const list = q ? c.customers.filter((x) => `${x.name} ${x.phone} ${x.username || ""}`.toLowerCase().includes(q)) : c.customers;
+  const d = (t) => new Date(t).toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", year: "2-digit" });
+  return head + `<div class="cstats"><div><b>${c.total}</b><span>Jami</span></div><div><b>${c.week}</b><span>Shu hafta</span></div><div><b>${c.buyers}</b><span>Buyurtma bergan</span></div></div>
+    <div class="toolbar"><label class="search">${ic("search", "s")}<input id="cq" type="search" placeholder="Ism, telefon yoki @username…" value="${esc(st.cq || "")}"></label></div>
+    ${list.length ? `<div class="clist">${list.map((x) => `<div class="ccard">
+      <div class="cav">${esc((x.name || "?")[0].toUpperCase())}</div>
+      <div class="cm"><b>${esc(x.name)}${x.verified ? ` <i class="vb" title="Telegram raqami tasdiqlangan">${ic("check", "xs")}</i>` : ""}</b>
+        <a class="num" href="tel:${esc(x.phone)}">${esc(x.phone_view)}</a>
+        <small>${x.username ? `<a href="https://t.me/${esc(x.username)}">@${esc(x.username)}</a> · ` : `<a href="tg://user?id=${x.tg_id}">Telegram</a> · `}${d(x.created_at)} · ${x.lang === "ru" ? "RU" : "UZ"}</small></div>
+      <div class="co">${x.orders ? `<b>${x.orders}</b><span>buyurtma</span>${x.spent ? `<em>$${Math.round(x.spent).toLocaleString("ru-RU")}</em>` : ""}` : `<span>buyurtma yo‘q</span>`}</div>
+    </div>`).join("")}</div>`
+    : `<div class="empty"><div class="ic">${ic("user")}</div><h3>${q ? "Topilmadi" : "Hali mijoz yo‘q"}</h3><p>Mijozlar do‘konda ro‘yxatdan o‘tganda shu yerda ko‘rinadi.</p></div>`}`;
+}
+
 /* ---------------- Products ---------------- */
 const catName = (id) => st.data.categories.find((c) => c.id === id)?.name || "—";
 function viewProducts() {
@@ -569,7 +593,7 @@ function closeSheet(instant = false) {
 tg?.BackButton?.onClick(() => closeSheet());
 
 /* ---------------- Render ---------------- */
-const TABS = [["orders", "bag", "Buyurtmalar"], ["products", "box", "Mahsulotlar"], ["stats", "chart", "Analitika"], ["settings", "gear", "Sozlamalar"]];
+const TABS = [["orders", "bag", "Buyurtmalar"], ["customers", "user", "Mijozlar"], ["products", "box", "Mahsulotlar"], ["stats", "chart", "Analitika"], ["settings", "gear", "Sozlamalar"]];
 function renderTabs() {
   const tb = $("#tabbar");
   tb.classList.remove("hidden");
@@ -577,7 +601,7 @@ function renderTabs() {
 }
 function render() {
   if (!st.data) return;
-  const v = { orders: viewOrders, products: viewProducts, stats: viewStats, settings: viewSettings }[st.tab];
+  const v = { orders: viewOrders, customers: viewCustomers, products: viewProducts, stats: viewStats, settings: viewSettings }[st.tab];
   $("#view").innerHTML = v();
   renderTabs();
   let fab = $(".fab");
@@ -608,10 +632,12 @@ document.addEventListener("click", async (e) => {
       haptic();
       if (id === "orders") loadOrders();
       if (id === "stats") st.stats = null;
+      if (id === "customers") { st.cust = null; loadCustomers(); }
       render();
       return window.scrollTo({ top: 0 });
     case "ofilter": st.ofilter = id; st.orders = null; render(); return loadOrders();
     case "reload-orders": haptic(); return loadOrders();
+    case "reload-cust": haptic(); return loadCustomers();
     case "ost": {
       el.disabled = true;
       try {
@@ -760,6 +786,17 @@ document.addEventListener("change", (e) => {
   if (e.target.id === "files" && e.target.files.length) uploadFiles(e.target.files);
 });
 document.addEventListener("input", (e) => {
+  if (e.target.id === "cq") {
+    st.cq = e.target.value;
+    clearTimeout(st._t);
+    st._t = setTimeout(() => {
+      const pos = e.target.selectionStart;
+      render();
+      const q = $("#cq");
+      q.focus();
+      q.setSelectionRange(pos, pos);
+    }, 200);
+  }
   if (e.target.id === "pq") {
     st.pq = e.target.value;
     clearTimeout(st._t);
