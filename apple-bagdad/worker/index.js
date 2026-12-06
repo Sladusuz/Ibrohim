@@ -258,6 +258,55 @@ async function categoryId(env, name) {
 const chName = (S) => String(S.channel || "").trim().replace(/^@/, "").replace(/^https?:\/\/t\.me\//, "").replace(/\/.*$/, "");
 const fingerprint = (d, sold) => JSON.stringify([d.name, d.price, d.mem, d.color, d.cond, d.is_new, d.specs, d.description, sold]);
 
+/* ---- Maxsus emoji-raqamlar (narx ko'pincha shunday yoziladi) ----
+ * Ba'zi emoji to'plamlarida rasm "8" bo'lsa-yu, Telegramdagi belgisi "9️⃣" bo'lishi mumkin.
+ * Shuning uchun raqamni to'plamdagi tartibidan (1..9,0 yoki 0..9) aniqlaymiz. */
+const keycapDigit = (e) => /^([0-9])\uFE0F?\u20E3$/.exec(String(e || ""))?.[1] ?? null;
+const CE_MARK = /\u2063CE(\d+)\|([^\u2063]*)\u2063/g;
+function digitMapOfSet(stickers) {
+  const ks = (stickers || []).map((x) => ({ id: x.custom_emoji_id, d: keycapDigit(x.emoji) })).filter((x) => x.id && x.d != null);
+  const m = new Map(ks.map((x) => [x.id, x.d]));
+  if (ks.length === 10) {
+    for (const order of ["1234567890", "0123456789"]) {
+      if (ks.filter((x, i) => x.d === order[i]).length >= 6) {
+        ks.forEach((x, i) => m.set(x.id, order[i]));
+        break;
+      }
+    }
+  }
+  return m;
+}
+async function emojiDigits(env, ids) {
+  const out = new Map();
+  const need = [];
+  for (const id of new Set(ids)) {
+    const v = await env.IMG.get(`ced:${id}`);
+    if (v == null) need.push(id);
+    else if (v !== "-") out.set(id, v);
+  }
+  for (let i = 0; i < need.length; i += 200) {
+    const r = await tg(env, "getCustomEmojiStickers", { custom_emoji_ids: need.slice(i, i + 200) });
+    if (!r.ok) continue;
+    const setMap = new Map();
+    for (const name of new Set(r.result.filter((x) => keycapDigit(x.emoji) != null && x.set_name).map((x) => x.set_name))) {
+      const ss = await tg(env, "getStickerSet", { name });
+      if (ss.ok) for (const [k, d] of digitMapOfSet(ss.result.stickers)) setMap.set(k, d);
+    }
+    for (const x of r.result) {
+      const d = setMap.get(x.custom_emoji_id) ?? keycapDigit(x.emoji);
+      await env.IMG.put(`ced:${x.custom_emoji_id}`, d ?? "-", { expirationTtl: 30 * 86400 });
+      if (d != null) out.set(x.custom_emoji_id, d);
+    }
+  }
+  return out;
+}
+/** Matndagi emoji belgilarini to'g'ri raqamga almashtirish */
+async function fixEmojiText(env, text) {
+  const ids = [...String(text).matchAll(CE_MARK)].map((m) => m[1]);
+  const map = ids.length ? await emojiDigits(env, ids).catch(() => new Map()) : new Map();
+  return String(text).replace(CE_MARK, (_, id, fb) => map.get(id) ?? fb);
+}
+
 function parseChannelPage(html) {
   const out = [];
   const parts = html.split('<div class="tgme_widget_message_wrap').slice(1);
@@ -273,8 +322,13 @@ function parseChannelPage(html) {
             return /^(https?:|t\.me|@|#)/i.test(tt) ? t : `${t} ${h}`;
           })
           .replace(/<br\s*\/?>/g, "\n")
+          // maxsus emoji: keycap raqam bo'lsa — keyin to'g'ri raqam aniqlanadi
+          .replace(/<tg-emoji emoji-id="(\d+)">([\s\S]*?)<\/tg-emoji>/g, (all, id, inner) => {
+            const fb = inner.replace(/<[^>]+>/g, "").trim();
+            return keycapDigit(fb) != null ? `\u2063CE${id}|${fb}\u2063` : inner;
+          })
           .replace(/<[^>]+>/g, "")
-          .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&")
+          .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&amp;/g, "&")
       : "";
     const photos = [...p.matchAll(/tgme_widget_message_photo_wrap\s*(\d*)[^"]*"([^>]*)background-image:url\('([^']+)'\)/g)].map((m) => ({
       url: m[3],
@@ -506,10 +560,13 @@ async function attachAlbumPhoto(env, post) {
 /** Bot API: matn ichidagi yashirin havolalarni (text_link) matnga qo'shish */
 function withLinks(text, ents) {
   let t = String(text || "");
-  const links = (ents || []).filter((e) => e.type === "text_link" && e.url).sort((a, b) => b.offset - a.offset);
+  const links = (ents || []).filter((e) => (e.type === "text_link" && e.url) || (e.type === "custom_emoji" && e.custom_emoji_id)).sort((a, b) => b.offset - a.offset);
   for (const e of links) {
     const end = e.offset + e.length;
-    t = t.slice(0, end) + " " + e.url + t.slice(end);
+    if (e.type === "custom_emoji") {
+      const fb = t.slice(e.offset, end);
+      if (keycapDigit(fb) != null) t = t.slice(0, e.offset) + `\u2063CE${e.custom_emoji_id}|${fb}\u2063` + t.slice(end);
+    } else t = t.slice(0, end) + " " + e.url + t.slice(end);
   }
   return t;
 }
@@ -523,7 +580,7 @@ async function handleChannelPost(env, msg, edited = false) {
     if (nm) await silentAdminNote(env, `🖼 Kanal: <b>${esc(nm)}</b> rasmi yangilandi (botda ham almashtirildi).`);
   }
   const photo = msg.photo?.length ? [{ file_id: msg.photo[msg.photo.length - 1].file_id }] : [];
-  const post = { id: msg.message_id, text: withLinks(msg.caption || msg.text || "", msg.caption_entities || msg.entities), date: (msg.date || Date.now() / 1e3) * 1e3, photos: photo, mgid: msg.media_group_id || null };
+  const post = { id: msg.message_id, text: await fixEmojiText(env, withLinks(msg.caption || msg.text || "", msg.caption_entities || msg.entities)), date: (msg.date || Date.now() / 1e3) * 1e3, photos: photo, mgid: msg.media_group_id || null };
   if (!post.text.trim()) {
     if (post.mgid && photo.length && !edited) await attachAlbumPhoto(env, post);
     return;
@@ -542,6 +599,7 @@ async function syncChannel(env, pages = 2, { notify = true } = {}) {
     const r = await fetch(url, { headers: { "user-agent": "Mozilla/5.0 (compatible; ShopSync/1.0)" } });
     if (!r.ok) break;
     const { posts: ps, before } = parseChannelPage(await r.text());
+    for (const p of ps) p.text = await fixEmojiText(env, p.text);
     posts.push(...ps);
     okPages++;
     if (!before) break;
