@@ -869,7 +869,7 @@ async function setStatus(env, id, status) {
 const appUrl = (env, origin) => (env.WEBAPP_URL ? env.WEBAPP_URL.replace(/\/?$/, "/") : origin + "/");
 
 function welcomeText(S, firstName, lang = "uz") {
-  const plans = planList(S.plans).map((p) => `${L(lang, "{m} oy", { m: p.months })} — ${p.pct}%`).join(" · ");
+  const plans = L(lang, "{m} oy", { m: planList(S.plans).map((p) => p.months).join(" / ") });
   return `🍏 ${L(lang, "Assalomu alaykum")}${firstName ? `, <b>${esc(firstName)}</b>` : ""}!\n\n` +
     `<b>${esc(bold(S.shop_name))}</b> — ${esc(L(lang, S.tagline)).toLowerCase()}.\n\n` +
     `${L(lang, "📱 iPhone 11 dan iPhone 17 Pro Max gacha deyarli barcha modellar")}\n` +

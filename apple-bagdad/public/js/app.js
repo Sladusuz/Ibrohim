@@ -278,8 +278,8 @@ function calcBlock(price, pay, scope) {
     const d = new Date(now.getFullYear(), now.getMonth() + i + 1, Math.min(now.getDate(), 28));
     return `<div><span>${T("{n}-oy", { n: i + 1 })} · ${d.toLocaleDateString("ru-RU")}</span><b class="num">${usd(c.monthly)}</b></div>`;
   }).join("");
-  return `<div class="lbl" style="margin-top:4px"><span>${T("Muddatni tanlang")}</span><span>${T("ustama")}</span></div>
-    <div class="terms">${pl.map((x) => `<button class="term ${x.months === plan.months ? "on" : ""}" data-act="term" data-scope="${scope}" data-id="${x.months}"><b>${T("{n} oy", { n: x.months })}</b><span>+${x.pct}%</span><em class="num" data-c="tm" data-m="${x.months}" data-p="${x.pct}">${usd(calcInstallment(price, pay.down, x.months, x.pct).monthly)}</em></button>`).join("")}</div>
+  return `<div class="lbl" style="margin-top:4px"><span>${T("Muddatni tanlang")}</span><span>${T("Oylik to‘lov")}</span></div>
+    <div class="terms">${pl.map((x) => `<button class="term ${x.months === plan.months ? "on" : ""}" data-act="term" data-scope="${scope}" data-id="${x.months}"><b>${T("{n} oy", { n: x.months })}</b><em class="num" data-c="tm" data-m="${x.months}" data-p="${x.pct}">${usd(calcInstallment(price, pay.down, x.months, x.pct).monthly)}</em></button>`).join("")}</div>
     <div class="lbl"><span>${T("Boshlang‘ich to‘lov")}</span><span class="num">${lim.min > 0 ? T("kamida {x}", { x: usd(lim.min) }) : T("ixtiyoriy")}</span></div>
     <div class="down-in"><label class="money"><span>$</span><input class="num" data-down="${scope}" type="text" inputmode="numeric" value="${c.down}" autocomplete="off"></label><div class="pctbox num" data-c="pct">${pct}%</div></div>
     <input type="range" data-range="${scope}" data-price="${price}" data-plan="${plan.months}:${plan.pct}" min="${lim.min}" max="${lim.max}" step="${price > 3000 ? 10 : 5}" value="${c.down}" style="--v:${lim.max > lim.min ? ((c.down - lim.min) / (lim.max - lim.min)) * 100 : 0}%">
@@ -290,7 +290,6 @@ function calcBlock(price, pay, scope) {
         <div class="r"><span>${T("Telefon narxi")}</span><b class="num">${usd(c.price)}</b></div>
         <div class="r"><span>${T("Boshlang‘ich to‘lov")}</span><b class="num" data-c="down">${usd(c.down)}</b></div>
         <div class="r"><span>${T("Qolgan summa")}</span><b class="num" data-c="rest">${usd(c.rest)}</b></div>
-        <div class="r"><span>${T("Ustama (+{p}%)", { p: c.pct })}</span><b class="num" data-c="markup">${usd(c.markup)}</b></div>
         <div class="r tot"><span>${T("Jami to‘lov")}</span><b class="num" data-c="total">${usd(c.total)}</b></div>
       </div>
       ${c.rest > 0 ? `<details class="sched"><summary>${T("To‘lov jadvali")} ${ic("down", "s")}</summary><div class="sched-list">${c.down ? `<div><span>${T("Bugun · boshlang‘ich")}</span><b class="num">${usd(c.down)}</b></div>` : ""}${sched}</div></details>` : ""}
@@ -580,7 +579,7 @@ function payRows(p) {
   const plan = plans().find((x) => x.months === st.pay.term);
   if (st.pay.type === "installment" && plan) {
     const c = calcInstallment(p.price, st.pay.down, plan.months, plan.pct);
-    return `<div class="r"><span>${T("Muddatli to‘lov")}</span><b>${T("{n} oy (+{p}%)", { n: c.months, p: c.pct })}</b></div><div class="r"><span>${T("Boshlang‘ich")}</span><b class="num">${usd(c.down)}</b></div><div class="r"><span>${T("Oylik")}</span><b class="num">${usd(c.monthly)}</b></div><div class="r"><span>${T("Jami")}</span><b class="num">${usd(c.total)}</b></div>`;
+    return `<div class="r"><span>${T("Muddatli to‘lov")}</span><b>${T("{n} oy", { n: c.months })}</b></div><div class="r"><span>${T("Boshlang‘ich")}</span><b class="num">${usd(c.down)}</b></div><div class="r"><span>${T("Oylik")}</span><b class="num">${usd(c.monthly)}</b></div><div class="r"><span>${T("Jami")}</span><b class="num">${usd(c.total)}</b></div>`;
   }
   return `<div class="r"><span>${T("Naqd to‘lov")}</span><b class="num">${usd(p.price)}</b></div>`;
 }
