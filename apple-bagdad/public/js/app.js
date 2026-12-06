@@ -1,6 +1,6 @@
 // APPLE BAGDAD — Telegram Mini App do'koni
 import { calcInstallment, planList, downLimits, fromMonthly, usd, som, fmtSom } from "./calc.js";
-import { ic } from "./icons.js";
+import { ic, APPLE } from "./icons.js";
 
 const tg = window.Telegram?.WebApp;
 const $ = (s, r = document) => r.querySelector(s);
@@ -8,16 +8,20 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const haptic = (t = "light") => { try { tg?.HapticFeedback?.impactOccurred(t); } catch {} };
 const notifyH = (t = "success") => { try { tg?.HapticFeedback?.notificationOccurred(t); } catch {} };
 const initData = () => tg?.initData || "";
+const STAR = '<svg viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9L12 3.5Z"/></svg>';
 
 const st = {
   data: null,
-  tab: "shop",
-  cat: "all",
+  tab: "home",
+  tile: "all",
   q: "",
   sort: "new",
+  f: { cat: "all", mem: "", cond: "", price: "", bat: false },
   favs: new Set(JSON.parse(localStorage.getItem("ab_favs") || "[]")),
   product: null,
+  sub: null, // "tradein" | "favs"
   pay: { type: "installment", term: 12, down: 0 },
+  k: { pid: null, price: 1000, term: 12, down: 0 },
   orders: null,
   tradein: { cond: "Ideal", box: "Bor" },
 };
@@ -26,19 +30,14 @@ const S = () => st.data?.settings || {};
 const products = () => st.data?.products || [];
 const byId = (id) => products().find((p) => p.id === Number(id));
 const catName = (id) => st.data?.categories.find((c) => c.id === id)?.name || "";
+const plans = () => planList(S().plans);
 
-/* ---------- API ---------- */
 async function api(path, opts = {}) {
-  const r = await fetch("/api" + path, {
-    ...opts,
-    headers: { "content-type": "application/json", "x-init-data": initData(), ...(opts.headers || {}) },
-  });
+  const r = await fetch("/api" + path, { ...opts, headers: { "content-type": "application/json", "x-init-data": initData(), ...(opts.headers || {}) } });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || "Xatolik yuz berdi");
   return j;
 }
-
-/* ---------- Toast ---------- */
 let toastT;
 function toast(msg, err = false) {
   const el = $("#toast");
@@ -48,247 +47,164 @@ function toast(msg, err = false) {
   toastT = setTimeout(() => (el.className = "toast"), 2600);
   if (err) notifyH("error");
 }
+const openTg = (u) => (tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, "_blank"));
 
 /* ---------- Helpers ---------- */
 const batt = (p) => parseInt(p.specs?.["Batareya"]) || null;
 const battCls = (b) => (b >= 90 ? "hi" : b >= 80 ? "mid" : "lo");
+const isNew = (p) => p.is_new || p.cond === "Yangi";
 const img = (p, i = 0) => p.images?.[i] || "";
 const somLine = (n) => (S().usd_rate > 0 ? `≈ ${fmtSom(som(n, S().usd_rate))}` : "");
-
-function imgTag(src, alt, cls = "") {
+function imgTag(src, alt) {
   if (!src) return `<div class="noimg">${ic("image")}</div>`;
-  return `<img class="lz ${cls}" src="${esc(src)}" alt="${esc(alt)}" loading="lazy" decoding="async" onload="this.classList.remove('lz')" onerror="this.style.display='none'">`;
-}
-
-function badges(p) {
-  const out = [];
-  if (p.is_new || p.cond === "Yangi") out.push(`<span class="badge new">Yangi</span>`);
-  else if (p.cond && /yangidek/i.test(p.cond)) out.push(`<span class="badge">Yangidek</span>`);
-  if (p.hit) out.push(`<span class="badge hot">Hit</span>`);
-  return out.length ? `<div class="badges">${out.join("")}</div>` : "";
+  return `<img class="lz" src="${esc(src)}" alt="${esc(alt)}" loading="lazy" decoding="async" onload="this.classList.remove('lz')" onerror="this.style.display='none'">`;
 }
 
 function card(p, i = 0) {
   const b = batt(p);
   const mo = fromMonthly(p.price, S().plans, S());
   return `<article class="card" data-act="open" data-id="${p.id}" style="animation-delay:${Math.min(i, 10) * 35}ms">
-    <div class="ph">${imgTag(img(p), p.name)}${badges(p)}
+    <div class="ph">${imgTag(img(p), p.name)}
+      ${isNew(p) ? `<span class="badge-new">${STAR}YANGI</span>` : p.hit ? `<span class="badge-new">${STAR}HIT</span>` : p.cond ? `<span class="badge-new soft">${esc(p.cond)}</span>` : ""}
+      ${b ? `<span class="bat-pill ${battCls(b)}">${ic("battery", "xs")}${b}%</span>` : ""}
       <button class="fav-btn ${st.favs.has(p.id) ? "on" : ""}" data-act="fav" data-id="${p.id}" aria-label="Sevimli">${ic("heart", "s")}</button>
     </div>
-    <div class="ci">
-      <div class="n">${esc(p.name)}</div>
-      <div class="meta">${p.mem ? `<span>${esc(p.mem)}</span>` : ""}${b ? `<span class="bat ${battCls(b)}">${ic("battery", "xs")}${b}%</span>` : ""}</div>
-      <div class="p num">${usd(p.price)}${p.old_price ? `<span class="old">${usd(p.old_price)}</span>` : ""}</div>
-      ${mo ? `<div class="mo num">oyiga ${usd(mo)} dan</div>` : ""}
+    <div class="nm">${esc(p.name)}</div>
+    <div class="boxes">
+      <div class="bx mem"><small>${p.mem ? "Xotira" : "Turi"}</small><b>${esc(p.mem || catName(p.category_id) || "—")}</b></div>
+      <div class="bx price"><small>Narxi${p.old_price ? `<span class="old">${usd(p.old_price)}</span>` : ""}</small><b class="num">${usd(p.price)}</b></div>
     </div>
+    ${mo ? `<div class="mo num">oyiga ${usd(mo)} dan</div>` : ""}
   </article>`;
 }
+const grid = (list) => (list.length ? `<div class="grid">${list.map(card).join("")}</div>` : emptyBox("search", "Hech narsa topilmadi", "Boshqa so‘z bilan qidiring yoki sotuvchiga yozing — kerakli modelni topib beramiz.", `<button class="btn ghost" data-act="seller">${ic("send", "s")}Sotuvchiga yozish</button>`));
+const emptyBox = (i, h, p, btn = "") => `<div class="empty"><div class="ic">${ic(i)}</div><h3>${h}</h3><p>${p}</p>${btn}</div>`;
 
-/* ---------- Views ---------- */
-function filtered() {
-  let list = products();
-  if (st.cat !== "all") list = list.filter((p) => p.category_id === Number(st.cat));
-  if (st.q) {
-    const q = st.q.toLowerCase();
-    list = list.filter((p) => [p.name, p.mem, p.color, p.cond, catName(p.category_id)].join(" ").toLowerCase().includes(q));
-  }
-  if (st.sort === "cheap") list = [...list].sort((a, b) => a.price - b.price);
-  if (st.sort === "exp") list = [...list].sort((a, b) => b.price - a.price);
+function sorted(list) {
+  if (st.sort === "cheap") return [...list].sort((a, b) => a.price - b.price);
+  if (st.sort === "exp") return [...list].sort((a, b) => b.price - a.price);
+  if (st.sort === "bat") return [...list].sort((a, b) => (batt(b) ?? 101) - (batt(a) ?? 101));
   return list;
 }
+const matchQ = (p, q) => [p.name, p.mem, p.color, p.cond, catName(p.category_id)].join(" ").toLowerCase().includes(q.toLowerCase());
+const sortBox = () => `<label class="sort">${ic("sort", "s")}<span>${{ new: "Avval yangilari", cheap: "Arzonroq", exp: "Qimmatroq", bat: "Batareya" }[st.sort]}</span>${ic("down", "xs")}
+  <select id="sort" aria-label="Saralash">${[["new", "Avval yangilari"], ["cheap", "Avval arzonlari"], ["exp", "Avval qimmatlari"], ["bat", "Batareya bo‘yicha"]].map(([k, l]) => `<option value="${k}" ${st.sort === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>`;
+const searchBox = (ph = "Telefon qidirish…") => `<label class="search">${ic("search")}<input id="q" type="search" placeholder="${ph}" value="${esc(st.q)}" autocomplete="off" enterkeyhint="search">${st.q ? `<button class="clr" data-act="q-clear" aria-label="Tozalash">${ic("close", "s")}</button>` : ""}</label>`;
 
-function viewShop() {
+/* ---------- Asosiy ---------- */
+function banners() {
   const s = S();
-  const plans = planList(s.plans);
-  const cats = st.data.categories.filter((c) => products().some((p) => p.category_id === c.id));
-  const list = filtered();
-  const featured = products().slice(0, 6);
-  const showRail = !st.q && st.cat === "all" && st.sort === "new" && featured.length > 2;
-  return `
-    <section class="hero">
-      <div class="eyebrow">${esc(s.shop_name)}</div>
-      <h1>${esc(s.tagline || "Ishonch bilan tanlanadigan manzil")}</h1>
-      <p>iPhone 11 dan eng so‘nggi modellargacha — tekshirilgan, IMEI ro‘yxatdan o‘tgan telefonlar.</p>
-      <div class="perks">
-        <span class="perk">${ic("card", "xs")}Muddatli to‘lov</span>
-        <span class="perk">${ic("swap", "xs")}Trade-in</span>
-        <span class="perk">${ic("shield", "xs")}IMEI kafolat</span>
-      </div>
-      ${plans.length ? `<div class="plans-strip">${plans.map((p) => `<div><b>${p.months} oy</b><span>+${p.pct}%</span></div>`).join("")}</div>` : ""}
-    </section>
-    ${showRail ? `<div class="sec-h"><h2>Yangi kelganlar</h2><span>${featured.length} ta</span></div>
-      <div class="rail">${featured.map((p) => `<article class="feat" data-act="open" data-id="${p.id}">
-        <div class="ph">${imgTag(img(p), p.name)}${badges(p)}</div>
-        <div class="info"><div class="n">${esc(p.name)}</div><div class="row"><span class="m">${esc(p.mem || "")}</span><span class="p num">${usd(p.price)}</span></div></div>
-      </article>`).join("")}</div>` : ""}
-    <div class="sec-h"><h2>Katalog</h2><span>${list.length} ta mahsulot</span></div>
-    <div class="filters">
-      <label class="search">${ic("search", "s")}<input id="q" type="search" placeholder="Model, xotira yoki rang…" value="${esc(st.q)}" autocomplete="off" enterkeyhint="search"></label>
-      <div class="chips">
-        <button class="chip ${st.cat === "all" ? "on" : ""}" data-act="cat" data-id="all">Hammasi <span class="c">${products().length}</span></button>
-        ${cats.map((c) => `<button class="chip ${String(st.cat) === String(c.id) ? "on" : ""}" data-act="cat" data-id="${c.id}">${esc(c.name)} <span class="c">${products().filter((p) => p.category_id === c.id).length}</span></button>`).join("")}
-      </div>
-      <div class="sortbar"><span class="lbl">Saralash:</span>
-        ${[["new", "Yangi"], ["cheap", "Arzon"], ["exp", "Qimmat"]].map(([k, l]) => `<button class="chip sm ${st.sort === k ? "on" : ""}" data-act="sort" data-id="${k}">${l}</button>`).join("")}
-      </div>
-    </div>
-    ${list.length ? `<div class="grid">${list.map(card).join("")}</div>` : `<div class="empty"><div class="ic">${ic("search")}</div><h3>Hech narsa topilmadi</h3><p>Boshqa so‘z bilan qidirib ko‘ring yoki sotuvchiga yozing — kerakli modelni topib beramiz.</p><button class="btn ghost" data-act="seller">${ic("send", "s")}Sotuvchiga yozish</button></div>`}
-  `;
+  const pl = plans();
+  const newest = products().find((p) => p.images?.length);
+  const slides = [];
+  if (pl.length) slides.push(`<div class="banner"><div class="l"><span class="tag">${esc(s.shop_name)}</span><h2>Muddatli to‘lov ${pl[0].months} oydan ${pl[pl.length - 1].months} oygacha</h2><p>Boshlang‘ich to‘lovni o‘zingiz tanlaysiz</p><button class="go" data-act="tab" data-id="calc">Hisoblash <i>${ic("arrow", "xs")}</i></button></div>
+    <div class="r"><div class="plans-mini">${pl.slice(0, 4).map((p) => `<div>${p.months} oy<span>+${p.pct}%</span></div>`).join("")}</div></div></div>`);
+  if (newest) slides.push(`<div class="banner b3"><div class="l"><span class="tag">Yangi keldi</span><h2>${esc(newest.name)}</h2><p>${esc([newest.mem, newest.cond].filter(Boolean).join(" · "))} — ${usd(newest.price)}</p><button class="go" data-act="open" data-id="${newest.id}">Ko‘rish <i>${ic("arrow", "xs")}</i></button></div>
+    <div class="r"><img class="ph" src="${esc(img(newest))}" alt=""></div></div>`);
+  slides.push(`<div class="banner b2"><div class="l"><span class="tag">Trade-in</span><h2>Eski telefoningizni yangisiga almashtiring</h2><p>Bepul baholaymiz, farqini muddatli to‘lash mumkin</p><button class="go" data-act="sub" data-id="tradein">Baholatish <i>${ic("arrow", "xs")}</i></button></div>
+    <div class="r"><div class="big-ic">${ic("swap")}</div></div></div>`);
+  slides.push(`<div class="banner b4"><div class="l"><span class="tag">Kafolat</span><h2>IMEI ro‘yxatdan o‘tgan telefonlar</h2><p>Har bir telefon tekshiriladi, holati ochiq ko‘rsatiladi</p><button class="go" data-act="tab" data-id="contacts">Bog‘lanish <i>${ic("arrow", "xs")}</i></button></div>
+    <div class="r"><div class="big-ic"><img src="/brand/logo-white.png" alt=""></div></div></div>`);
+  return `<div class="banners"><div class="btrack" id="btrack">${slides.join("")}</div><div class="bdots" id="bdots">${slides.map((_, i) => `<i class="${i ? "" : "on"}"></i>`).join("")}</div></div>`;
 }
 
-function viewFavs() {
-  const list = products().filter((p) => st.favs.has(p.id));
-  return `<div class="page-h"><h1>Sevimlilar</h1><p>Yoqqan telefonlaringiz shu yerda saqlanadi.</p></div>
-    ${list.length ? `<div class="grid" style="margin-top:16px">${list.map(card).join("")}</div>` : `<div class="empty"><div class="ic">${ic("heart")}</div><h3>Hozircha bo‘sh</h3><p>Telefon kartochkasidagi yurakcha tugmasini bosing.</p><button class="btn ghost" data-act="tab" data-id="shop">Katalogga o‘tish</button></div>`}`;
-}
-
-const STATUS = { new: "Ko‘rib chiqilmoqda", confirmed: "Tasdiqlandi", done: "Topshirildi", cancelled: "Bekor qilindi" };
-function viewOrders() {
-  if (!tg?.initData) return `<div class="page-h"><h1>Buyurtmalarim</h1></div><div class="empty"><div class="ic">${ic("bag")}</div><h3>Telegram orqali oching</h3><p>Buyurtmalaringiz tarixi faqat Telegram ichida ko‘rinadi.</p></div>`;
-  if (!st.orders) {
-    loadOrders();
-    return `<div class="page-h"><h1>Buyurtmalarim</h1></div><div class="olist">${'<div class="sk" style="height:132px"></div>'.repeat(3)}</div>`;
+function tiles() {
+  const cats = st.data.categories;
+  const find = (n) => cats.find((c) => c.name.toLowerCase() === n);
+  const cnt = (id) => products().filter((p) => p.category_id === id).length;
+  const t = [`<button class="tile ${st.tile === "all" ? "on" : ""}" data-act="tile" data-id="all">${ic("grid", "s")}Hammasi</button>`];
+  const brand = {
+    iphone: () => `${APPLE}iPhone`,
+    samsung: () => `<span class="wm samsung">SAMSUNG</span>`,
+    honor: () => `<span class="wm honor">HONOR</span>`,
+    xiaomi: () => `<span class="mi">mi</span>Xiaomi`,
+  };
+  for (const c of cats) {
+    const n = cnt(c.id);
+    if (!n) continue;
+    const key = c.name.toLowerCase();
+    t.push(`<button class="tile ${String(st.tile) === String(c.id) ? "on" : ""}" data-act="tile" data-id="${c.id}">${brand[key] ? brand[key]() : esc(c.name)}<span class="cnt">${n}</span></button>`);
   }
-  if (!st.orders.length) return `<div class="page-h"><h1>Buyurtmalarim</h1></div><div class="empty"><div class="ic">${ic("bag")}</div><h3>Hali buyurtma yo‘q</h3><p>Yoqqan telefoningizni tanlang — naqd yoki muddatli to‘lovga.</p><button class="btn ghost" data-act="tab" data-id="shop">Katalogni ochish</button></div>`;
-  const step = { new: 1, confirmed: 2, done: 3, cancelled: 0 };
-  return `<div class="page-h"><h1>Buyurtmalarim</h1><p>Holati o‘zgarganda Telegram orqali xabar olasiz.</p></div>
-  <div class="olist">${st.orders.map((o, i) => {
-    const it = o.items?.[0];
-    const d = new Date(o.created_at).toLocaleDateString("ru-RU");
-    const isTi = o.kind === "tradein";
-    return `<div class="ocard" style="animation-delay:${i * 40}ms">
-      <div class="top-r"><span>#${o.id} · ${d}</span><span class="pill ${o.status}">${STATUS[o.status] || o.status}</span></div>
-      <div class="it">${isTi ? `<div class="li" style="padding:0;border:0"><div class="ic">${ic("swap")}</div></div>` : `<img src="${esc(it?.img || "")}" alt="">`}
-        <div><div class="t">${isTi ? "Trade-in: " + esc(o.extra?.model) : esc(it?.name)}</div>
-        <div class="s num">${isTi ? (o.extra?.want ? "Olmoqchi: " + esc(o.extra.want) : "Baholash so‘rovi") : o.pay === "installment" ? `${o.term} oy · oyiga ${usd(o.monthly)} · boshl. ${usd(o.down || 0)}` : `Naqd · ${usd(o.total)}`}</div></div>
-      </div>
-      ${o.status !== "cancelled" ? `<div class="steps">${[1, 2, 3].map((n) => `<i class="${step[o.status] >= n ? "on" : ""}"></i>`).join("")}</div>` : ""}
-    </div>`;
-  }).join("")}</div>`;
+  if (products().some(isNew)) t.push(`<button class="tile ${st.tile === "new" ? "on" : ""}" data-act="tile" data-id="new"><span class="star">${ic("star", "s")}</span>Yangi</button>`);
+  if (t.length % 3) t.push(`<button class="tile" data-act="sub" data-id="tradein">${ic("swap", "s")}Trade-in</button>`);
+  void find;
+  return `<div class="tiles">${t.join("")}</div>`;
 }
 
-function viewContacts() {
-  const s = S();
-  const rows = [];
-  if (s.phone) rows.push(`<a class="li" href="tel:${esc(s.phone)}"><div class="ic">${ic("phone", "s")}</div><div class="tx"><small>Telefon</small><b class="num">${esc(s.phone_view || s.phone)}</b></div>${ic("chev", "s")}</a>`);
-  if (s.telegram) rows.push(`<button class="li" data-act="seller"><div class="ic">${ic("send", "s")}</div><div class="tx"><small>Sotuvchi bilan yozishish</small><b>@${esc(s.telegram)}</b></div>${ic("chev", "s")}</button>`);
-  if (s.channel) rows.push(`<button class="li" data-act="channel"><div class="ic">${ic("megaphone", "s")}</div><div class="tx"><small>Telegram kanal</small><b>@${esc(s.channel)}</b></div>${ic("chev", "s")}</button>`);
-  if (s.address) rows.push(`<button class="li" data-act="map"><div class="ic">${ic("pin", "s")}</div><div class="tx"><small>Manzil</small><b>${esc(s.address)}</b></div>${s.map_url ? ic("chev", "s") : ""}</button>`);
-  if (s.hours) rows.push(`<div class="li"><div class="ic">${ic("clock", "s")}</div><div class="tx"><small>Ish vaqti</small><b>${esc(s.hours)}</b></div></div>`);
-  return `<div class="page-h"><h1>Aloqa</h1></div>
-    <div class="contact-hero"><img src="/brand/logo-white.png" alt="${esc(s.shop_name)}"><p>${esc(s.tagline)}</p></div>
-    <div class="list">${rows.join("")}</div>
-    <div class="list">
-      <div class="li"><div class="ic">${ic("shield", "s")}</div><div class="tx"><small>Kafolat</small><b>IMEI ro‘yxatdan o‘tgan telefonlar</b></div></div>
-      <div class="li"><div class="ic">${ic("swap", "s")}</div><div class="tx"><small>Trade-in</small><b>Eski telefoningizni yangisiga almashtiring</b></div></div>
-      <div class="li"><div class="ic">${ic("card", "s")}</div><div class="tx"><small>Muddatli to‘lov</small><b>${planList(s.plans).map((p) => p.months + " oy").join(" · ")}</b></div></div>
-    </div>`;
+function homeList() {
+  let list = products();
+  if (st.tile === "new") list = list.filter(isNew);
+  else if (st.tile !== "all") list = list.filter((p) => p.category_id === Number(st.tile));
+  if (st.q) list = list.filter((p) => matchQ(p, st.q));
+  return sorted(list);
+}
+function viewHome() {
+  const list = homeList();
+  const title = st.q ? `“${esc(st.q)}” bo‘yicha` : st.tile === "all" ? "Barcha telefonlar" : st.tile === "new" ? "Yangi telefonlar" : esc(catName(Number(st.tile)));
+  return `${searchBox()}
+    ${st.q ? "" : banners()}
+    ${st.q ? "" : tiles()}
+    <div class="sec-h"><div><h2>${title}</h2><div class="sub">${list.length} ta mahsulot</div></div>${sortBox()}</div>
+    ${grid(list)}
+    <div class="foot"><img src="/brand/logo-navy.png" alt=""><div>${esc(S().address || "")}</div></div>`;
 }
 
-function viewTradein() {
-  const t = st.tradein;
-  const user = tg?.initDataUnsafe?.user;
-  const opt = (k, v) => `<button class="opt ${t[k] === v ? "on" : ""}" data-act="ti-opt" data-k="${k}" data-v="${v}">${v}</button>`;
-  return `<div class="page-h"><h1>Trade-in</h1><p>Eski telefoningizni topshiring — qiymati yangi telefon narxidan chegiriladi.</p></div>
-    <div class="ti-hero"><div class="ic">${ic("swap")}</div><div><b>Bepul baholash</b><span>So‘rov yuboring, sotuvchi tez orada narxini aytadi.</span></div></div>
-    <div class="how"><div><i>1</i>Telefoningiz haqida yozing</div><div><i>2</i>Sotuvchi baholab, narx aytadi</div><div><i>3</i>Farqini naqd yoki muddatli to‘laysiz</div></div>
-    <form class="form" id="ti-form" autocomplete="on">
-      <div class="field"><label>Telefoningiz modeli *</label><input class="inp" name="model" placeholder="Masalan: iPhone 13 Pro" value="${esc(t.model || "")}" required></div>
-      <div class="row2">
-        <div class="field"><label>Xotira</label><input class="inp" name="mem" placeholder="128 GB" value="${esc(t.mem || "")}"></div>
-        <div class="field"><label>Batareya %</label><input class="inp num" name="battery" inputmode="numeric" placeholder="85" value="${esc(t.battery || "")}"></div>
-      </div>
-      <div class="field"><label>Holati</label><div class="opts">${["Ideal", "Yaxshi", "O‘rtacha", "Nosoz"].map((v) => opt("cond", v)).join("")}</div></div>
-      <div class="field"><label>Karobka va hujjatlar</label><div class="opts">${["Bor", "Yo‘q"].map((v) => opt("box", v)).join("")}</div></div>
-      <div class="field"><label>Qaysi telefonni olmoqchisiz?</label>
-        <select class="inp" name="want"><option value="">Hali tanlamadim</option>${products().map((p) => `<option ${t.want === `${p.name}${p.mem ? " " + p.mem : ""}` ? "selected" : ""}>${esc(p.name)}${p.mem ? " " + esc(p.mem) : ""}</option>`).join("")}</select></div>
-      <div class="row2">
-        <div class="field"><label>Ismingiz *</label><input class="inp" name="name" autocomplete="given-name" value="${esc(t.name || user?.first_name || "")}" required></div>
-        <div class="field"><label>Telefon *</label><input class="inp num" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+998" value="${esc(t.phone || "")}" required></div>
-      </div>
-      ${tg?.requestContact ? `<button type="button" class="link-btn" data-act="contact" data-form="ti-form">${ic("phone", "xs")}Telegram raqamimni yuborish</button>` : ""}
-      <button class="btn primary block" style="margin-top:20px" type="submit">${ic("send", "s")}Baholashga yuborish</button>
-    </form>`;
-}
-
-/* ---------- Product page ---------- */
-function openProduct(id, push = true) {
-  const p = byId(id);
-  if (!p) return toast("Bu mahsulot sotuvdan olingan", true);
-  st.product = p;
-  const lim = downLimits(p.price, S());
-  const plans = planList(S().plans);
-  st.pay = { type: plans.length ? "installment" : "cash", term: plans.find((x) => x.months === st.pay.term)?.months || plans[plans.length - 1]?.months, down: lim.min };
-  if (push) history.pushState({ p: p.id }, "", "#p=" + p.id);
-  renderProduct();
-  $("#tabbar").classList.add("away");
-  tg?.BackButton?.show();
-  haptic();
-}
-
-function closeProduct(fromPop = false) {
-  const el = $("#page");
-  if (!el) return;
-  el.classList.add("out");
-  $("#cta")?.remove();
-  setTimeout(() => el.remove(), 280);
-  st.product = null;
-  $("#tabbar").classList.remove("away");
-  tg?.BackButton?.hide();
-  if (!fromPop && location.hash.startsWith("#p=")) history.back();
-}
-
-function specRows(p) {
-  const rows = [];
-  if (p.mem) rows.push(["Xotira", p.mem]);
-  if (p.color) rows.push(["Rangi", p.color]);
-  for (const [k, v] of Object.entries(p.specs || {})) if (!(k === "Rangi" && p.color)) rows.push([k, v]);
-  return rows;
-}
-
-function highlights(p) {
-  const h = [];
-  const b = batt(p);
-  if (p.mem) h.push(["chip", p.mem, "Xotira"]);
-  if (b) h.push(["battery", b + "%", "Batareya"]);
-  if (p.cond) h.push(["spark", p.cond, "Holati"]);
-  const reg = p.specs?.["Region / SIM"];
-  if (reg) h.push(["globe", reg.split(" ")[0], reg.split(" ").slice(1).join(" ") || "Region"]);
-  return h.slice(0, 4);
-}
-
-function calcHTML(p) {
-  const s = S();
-  const plans = planList(s.plans);
-  const lim = downLimits(p.price, s);
-  const pay = st.pay;
-  const plan = plans.find((x) => x.months === pay.term) || plans[plans.length - 1];
-  if (pay.type === "cash" || !plan) {
-    return `<div class="cash-box"><div><small>Naqd to‘lov</small><b class="num">${usd(p.price)}</b>${somLine(p.price) ? `<small class="num">${somLine(p.price)}</small>` : ""}</div>${ic("check")}</div>`;
+/* ---------- Katalog ---------- */
+function catalogList() {
+  const f = st.f;
+  let list = products();
+  if (f.cat !== "all") list = list.filter((p) => p.category_id === Number(f.cat));
+  if (f.mem) list = list.filter((p) => (p.mem || "").includes(f.mem));
+  if (f.cond) list = list.filter((p) => (f.cond === "Yangi" ? isNew(p) : (p.cond || "").toLowerCase() === f.cond.toLowerCase()));
+  if (f.price) {
+    const [a, b] = f.price.split("-").map(Number);
+    list = list.filter((p) => p.price >= a && (!b || p.price < b));
   }
-  const c = calcInstallment(p.price, pay.down, plan.months, plan.pct);
-  const pct = p.price ? Math.round((c.down / p.price) * 100) : 0;
-  const quick = [0, 20, 30, 50].map((q) => Math.round((p.price * q) / 100)).filter((v, i, a) => v >= lim.min && v <= lim.max && a.indexOf(v) === i);
+  if (f.bat) list = list.filter((p) => (batt(p) || (isNew(p) ? 100 : 0)) >= 90);
+  if (st.q) list = list.filter((p) => matchQ(p, st.q));
+  return sorted(list);
+}
+function viewCatalog() {
+  const f = st.f;
+  const all = products();
+  const mems = [...new Set(all.map((p) => (/(\d+\s?(GB|TB))/i.exec(p.mem || "") || [])[1]).filter(Boolean).map((m) => m.replace(/\s/, " ")))].sort((a, b) => parseInt(a) * (/TB/i.test(a) ? 1024 : 1) - parseInt(b) * (/TB/i.test(b) ? 1024 : 1));
+  const conds = ["Yangi", ...new Set(all.map((p) => p.cond).filter((c) => c && c !== "Yangi" && c.length < 14))];
+  const prices = [["0-300", "$300 gacha"], ["300-600", "$300–600"], ["600-1000", "$600–1000"], ["1000-0", "$1000+"]];
+  const chip = (k, v, l) => `<button class="chip ${String(f[k]) === String(v) ? "on" : ""}" data-act="f" data-k="${k}" data-id="${esc(v)}">${l}</button>`;
+  const list = catalogList();
+  const active = f.cat !== "all" || f.mem || f.cond || f.price || f.bat;
+  return `<div class="page-h"><h1>Katalog</h1></div>
+    ${searchBox("Model, xotira yoki rang…")}
+    <div class="fgroup"><small>Brend</small><div class="fchips">${chip("cat", "all", "Hammasi")}${st.data.categories.filter((c) => all.some((p) => p.category_id === c.id)).map((c) => chip("cat", c.id, `${esc(c.name)} <span class="c">${all.filter((p) => p.category_id === c.id).length}</span>`)).join("")}</div></div>
+    ${mems.length ? `<div class="fgroup"><small>Xotira</small><div class="fchips">${chip("mem", "", "Hammasi")}${mems.map((m) => chip("mem", m, m)).join("")}</div></div>` : ""}
+    <div class="fgroup"><small>Narx</small><div class="fchips">${chip("price", "", "Hammasi")}${prices.map(([v, l]) => chip("price", v, l)).join("")}</div></div>
+    <div class="fgroup"><small>Holati</small><div class="fchips">${chip("cond", "", "Hammasi")}${conds.map((c) => chip("cond", c, esc(c))).join("")}<button class="chip ${f.bat ? "on" : ""}" data-act="fbat">${ic("battery", "xs")}90%+</button></div></div>
+    <div class="sec-h"><div><h2>${list.length} ta topildi</h2>${active ? `<button class="reset" data-act="freset">Filtrlarni tozalash</button>` : `<div class="sub">Barcha mahsulotlar</div>`}</div>${sortBox()}</div>
+    ${grid(list)}`;
+}
+
+/* ---------- Kalkulyator ---------- */
+function calcBlock(price, pay, scope) {
+  const pl = plans();
+  const lim = downLimits(price, S());
+  const plan = pl.find((x) => x.months === pay.term) || pl[pl.length - 1];
+  if (!plan) return "";
+  const c = calcInstallment(price, pay.down, plan.months, plan.pct);
+  const pct = price ? Math.round((c.down / price) * 100) : 0;
+  const quick = [0, 20, 30, 50].map((q) => Math.round((price * q) / 100)).filter((v, i, a) => v >= lim.min && v <= lim.max && a.indexOf(v) === i);
   const now = new Date();
   const sched = Array.from({ length: plan.months }, (_, i) => {
     const d = new Date(now.getFullYear(), now.getMonth() + i + 1, Math.min(now.getDate(), 28));
     return `<div><span>${i + 1}-oy · ${d.toLocaleDateString("ru-RU")}</span><b class="num">${usd(c.monthly)}</b></div>`;
   }).join("");
-  return `<div class="calc">
-      <div class="lbl"><span>Muddatni tanlang</span><span>ustama foizi</span></div>
-      <div class="terms">${plans.map((x) => {
-        const cc = calcInstallment(p.price, pay.down, x.months, x.pct);
-        return `<button class="term ${x.months === plan.months ? "on" : ""}" data-act="term" data-id="${x.months}"><b>${x.months} oy</b><span>+${x.pct}%</span><em class="num">${usd(cc.monthly)}</em></button>`;
-      }).join("")}</div>
-      <div class="down">
-        <div class="lbl"><span>Boshlang‘ich to‘lov</span><span class="num">${lim.min > 0 ? "kamida " + usd(lim.min) : "ixtiyoriy"}</span></div>
-        <div class="down-in"><label class="money"><span>$</span><input id="down" class="num" type="text" inputmode="numeric" value="${c.down}" autocomplete="off"></label><div class="pctbox num">${pct}%</div></div>
-        <input id="down-r" type="range" min="${lim.min}" max="${lim.max}" step="5" value="${c.down}" style="--v:${lim.max > lim.min ? ((c.down - lim.min) / (lim.max - lim.min)) * 100 : 0}%">
-        ${quick.length ? `<div class="quick">${quick.map((v) => `<button class="${v === c.down ? "on" : ""}" data-act="down" data-id="${v}">${v === 0 ? "0 $" : Math.round((v / p.price) * 100) + "%"}</button>`).join("")}</div>` : ""}
-      </div>
-    </div>
+  return `<div class="lbl" style="margin-top:4px"><span>Muddatni tanlang</span><span>ustama</span></div>
+    <div class="terms">${pl.map((x) => `<button class="term ${x.months === plan.months ? "on" : ""}" data-act="term" data-scope="${scope}" data-id="${x.months}"><b>${x.months} oy</b><span>+${x.pct}%</span><em class="num">${usd(calcInstallment(price, pay.down, x.months, x.pct).monthly)}</em></button>`).join("")}</div>
+    <div class="lbl"><span>Boshlang‘ich to‘lov</span><span class="num">${lim.min > 0 ? "kamida " + usd(lim.min) : "ixtiyoriy"}</span></div>
+    <div class="down-in"><label class="money"><span>$</span><input class="num" data-down="${scope}" type="text" inputmode="numeric" value="${c.down}" autocomplete="off"></label><div class="pctbox num">${pct}%</div></div>
+    <input type="range" data-range="${scope}" min="${lim.min}" max="${lim.max}" step="5" value="${c.down}" style="--v:${lim.max > lim.min ? ((c.down - lim.min) / (lim.max - lim.min)) * 100 : 0}%">
+    ${quick.length ? `<div class="quick">${quick.map((v) => `<button class="${v === c.down ? "on" : ""}" data-act="down" data-scope="${scope}" data-id="${v}">${v === 0 ? "Boshlang‘ichsiz" : Math.round((v / price) * 100) + "%"}</button>`).join("")}</div>` : ""}
     <div class="summary">
-      <div class="head"><div><small>Oylik to‘lov</small><div class="mo num">${usd(c.monthly)} <i>× ${c.months} oy</i></div>${somLine(c.monthly) ? `<div class="mo-som num">${somLine(c.monthly)} / oy</div>` : ""}</div></div>
+      <div class="head"><small>Oylik to‘lov</small><div class="mo num">${usd(c.monthly)} <i>× ${c.months} oy</i></div>${somLine(c.monthly) ? `<div class="mo-som num">${somLine(c.monthly)} / oy</div>` : ""}</div>
       <div class="rows">
         <div class="r"><span>Telefon narxi</span><b class="num">${usd(c.price)}</b></div>
         <div class="r"><span>Boshlang‘ich to‘lov</span><b class="num">${usd(c.down)}</b></div>
@@ -298,68 +214,214 @@ function calcHTML(p) {
       </div>
       ${c.rest > 0 ? `<details class="sched"><summary>To‘lov jadvali ${ic("down", "s")}</summary><div class="sched-list">${c.down ? `<div><span>Bugun · boshlang‘ich</span><b class="num">${usd(c.down)}</b></div>` : ""}${sched}</div></details>` : ""}
     </div>
-    ${s.docs ? `<p class="fineprint">${esc(s.docs)}</p>` : ""}`;
+    ${S().docs ? `<p class="fineprint">${esc(S().docs)}</p>` : ""}`;
+}
+function viewCalc() {
+  const k = st.k;
+  const p = k.pid ? byId(k.pid) : null;
+  const price = p ? p.price : k.price;
+  return `<div class="page-h"><h1>Kalkulyator</h1><p>Telefonni tanlang yoki narxni kiriting — oylik to‘lovni darhol ko‘rasiz.</p></div>
+    <div class="sec-h" style="margin-top:16px"><h2 style="font-size:17px">1. Telefonni tanlang</h2></div>
+    <div class="kpick" id="kpick">
+      <button class="kp custom ${!p ? "on" : ""}" data-act="kpick" data-id=""><div class="ic">${ic("edit", "s")}</div>Narxni o‘zim kiritaman</button>
+      ${products().map((x) => `<button class="kp ${p?.id === x.id ? "on" : ""}" data-act="kpick" data-id="${x.id}">${x.images[0] ? `<img src="${esc(x.images[0])}" alt="" loading="lazy">` : `<div class="ph0">${ic("image")}</div>`}<b>${esc(x.name)}</b><span class="num">${usd(x.price)}</span></button>`).join("")}
+    </div>
+    <div class="card2">
+      <h3>${ic("calc", "s")}2. To‘lovni hisoblang</h3>
+      ${p ? `<div class="mini" style="margin-bottom:6px"><img src="${esc(img(p))}" alt=""><div><div class="t">${esc(p.name)}</div><div class="s num">${esc(p.mem || "")} · ${usd(p.price)}</div></div></div>`
+        : `<div class="field" style="margin:0 0 16px"><label>Telefon narxi ($)</label><div class="money"><span>$</span><input class="num" id="kprice" type="text" inputmode="numeric" value="${k.price}"></div></div>`}
+      <div id="calc-k">${calcBlock(price, k, "k")}</div>
+      ${p ? `<button class="btn primary block" style="margin-top:16px" data-act="k-order">${ic("bag", "s")}Shu telefonga buyurtma berish</button>` : `<button class="btn ghost block" style="margin-top:16px" data-act="seller">${ic("send", "s")}Sotuvchiga yozish</button>`}
+    </div>`;
 }
 
+/* ---------- Buyurtmalar ---------- */
+const STATUS = { new: "Ko‘rib chiqilmoqda", confirmed: "Tasdiqlandi", done: "Topshirildi", cancelled: "Bekor qilindi" };
+function viewOrders() {
+  const head = `<div class="page-h"><h1>Buyurtmalarim</h1><p>Holati o‘zgarganda Telegram orqali xabar olasiz.</p></div>`;
+  if (!tg?.initData) return head + emptyBox("bag", "Telegram orqali oching", "Buyurtmalar tarixi faqat Telegram ichida ko‘rinadi.");
+  if (!st.orders) {
+    loadOrders();
+    return head + `<div class="olist">${'<div class="sk" style="height:140px"></div>'.repeat(3)}</div>`;
+  }
+  if (!st.orders.length) return head + emptyBox("bag", "Hali buyurtma yo‘q", "Yoqqan telefoningizni tanlang — naqd yoki muddatli to‘lovga.", `<button class="btn primary" data-act="tab" data-id="home">Telefonlarni ko‘rish</button>`);
+  const step = { new: 1, confirmed: 2, done: 3, cancelled: 0 };
+  return head + `<div class="olist">${st.orders.map((o, i) => {
+    const it = o.items?.[0];
+    const isTi = o.kind === "tradein";
+    return `<div class="ocard" style="animation-delay:${i * 40}ms">
+      <div class="top-r"><span>#${o.id} · ${new Date(o.created_at).toLocaleDateString("ru-RU")}</span><span class="pill ${o.status}">${STATUS[o.status] || o.status}</span></div>
+      <div class="it">${isTi ? `<div class="ph0">${ic("swap")}</div>` : `<img src="${esc(it?.img || "")}" alt="">`}
+        <div><div class="t">${isTi ? "Trade-in: " + esc(o.extra?.model) : esc(it?.name)}</div>
+        <div class="s num">${isTi ? (o.extra?.want ? "Olmoqchi: " + esc(o.extra.want) : "Baholash so‘rovi") : o.pay === "installment" ? `${o.term} oy · oyiga ${usd(o.monthly)} · boshl. ${usd(o.down || 0)}` : `Naqd · ${usd(o.total)}`}</div></div>
+      </div>
+      ${o.status !== "cancelled" ? `<div class="steps">${[1, 2, 3].map((n) => `<i class="${step[o.status] >= n ? "on" : ""}"></i>`).join("")}</div><div class="steps-l"><span>Qabul qilindi</span><span>Tasdiqlandi</span><span>Topshirildi</span></div>` : ""}
+    </div>`;
+  }).join("")}</div>`;
+}
+async function loadOrders() {
+  try { st.orders = (await api("/orders/mine")).orders; } catch { st.orders = []; }
+  if (st.tab === "orders") render();
+}
+
+/* ---------- Aloqa ---------- */
+function viewContacts() {
+  const s = S();
+  const rows = [];
+  if (s.phone) rows.push(`<a class="li" href="tel:${esc(s.phone)}"><div class="ic">${ic("phone", "s")}</div><div class="tx"><small>Telefon</small><b class="num">${esc(s.phone_view || s.phone)}</b></div>${ic("chev", "s")}</a>`);
+  if (s.telegram) rows.push(`<button class="li" data-act="seller"><div class="ic">${ic("send", "s")}</div><div class="tx"><small>Sotuvchi bilan yozishish</small><b>@${esc(s.telegram)}</b></div>${ic("chev", "s")}</button>`);
+  if (s.channel) rows.push(`<button class="li" data-act="channel"><div class="ic">${ic("megaphone", "s")}</div><div class="tx"><small>Telegram kanal — yangi kelganlar</small><b>@${esc(s.channel)}</b></div>${ic("chev", "s")}</button>`);
+  if (s.address) rows.push(`<button class="li" data-act="map"><div class="ic">${ic("pin", "s")}</div><div class="tx"><small>Manzil</small><b>${esc(s.address)}</b></div>${s.map_url ? ic("chev", "s") : ""}</button>`);
+  if (s.hours) rows.push(`<div class="li"><div class="ic">${ic("clock", "s")}</div><div class="tx"><small>Ish vaqti</small><b>${esc(s.hours)}</b></div></div>`);
+  return `<div class="page-h"><h1>Aloqa</h1></div>
+    <div class="contact-hero"><img src="/brand/logo-white.png" alt="${esc(s.shop_name)}"><p>${esc(s.tagline)}</p>
+      <div class="btns"><a href="tel:${esc(s.phone)}">${ic("phone", "s")}Qo‘ng‘iroq</a><button data-act="seller">${ic("send", "s")}Yozish</button></div></div>
+    <button class="promo" data-act="sub" data-id="tradein"><div class="ic">${ic("swap")}</div><div><b>Trade-in</b><span>Eski telefoningizni bepul baholaymiz</span></div>${ic("chev", "s")}</button>
+    <div class="list">${rows.join("")}</div>
+    <div class="list">
+      <button class="li" data-act="sub" data-id="favs"><div class="ic">${ic("heart", "s")}</div><div class="tx"><small>Saqlanganlar</small><b>Sevimlilar (${st.favs.size})</b></div>${ic("chev", "s")}</button>
+      <div class="li"><div class="ic">${ic("shield", "s")}</div><div class="tx"><small>Kafolat</small><b>IMEI ro‘yxatdan o‘tgan telefonlar</b></div></div>
+      <div class="li"><div class="ic">${ic("card", "s")}</div><div class="tx"><small>Muddatli to‘lov</small><b>${plans().map((p) => `${p.months} oy`).join(" · ")}</b></div></div>
+    </div>`;
+}
+
+/* ---------- Sub-pages: Trade-in, Sevimlilar ---------- */
+function viewTradein() {
+  const t = st.tradein;
+  const user = tg?.initDataUnsafe?.user;
+  const opt = (k, v) => `<button type="button" class="opt ${t[k] === v ? "on" : ""}" data-act="ti-opt" data-k="${k}" data-v="${v}">${v}</button>`;
+  return `<div class="banner b2" style="margin:4px 14px 0;width:auto;min-height:0"><div class="l"><span class="tag">Trade-in</span><h2>Bepul baholash</h2><p style="margin:0">So‘rov yuboring — sotuvchi tez orada narxini aytadi.</p></div><div class="r" style="width:90px"><div class="big-ic" style="width:78px;height:78px;border-radius:24px">${ic("swap")}</div></div></div>
+    <div class="how"><div><i>1</i>Telefoningiz haqida yozing</div><div><i>2</i>Sotuvchi baholab, narx aytadi</div><div><i>3</i>Farqini naqd yoki muddatli to‘laysiz</div></div>
+    <form class="form" id="ti-form" autocomplete="on">
+      <div class="field"><label>Telefoningiz modeli *</label><input class="inp" name="model" placeholder="Masalan: iPhone 13 Pro" value="${esc(t.model || "")}"></div>
+      <div class="row2">
+        <div class="field"><label>Xotira</label><input class="inp" name="mem" placeholder="128 GB" value="${esc(t.mem || "")}"></div>
+        <div class="field"><label>Batareya %</label><input class="inp num" name="battery" inputmode="numeric" placeholder="85" value="${esc(t.battery || "")}"></div>
+      </div>
+      <div class="field"><label>Holati</label><div class="opts">${["Ideal", "Yaxshi", "O‘rtacha", "Nosoz"].map((v) => opt("cond", v)).join("")}</div></div>
+      <div class="field"><label>Karobka va hujjatlar</label><div class="opts">${["Bor", "Yo‘q"].map((v) => opt("box", v)).join("")}</div></div>
+      <div class="field"><label>Qaysi telefonni olmoqchisiz?</label>
+        <select class="inp" name="want"><option value="">Hali tanlamadim</option>${products().map((p) => { const v = `${p.name}${p.mem ? " " + p.mem : ""} — ${usd(p.price)}`; return `<option ${t.want === v ? "selected" : ""}>${esc(v)}</option>`; }).join("")}</select></div>
+      <div class="row2">
+        <div class="field"><label>Ismingiz *</label><input class="inp" name="name" autocomplete="given-name" value="${esc(t.name || user?.first_name || "")}"></div>
+        <div class="field"><label>Telefon *</label><input class="inp num" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+998" value="${esc(t.phone || JSON.parse(localStorage.getItem("ab_me") || "{}").phone || "")}"></div>
+      </div>
+      ${tg?.requestContact ? `<button type="button" class="link-btn" data-act="contact" data-form="ti-form">${ic("phone", "xs")}Telegram raqamimni yuborish</button>` : ""}
+      <button class="btn primary block" style="margin-top:20px" type="submit">${ic("send", "s")}Baholashga yuborish</button>
+    </form>`;
+}
+function viewFavs() {
+  const list = products().filter((p) => st.favs.has(p.id));
+  return list.length ? `<div style="height:6px"></div>${grid(list)}` : emptyBox("heart", "Hozircha bo‘sh", "Telefon kartochkasidagi yurakcha tugmasini bosing.", `<button class="btn primary" data-act="sub-close">Telefonlarni ko‘rish</button>`);
+}
+function openSub(name) {
+  st.sub = name;
+  const title = { tradein: "Trade-in", favs: "Sevimlilar" }[name];
+  const body = name === "tradein" ? viewTradein() : viewFavs();
+  let page = $("#page");
+  if (!page) { page = document.createElement("div"); page.id = "page"; page.className = "page"; document.body.appendChild(page); }
+  page.innerHTML = `<div class="ptop"><button class="hbtn" data-act="sub-close" aria-label="Orqaga">${ic("back")}</button><h3>${title}</h3><span style="width:46px"></span></div>${body}`;
+  page.scrollTop = 0;
+  $("#tabbar").classList.add("away");
+  if (!location.hash) history.pushState({ sub: name }, "", "#" + name);
+  tg?.BackButton?.show();
+  haptic();
+}
+
+/* ---------- Product page ---------- */
+function openProduct(id, push = true) {
+  const p = byId(id);
+  if (!p) return toast("Bu mahsulot sotuvdan olingan", true);
+  st.product = p;
+  st.sub = null;
+  const pl = plans();
+  st.pay = { type: pl.length ? "installment" : "cash", term: pl.find((x) => x.months === st.pay.term)?.months || pl[pl.length - 1]?.months, down: downLimits(p.price, S()).min };
+  if (push) history.pushState({ p: p.id }, "", "#p=" + p.id);
+  renderProduct();
+  $("#tabbar").classList.add("away");
+  tg?.BackButton?.show();
+  haptic();
+}
+function closePage(fromPop = false) {
+  const el = $("#page");
+  if (!el) return;
+  el.classList.add("out");
+  $("#cta")?.remove();
+  setTimeout(() => el.remove(), 260);
+  const had = st.product || st.sub;
+  st.product = null;
+  st.sub = null;
+  $("#tabbar").classList.remove("away");
+  tg?.BackButton?.hide();
+  if (!fromPop && had && location.hash) history.back();
+  render();
+}
+function specRows(p) {
+  const rows = [];
+  if (p.mem) rows.push(["Xotira", p.mem]);
+  if (p.color) rows.push(["Rangi", p.color]);
+  for (const [k, v] of Object.entries(p.specs || {})) if (!(k === "Rangi" && p.color)) rows.push([k, v]);
+  return rows;
+}
+function highlights(p) {
+  const h = [];
+  const b = batt(p);
+  if (p.mem) h.push(["chip", p.mem.replace(/\s?GB/i, "GB"), "Xotira"]);
+  if (b) h.push(["battery", b + "%", "Batareya"]);
+  if (p.cond) h.push(["spark", p.cond, "Holati"]);
+  const reg = p.specs?.["Region / SIM"];
+  if (reg) h.push(["globe", reg.split(" ")[0], "Region"]);
+  else if (p.specs?.["Kafolat"]) h.push(["shield", p.specs["Kafolat"].split(" ").slice(0, 2).join(" "), "Kafolat"]);
+  return h.slice(0, 4);
+}
+function payArea(p) {
+  if (st.pay.type === "cash" || !plans().length) return `<div class="cash-box"><div><small>Naqd to‘lov</small><b class="num">${usd(p.price)}</b>${somLine(p.price) ? `<small class="num">${somLine(p.price)}</small>` : ""}</div>${ic("check")}</div>`;
+  return calcBlock(p.price, st.pay, "p");
+}
 function ctaHTML(p) {
-  const plans = planList(S().plans);
-  const plan = plans.find((x) => x.months === st.pay.term);
+  const plan = plans().find((x) => x.months === st.pay.term);
   if (st.pay.type === "installment" && plan) {
     const c = calcInstallment(p.price, st.pay.down, plan.months, plan.pct);
     return `<div class="sum"><small>${c.months} oy · boshl. ${usd(c.down)}</small><b class="num">${usd(c.monthly)}/oy</b></div><button class="btn primary" data-act="checkout">${ic("bag", "s")}Buyurtma berish</button>`;
   }
   return `<div class="sum"><small>Naqd to‘lov</small><b class="num">${usd(p.price)}</b></div><button class="btn primary" data-act="checkout">${ic("bag", "s")}Buyurtma berish</button>`;
 }
-
 function renderProduct() {
   const p = st.product;
-  const plans = planList(S().plans);
   const imgs = p.images?.length ? p.images : [""];
+  const hl = highlights(p);
   const html = `
-    <div class="gallery">
-      <div class="gal-top"><button class="glass-btn" data-act="close" aria-label="Orqaga">${ic("back")}</button>
-        <div class="r"><button class="glass-btn" data-act="share" aria-label="Ulashish">${ic("share", "s")}</button><button class="glass-btn ${st.favs.has(p.id) ? "on" : ""}" data-act="fav" data-id="${p.id}" aria-label="Sevimli">${ic("heart", "s")}</button></div></div>
-      <div class="gal-track" id="gal">${imgs.map((u) => (u ? `<img src="${esc(u)}" alt="${esc(p.name)}">` : `<div class="ph" style="flex:none;width:100%"><div class="noimg">${ic("image")}</div></div>`)).join("")}</div>
+    <div class="ptop"><button class="hbtn" data-act="close" aria-label="Orqaga">${ic("back")}</button>
+      <div class="r"><button class="hbtn" data-act="share" aria-label="Ulashish">${ic("share", "s")}</button><button class="hbtn ${st.favs.has(p.id) ? "fav-on" : ""}" data-act="fav" data-id="${p.id}" aria-label="Sevimli" style="${st.favs.has(p.id) ? "color:var(--red)" : ""}">${ic("heart", "s")}</button></div></div>
+    <div class="gallery"><div class="gal-track" id="gal">${imgs.map((u) => (u ? `<img src="${esc(u)}" alt="${esc(p.name)}">` : `<div class="ph" style="flex:none;width:100%"><div class="noimg">${ic("image")}</div></div>`)).join("")}</div>
       ${imgs.length > 1 ? `<div class="gal-dots">${imgs.map((_, i) => `<i class="${i ? "" : "on"}"></i>`).join("")}</div>` : ""}
-    </div>
-    <div class="pd">
-      <div class="cat">${esc(catName(p.category_id))}</div>
+      ${isNew(p) ? `<span class="badge-new" style="left:12px;top:12px">${STAR}YANGI</span>` : ""}</div>
+    <div class="pinfo">
+      <div class="cat">${catName(p.category_id).toLowerCase() === "iphone" ? APPLE.replace('class="i apple"', 'class="i apple" style="width:14px;height:14px;fill:currentColor;stroke:none"') : ""}${esc(catName(p.category_id))}</div>
       <h1>${esc(p.name)}</h1>
-      <div class="sub">${[p.mem, p.color].filter(Boolean).map(esc).join(" · ")}</div>
-      <div class="price-row"><span class="big num">${usd(p.price)}</span>${p.old_price ? `<span class="old num">${usd(p.old_price)}</span>` : ""}</div>
-      ${somLine(p.price) ? `<div class="price-row" style="margin-top:2px"><span class="som num">${somLine(p.price)}</span></div>` : ""}
-      ${highlights(p).length ? `<div class="hl">${highlights(p).map(([i, b, s]) => `<div>${ic(i, "s")}<b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("")}</div>` : ""}
-      ${p.description ? `<div class="desc">${esc(p.description)}</div>` : ""}
-
-      <div class="block"><h3>To‘lov usuli</h3>
-        ${plans.length ? `<div class="seg"><div class="knob ${st.pay.type === "cash" ? "r" : ""}"></div><button class="${st.pay.type === "installment" ? "on" : ""}" data-act="paytype" data-id="installment">Muddatli to‘lov</button><button class="${st.pay.type === "cash" ? "on" : ""}" data-act="paytype" data-id="cash">Naqd</button></div>` : ""}
-        <div id="calc">${calcHTML(p)}</div>
+      ${p.color ? `<div class="sub">${esc(p.color)}</div>` : ""}
+      <div class="pboxes">
+        <div class="bx mem"><small>${p.mem ? "Xotira" : "Turi"}</small><b>${esc(p.mem || catName(p.category_id))}</b></div>
+        <div class="bx price"><small>Narxi${p.old_price ? ` <span class="old">${usd(p.old_price)}</span>` : ""}</small><b class="num">${usd(p.price)}</b>${somLine(p.price) ? `<div class="som num">${somLine(p.price)}</div>` : ""}</div>
       </div>
-
-      ${specRows(p).length ? `<div class="block"><h3>Xususiyatlari</h3><div class="specs">${specRows(p).map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div></div>` : ""}
-      <div class="block"><div class="trust">
-        <div>${ic("shield", "s")}IMEI ro‘yxatdan o‘tgan</div>
-        <div>${ic("swap", "s")}Trade-in mavjud</div>
-        <div>${ic("check", "s")}Holati tekshirilgan</div>
-        <div>${ic("pin", "s")}Do‘konda ko‘rish mumkin</div>
-      </div></div>
-    </div>`;
+      ${hl.length ? `<div class="hl" style="grid-template-columns:repeat(${hl.length},1fr)">${hl.map(([i, b, s]) => `<div>${ic(i, "s")}<b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("")}</div>` : ""}
+      ${p.description ? `<div class="desc">${esc(p.description)}</div>` : ""}
+    </div>
+    <div class="card2"><h3>${ic("card", "s")}To‘lov usuli</h3>
+      ${plans().length ? `<div class="seg"><div class="knob ${st.pay.type === "cash" ? "r" : ""}"></div><button class="${st.pay.type === "installment" ? "on" : ""}" data-act="paytype" data-id="installment">Muddatli to‘lov</button><button class="${st.pay.type === "cash" ? "on" : ""}" data-act="paytype" data-id="cash">Naqd</button></div>` : ""}
+      <div id="calc-p" style="margin-top:6px">${payArea(p)}</div>
+    </div>
+    ${specRows(p).length ? `<div class="card2"><h3>${ic("chip", "s")}Xususiyatlari</h3><div class="specs">${specRows(p).map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div></div>` : ""}
+    <div class="card2"><div class="trust">
+      <div>${ic("shield", "s")}IMEI ro‘yxatdan o‘tgan</div><div>${ic("swap", "s")}Trade-in mavjud</div>
+      <div>${ic("check", "s")}Holati tekshirilgan</div><div>${ic("pin", "s")}Do‘konda ko‘rish mumkin</div>
+    </div></div>`;
   let page = $("#page");
-  if (!page) {
-    page = document.createElement("div");
-    page.id = "page";
-    page.className = "page";
-    document.body.appendChild(page);
-  }
+  if (!page) { page = document.createElement("div"); page.id = "page"; page.className = "page"; document.body.appendChild(page); }
   page.innerHTML = html;
   page.scrollTop = 0;
   let cta = $("#cta");
-  if (!cta) {
-    cta = document.createElement("div");
-    cta.id = "cta";
-    cta.className = "cta";
-    document.body.appendChild(cta);
-  }
+  if (!cta) { cta = document.createElement("div"); cta.id = "cta"; cta.className = "cta"; document.body.appendChild(cta); }
   cta.innerHTML = ctaHTML(p);
   const gal = $("#gal");
   gal?.addEventListener("scroll", () => {
@@ -368,28 +430,28 @@ function renderProduct() {
   }, { passive: true });
 }
 
-function refreshCalc() {
-  const p = st.product;
-  if (!p) return;
-  const calc = $("#calc");
-  const focused = document.activeElement?.id;
-  calc.innerHTML = calcHTML(p);
-  $("#cta").innerHTML = ctaHTML(p);
-  if (focused === "down") {
-    const el = $("#down");
+/* ---------- Calculator state updates ---------- */
+const scopeState = (scope) => (scope === "p" ? st.pay : st.k);
+const scopePrice = (scope) => (scope === "p" ? st.product.price : st.k.pid ? byId(st.k.pid)?.price || st.k.price : st.k.price);
+function setDown(scope, v, clamp = true) {
+  const lim = downLimits(scopePrice(scope), S());
+  v = Math.round(Number(String(v).replace(/\D/g, "")) || 0);
+  scopeState(scope).down = clamp ? Math.max(lim.min, Math.min(lim.max, v)) : v;
+}
+function refreshCalc(scope) {
+  const box = $(scope === "p" ? "#calc-p" : "#calc-k");
+  if (!box) return;
+  const focused = document.activeElement?.dataset?.down === scope;
+  box.innerHTML = scope === "p" ? payArea(st.product) : calcBlock(scopePrice("k"), st.k, "k");
+  if (scope === "p") $("#cta").innerHTML = ctaHTML(st.product);
+  if (focused) {
+    const el = box.querySelector(`[data-down="${scope}"]`);
     el.focus();
     el.setSelectionRange(el.value.length, el.value.length);
   }
 }
 
-function setDown(v, clampNow = true) {
-  const p = st.product;
-  const lim = downLimits(p.price, S());
-  v = Math.round(Number(String(v).replace(/\D/g, "")) || 0);
-  st.pay.down = clampNow ? Math.max(lim.min, Math.min(lim.max, v)) : v;
-}
-
-/* ---------- Checkout ---------- */
+/* ---------- Sheets / checkout ---------- */
 function openSheet(html) {
   closeSheet(true);
   const bd = document.createElement("div");
@@ -409,45 +471,34 @@ function closeSheet(instant = false) {
   sh.classList.add("out");
   bd?.classList.add("out");
   setTimeout(() => (sh.remove(), bd?.remove()), 260);
-  if (!st.product) tg?.BackButton?.hide();
+  if (!st.product && !st.sub) tg?.BackButton?.hide();
 }
-
 function payRows(p) {
-  const plans = planList(S().plans);
-  const plan = plans.find((x) => x.months === st.pay.term);
+  const plan = plans().find((x) => x.months === st.pay.term);
   if (st.pay.type === "installment" && plan) {
     const c = calcInstallment(p.price, st.pay.down, plan.months, plan.pct);
-    return `<div class="r"><span>Muddatli to‘lov</span><b>${c.months} oy (+${c.pct}%)</b></div>
-      <div class="r"><span>Boshlang‘ich</span><b class="num">${usd(c.down)}</b></div>
-      <div class="r"><span>Oylik</span><b class="num">${usd(c.monthly)}</b></div>
-      <div class="r"><span>Jami</span><b class="num">${usd(c.total)}</b></div>`;
+    return `<div class="r"><span>Muddatli to‘lov</span><b>${c.months} oy (+${c.pct}%)</b></div><div class="r"><span>Boshlang‘ich</span><b class="num">${usd(c.down)}</b></div><div class="r"><span>Oylik</span><b class="num">${usd(c.monthly)}</b></div><div class="r"><span>Jami</span><b class="num">${usd(c.total)}</b></div>`;
   }
   return `<div class="r"><span>Naqd to‘lov</span><b class="num">${usd(p.price)}</b></div>`;
 }
-
 function openCheckout() {
   const p = st.product;
   const user = tg?.initDataUnsafe?.user;
   const saved = JSON.parse(localStorage.getItem("ab_me") || "{}");
-  openSheet(`
-    <h2>Buyurtmani rasmiylashtirish</h2>
-    <p class="lead">Ma’lumotlaringizni qoldiring — sotuvchi siz bilan bog‘lanadi.</p>
+  openSheet(`<h2>Buyurtmani rasmiylashtirish</h2><p class="lead">Ma’lumotlaringizni qoldiring — sotuvchi siz bilan bog‘lanadi.</p>
     <div class="mini"><img src="${esc(img(p))}" alt=""><div><div class="t">${esc(p.name)}</div><div class="s">${esc([p.mem, p.color].filter(Boolean).join(" · "))}</div></div></div>
     <div class="paybox">${payRows(p)}</div>
     <form id="co-form" autocomplete="on">
-      <div class="field"><label>Ismingiz</label><input class="inp" name="name" autocomplete="name" value="${esc(saved.name || [user?.first_name, user?.last_name].filter(Boolean).join(" "))}" required></div>
-      <div class="field"><label>Telefon raqamingiz</label><input class="inp num" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+998 __ ___ __ __" value="${esc(saved.phone || "")}" required>
+      <div class="field"><label>Ismingiz</label><input class="inp" name="name" autocomplete="name" value="${esc(saved.name || [user?.first_name, user?.last_name].filter(Boolean).join(" "))}"></div>
+      <div class="field"><label>Telefon raqamingiz</label><input class="inp num" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+998 __ ___ __ __" value="${esc(saved.phone || "")}">
         ${tg?.requestContact ? `<button type="button" class="link-btn" data-act="contact" data-form="co-form">${ic("phone", "xs")}Telegram raqamimni yuborish</button>` : ""}</div>
       <div class="field"><label>Izoh (ixtiyoriy)</label><textarea class="inp" name="note" placeholder="Qulay vaqt, savollar…"></textarea></div>
       <button class="btn primary block" style="margin-top:18px" type="submit">${ic("check", "s")}Buyurtmani tasdiqlash</button>
-      <p class="fineprint">Hech qanday oldindan to‘lov talab qilinmaydi.</p>
+      <p class="fineprint">Oldindan hech qanday to‘lov talab qilinmaydi.</p>
     </form>`);
 }
-
-function phoneOk(v) {
-  return String(v).replace(/\D/g, "").length >= 9;
-}
-
+const phoneOk = (v) => String(v).replace(/\D/g, "").length >= 9;
+const successHTML = (title, text, extra = "") => `<div class="success"><div class="ok"><svg class="i" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div><h2>${title}</h2><p>${text}</p>${extra}`;
 async function submitCheckout(form) {
   const p = st.product;
   const f = Object.fromEntries(new FormData(form));
@@ -458,27 +509,18 @@ async function submitCheckout(form) {
   btn.disabled = true;
   btn.textContent = "Yuborilmoqda…";
   try {
-    const r = await api("/orders", {
-      method: "POST",
-      body: JSON.stringify({ product_id: p.id, name: f.name, phone: f.phone, note: f.note, pay: st.pay.type === "installment" ? { type: "installment", term: st.pay.term, down: st.pay.down } : { type: "cash" } }),
-    });
+    const r = await api("/orders", { method: "POST", body: JSON.stringify({ product_id: p.id, name: f.name, phone: f.phone, note: f.note, pay: st.pay.type === "installment" ? { type: "installment", term: st.pay.term, down: st.pay.down } : { type: "cash" } }) });
     localStorage.setItem("ab_me", JSON.stringify({ name: f.name, phone: f.phone }));
     st.orders = null;
     notifyH("success");
-    $("#sheet").innerHTML = `<div class="grab"></div><div class="success">
-      <div class="ok"><svg class="i" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
-      <h2>Buyurtma #${r.id} qabul qilindi!</h2>
-      <p>Sotuvchi tez orada ${esc(f.phone)} raqamiga qo‘ng‘iroq qiladi.</p>
-      <div class="paybox" style="text-align:left;margin-bottom:18px">${payRows(p)}</div>
-      <div class="btns"><button class="btn primary block" data-act="go-orders">Buyurtmalarim</button><button class="btn ghost block" data-act="go-shop">Katalogga qaytish</button></div>
-    </div>`;
+    $("#sheet").innerHTML = `<div class="grab"></div>` + successHTML(`Buyurtma #${r.id} qabul qilindi!`, `Sotuvchi tez orada ${esc(f.phone)} raqamiga qo‘ng‘iroq qiladi.`,
+      `<div class="paybox" style="text-align:left;margin-bottom:18px">${payRows(p)}</div><div class="btns"><button class="btn primary block" data-act="go-orders">Buyurtmalarim</button><button class="btn ghost block" data-act="go-home">Bosh sahifaga</button></div></div>`);
   } catch (e) {
     btn.disabled = false;
     btn.innerHTML = `${ic("check", "s")}Buyurtmani tasdiqlash`;
     toast(e.message, true);
   }
 }
-
 async function submitTradein(form) {
   const f = Object.fromEntries(new FormData(form));
   Object.assign(st.tradein, f);
@@ -493,109 +535,125 @@ async function submitTradein(form) {
     st.tradein = { cond: "Ideal", box: "Bor" };
     st.orders = null;
     notifyH("success");
-    openSheet(`<div class="success"><div class="ok"><svg class="i" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
-      <h2>So‘rov #${r.id} yuborildi!</h2><p>Sotuvchi telefoningizni baholab, siz bilan bog‘lanadi.</p>
-      <div class="btns"><button class="btn primary block" data-act="go-shop">Katalogni ko‘rish</button></div></div>`);
-    render();
+    openSheet(successHTML(`So‘rov #${r.id} yuborildi!`, "Sotuvchi telefoningizni baholab, siz bilan bog‘lanadi.", `<div class="btns"><button class="btn primary block" data-act="go-home">Bosh sahifaga</button></div></div>`));
   } catch (e) {
     btn.disabled = false;
     toast(e.message, true);
   }
 }
 
-async function loadOrders() {
-  try {
-    st.orders = (await api("/orders/mine")).orders;
-  } catch {
-    st.orders = [];
-  }
-  if (st.tab === "orders") render();
-}
-
 /* ---------- Render ---------- */
-const TABS = [
-  ["shop", "grid", "Katalog"],
-  ["favs", "heart", "Sevimli"],
-  ["tradein", "swap", "Trade-in"],
-  ["orders", "bag", "Buyurtmalar"],
-  ["contacts", "chat", "Aloqa"],
-];
+const TABS = [["home", "home", "Asosiy"], ["catalog", "grid", "Katalog"], ["calc", "calc", "Kalkulyator"], ["orders", "bag", "Buyurtmalar"], ["contacts", "send", "Aloqa"]];
 function renderTabs() {
-  $("#tabbar").innerHTML = TABS.map(([k, i, l]) => `<button class="tab ${st.tab === k ? "on" : ""}" data-act="tab" data-id="${k}">${ic(i)}${l}${k === "favs" && st.favs.size ? `<span class="dot">${st.favs.size}</span>` : ""}</button>`).join("");
+  $("#tabbar").innerHTML = TABS.map(([k, i, l]) => `<button class="tab ${st.tab === k ? "on" : ""}" data-act="tab" data-id="${k}">${ic(i)}${l}</button>`).join("");
+  const fb = $("#fav-n");
+  if (fb) { fb.textContent = st.favs.size; fb.classList.toggle("hidden", !st.favs.size); }
 }
+let bTimer;
 function render() {
-  const v = { shop: viewShop, favs: viewFavs, orders: viewOrders, contacts: viewContacts, tradein: viewTradein }[st.tab];
+  const v = { home: viewHome, catalog: viewCatalog, calc: viewCalc, orders: viewOrders, contacts: viewContacts }[st.tab];
   $("#view").innerHTML = v();
   renderTabs();
+  setupBanners();
 }
-
+function setupBanners() {
+  clearInterval(bTimer);
+  const tr = $("#btrack");
+  if (!tr) return;
+  const dots = [...document.querySelectorAll("#bdots i")];
+  const idx = () => Math.round(tr.scrollLeft / (tr.clientWidth - 20));
+  tr.addEventListener("scroll", () => dots.forEach((d, j) => d.classList.toggle("on", j === Math.min(dots.length - 1, idx()))), { passive: true });
+  let paused = false;
+  tr.addEventListener("touchstart", () => (paused = true), { passive: true });
+  tr.addEventListener("touchend", () => setTimeout(() => (paused = false), 4000), { passive: true });
+  bTimer = setInterval(() => {
+    if (paused || document.hidden || st.product || st.sub) return;
+    const n = (idx() + 1) % dots.length;
+    const el = tr.children[n];
+    tr.scrollTo({ left: el.offsetLeft - 16, behavior: "smooth" });
+  }, 4500);
+}
 function skeleton() {
-  $("#view").innerHTML = `<div class="sk" style="height:250px;margin:6px 16px 18px;border-radius:28px"></div>
-    <div class="sk" style="height:46px;margin:0 16px 16px;border-radius:15px"></div>
-    <div class="grid">${'<div class="sk" style="aspect-ratio:1/1.5"></div>'.repeat(4)}</div>`;
+  $("#view").innerHTML = `<div class="sk" style="height:54px;margin:4px 16px 14px;border-radius:18px"></div><div class="sk" style="height:186px;margin:0 16px;border-radius:26px"></div>
+    <div class="tiles">${'<div class="sk" style="height:62px;border-radius:18px"></div>'.repeat(6)}</div><div class="grid" style="margin-top:24px">${'<div class="sk" style="aspect-ratio:1/1.6"></div>'.repeat(4)}</div>`;
 }
 
 /* ---------- Events ---------- */
 document.addEventListener("click", (e) => {
   const el = e.target.closest("[data-act]");
   if (!el) return;
-  const { act, id } = el.dataset;
+  const { act, id, scope } = el.dataset;
   switch (act) {
     case "open": return openProduct(id);
-    case "close": return closeProduct();
+    case "close": return closePage();
+    case "sub": return openSub(id);
+    case "sub-close": return closePage();
     case "fav": {
       e.stopPropagation();
       const n = Number(id);
       st.favs.has(n) ? st.favs.delete(n) : st.favs.add(n);
       saveFavs();
       haptic("medium");
-      document.querySelectorAll(`[data-act=fav][data-id="${n}"]`).forEach((b) => b.classList.toggle("on", st.favs.has(n)));
-      if (st.tab === "favs" && !st.product) render();
-      else renderTabs();
-      return;
+      document.querySelectorAll(`.fav-btn[data-id="${n}"]`).forEach((b) => b.classList.toggle("on", st.favs.has(n)));
+      if (st.product && el.classList.contains("hbtn")) el.style.color = st.favs.has(n) ? "var(--red)" : "";
+      if (st.sub === "favs") openSub("favs");
+      renderTabs();
+      if (!st.favs.has(n)) return;
+      return toast("Sevimlilarga qo‘shildi ❤️");
     }
-    case "cat": st.cat = id; haptic(); return render();
-    case "sort": st.sort = id; haptic(); return render();
+    case "tile": st.tile = id; haptic(); return render();
+    case "q-clear": st.q = ""; return render();
     case "tab":
+      if (st.product || st.sub) closePage();
       st.tab = id;
       if (id === "orders") st.orders = null;
       haptic();
       render();
       return window.scrollTo({ top: 0 });
-    case "paytype": st.pay.type = id; haptic(); {
+    case "f": st.f[el.dataset.k] = id; haptic(); return render();
+    case "fbat": st.f.bat = !st.f.bat; haptic(); return render();
+    case "freset": st.f = { cat: "all", mem: "", cond: "", price: "", bat: false }; return render();
+    case "kpick": {
+      st.k.pid = id ? Number(id) : null;
+      setDown("k", 0);
+      haptic();
+      const y = $("#kpick").scrollLeft;
+      render();
+      $("#kpick").scrollLeft = y;
+      return;
+    }
+    case "k-order": {
+      const pid = st.k.pid;
+      openProduct(pid);
+      st.pay = { type: "installment", term: st.k.term, down: st.k.down };
+      return renderProduct();
+    }
+    case "paytype": {
+      st.pay.type = id;
+      haptic();
       const seg = el.closest(".seg");
       seg.querySelector(".knob").classList.toggle("r", id === "cash");
       seg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === el));
-    } return refreshCalc();
-    case "term": st.pay.term = Number(id); haptic(); return refreshCalc();
-    case "down": setDown(id); haptic(); return refreshCalc();
+      return refreshCalc("p");
+    }
+    case "term": scopeState(scope).term = Number(id); haptic(); return refreshCalc(scope);
+    case "down": setDown(scope, id); haptic(); return refreshCalc(scope);
     case "checkout": haptic("medium"); return openCheckout();
     case "sheet-close": return closeSheet();
-    case "go-orders": closeSheet(true); closeProduct(); st.tab = "orders"; st.orders = null; return render();
-    case "go-shop": closeSheet(true); closeProduct(); st.tab = "shop"; render(); return window.scrollTo({ top: 0 });
+    case "go-orders": closeSheet(true); closePage(); st.tab = "orders"; st.orders = null; return render();
+    case "go-home": closeSheet(true); closePage(); st.tab = "home"; render(); return window.scrollTo({ top: 0 });
     case "share": {
       const p = st.product;
       const bot = st.data?.bot;
       const link = bot ? `https://t.me/${bot}?start=p_${p.id}` : location.href;
-      const text = `${p.name}${p.mem ? " " + p.mem : ""} — ${usd(p.price)} | ${S().shop_name}`;
-      const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`;
-      return tg?.openTelegramLink ? tg.openTelegramLink(url) : window.open(url, "_blank");
+      return openTg(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(`${p.name}${p.mem ? " " + p.mem : ""} — ${usd(p.price)} | ${S().shop_name}`)}`);
     }
-    case "seller": {
-      const u = `https://t.me/${S().telegram}`;
-      return tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, "_blank");
-    }
-    case "channel": {
-      const u = `https://t.me/${S().channel}`;
-      return tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, "_blank");
-    }
-    case "map": {
-      if (!S().map_url) {
-        navigator.clipboard?.writeText(S().address);
-        return toast("Manzil nusxalandi");
-      }
+    case "seller": return openTg(`https://t.me/${S().telegram}`);
+    case "channel": return openTg(`https://t.me/${S().channel}`);
+    case "call": return void (location.href = `tel:${S().phone}`);
+    case "map":
+      if (!S().map_url) { navigator.clipboard?.writeText(S().address); return toast("Manzil nusxalandi"); }
       return tg?.openLink ? tg.openLink(S().map_url) : window.open(S().map_url, "_blank");
-    }
     case "contact":
       return tg.requestContact((ok, res) => {
         const phone = res?.responseUnsafe?.contact?.phone_number;
@@ -611,39 +669,38 @@ document.addEventListener("click", (e) => {
       return haptic();
   }
 });
-
 document.addEventListener("input", (e) => {
-  if (e.target.id === "q") {
-    st.q = e.target.value.trim();
+  const t = e.target;
+  if (t.id === "q") {
+    st.q = t.value.trim();
     clearTimeout(st._qt);
     st._qt = setTimeout(() => {
-      const pos = e.target.selectionStart;
+      const pos = t.selectionStart;
       render();
       const q = $("#q");
       q.focus();
       q.setSelectionRange(pos, pos);
-    }, 220);
+    }, 250);
   }
-  if (e.target.id === "down-r") {
-    setDown(e.target.value);
-    refreshCalc();
-  }
-  if (e.target.id === "down") {
-    const raw = e.target.value.replace(/\D/g, "");
-    e.target.value = raw;
-    setDown(raw, false);
+  if (t.dataset.range) { setDown(t.dataset.range, t.value); refreshCalc(t.dataset.range); }
+  if (t.dataset.down) {
+    const raw = t.value.replace(/\D/g, "");
+    t.value = raw;
+    const sc = t.dataset.down;
+    setDown(sc, raw, false);
     clearTimeout(st._dt);
-    st._dt = setTimeout(() => {
-      setDown(raw);
-      refreshCalc();
-    }, 700);
+    st._dt = setTimeout(() => { setDown(sc, raw); refreshCalc(sc); }, 700);
+  }
+  if (t.id === "kprice") {
+    const raw = t.value.replace(/\D/g, "");
+    t.value = raw;
+    clearTimeout(st._kt);
+    st._kt = setTimeout(() => { st.k.price = Math.min(20000, Number(raw) || 0); setDown("k", st.k.down); refreshCalc("k"); }, 400);
   }
 });
 document.addEventListener("change", (e) => {
-  if (e.target.id === "down") {
-    setDown(e.target.value);
-    refreshCalc();
-  }
+  if (e.target.id === "sort") { st.sort = e.target.value; render(); }
+  if (e.target.dataset.down) { setDown(e.target.dataset.down, e.target.value); refreshCalc(e.target.dataset.down); }
 });
 document.addEventListener("submit", (e) => {
   e.preventDefault();
@@ -652,12 +709,12 @@ document.addEventListener("submit", (e) => {
 });
 window.addEventListener("popstate", () => {
   if ($("#sheet")) closeSheet();
-  if (st.product && !location.hash.startsWith("#p=")) closeProduct(true);
+  if ((st.product || st.sub) && !location.hash) closePage(true);
 });
 window.addEventListener("scroll", () => $(".top").classList.toggle("scrolled", scrollY > 8), { passive: true });
 tg?.BackButton?.onClick(() => {
   if ($("#sheet")) return closeSheet();
-  if (st.product) return closeProduct();
+  if (st.product || st.sub) return closePage();
 });
 
 /* ---------- Start ---------- */
@@ -665,9 +722,9 @@ async function boot() {
   try {
     tg?.ready();
     tg?.expand();
-    tg?.setHeaderColor?.("#04070d");
-    tg?.setBackgroundColor?.("#04070d");
-    tg?.setBottomBarColor?.("#04070d");
+    tg?.setHeaderColor?.("#eef2f7");
+    tg?.setBackgroundColor?.("#eef2f7");
+    tg?.setBottomBarColor?.("#ffffff");
     tg?.disableVerticalSwipes?.();
   } catch {}
   renderTabs();
@@ -675,15 +732,13 @@ async function boot() {
   try {
     st.data = await api("/catalog");
   } catch (e) {
-    $("#view").innerHTML = `<div class="empty"><div class="ic">${ic("refresh")}</div><h3>Ulanishda xatolik</h3><p>${esc(e.message)}</p><button class="btn ghost" onclick="location.reload()">Qayta urinish</button></div>`;
+    $("#view").innerHTML = emptyBox("refresh", "Ulanishda xatolik", esc(e.message), `<button class="btn primary" onclick="location.reload()">Qayta urinish</button>`);
     return;
   }
   document.title = S().shop_name;
   render();
   const m = /#p=(\d+)/.exec(location.hash);
-  if (m) {
-    history.replaceState(null, "", location.pathname);
-    openProduct(m[1]);
-  }
+  if (m) { history.replaceState(null, "", location.pathname); openProduct(m[1]); }
+  else if (location.hash) history.replaceState(null, "", location.pathname);
 }
 boot();

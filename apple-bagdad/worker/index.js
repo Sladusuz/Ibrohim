@@ -1,6 +1,23 @@
 // APPLE BAGDAD — Telegram do'kon boti + Mini App serveri (Cloudflare Worker)
 import { calcInstallment, planList, downLimits, DEFAULT_PLANS, usd } from "../public/js/calc.js";
 import { parsePost, isSold } from "../public/js/parse.js";
+import STATIC from "./static-gen.js";
+
+const bin = {};
+function serveStatic(req) {
+  const url = new URL(req.url);
+  let p = decodeURIComponent(url.pathname);
+  if (p === "/" || p === "") p = "/index.html";
+  if (p === "/admin" || p === "/admin/") p = "/admin.html";
+  let f = STATIC[p];
+  if (!f && !/\.\w+$/.test(p)) f = STATIC["/index.html"];
+  if (!f) return new Response("Topilmadi", { status: 404 });
+  const h = { "content-type": f.type, etag: f.etag, "cache-control": /^\/brand\//.test(p) ? "public, max-age=86400" : "public, max-age=0, must-revalidate" };
+  if (req.headers.get("if-none-match") === f.etag) return new Response(null, { status: 304, headers: h });
+  let body = f.text;
+  if (f.b64) body = bin[p] ||= Uint8Array.from(atob(f.b64), (c) => c.charCodeAt(0));
+  return new Response(body, { headers: h });
+}
 
 const TZ = 5 * 3600e3; // Toshkent vaqti
 const enc = new TextEncoder();
@@ -257,8 +274,8 @@ async function syncPost(env, ch, post, { notify = true } = {}) {
 
   if (!d || !d.price || !d.name || sold) return "skip";
   if (!post.photos?.length && !post.mgid) return "skip";
-  // Albom posti boshqa id bilan avval qo'shilgan bo'lsa — dublikat yaratmaymiz
-  const twin = await env.DB.prepare("SELECT id FROM products WHERE src LIKE ? AND name=? AND price=? AND ABS(created_at-?) < 21600000")
+  // Webhook orqali (albom) qo'shilgan post sahifadan boshqa id bilan kelsa — dublikat yaratmaymiz
+  const twin = await env.DB.prepare("SELECT id FROM products WHERE src LIKE ? AND mgid IS NOT NULL AND name=? AND price=? AND ABS(created_at-?) < 21600000")
     .bind(`tg:${ch}:%`, d.name, d.price, post.date)
     .first();
   if (twin) return "same";
@@ -1014,7 +1031,7 @@ export default {
   },
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
-    if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
+    if (!url.pathname.startsWith("/api/")) return serveStatic(req);
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     try {
       ctx.waitUntil(ensureSchedule(env));
