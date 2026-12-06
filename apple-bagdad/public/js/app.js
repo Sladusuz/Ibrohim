@@ -94,43 +94,92 @@ const sortBox = () => `<label class="sort">${ic("sort", "s")}<span>${{ new: "Avv
 const searchBox = (ph = "Telefon qidirish…") => `<label class="search">${ic("search")}<input id="q" type="search" placeholder="${ph}" value="${esc(st.q)}" autocomplete="off" enterkeyhint="search">${st.q ? `<button class="clr" data-act="q-clear" aria-label="Tozalash">${ic("close", "s")}</button>` : ""}</label>`;
 
 /* ---------- Asosiy ---------- */
+const withImg = () => products().filter((p) => p.images?.length);
 function banners() {
   const s = S();
-  const pl = plans();
-  const newest = products().find((p) => p.images?.length);
+  const fresh = withImg().slice(0, 3);
   const slides = [];
-  if (pl.length) slides.push(`<div class="banner"><div class="l"><span class="tag brandtxt">${esc(s.shop_name)}</span><h2>Muddatli to‘lov ${pl[0].months} oydan ${pl[pl.length - 1].months} oygacha</h2><p>Boshlang‘ich to‘lovni o‘zingiz tanlaysiz</p><button class="go" data-act="tab" data-id="calc">Hisoblash <i>${ic("arrow", "xs")}</i></button></div>
-    <div class="r"><div class="plans-mini">${pl.slice(0, 4).map((p) => `<div>${p.months} oy<span>+${p.pct}%</span></div>`).join("")}</div></div></div>`);
-  if (newest) slides.push(`<div class="banner b3"><div class="l"><span class="tag">Yangi keldi</span><h2>${esc(newest.name)}</h2><p>${esc([newest.mem, newest.cond].filter(Boolean).join(" · "))} — ${usd(newest.price)}</p><button class="go" data-act="open" data-id="${newest.id}">Ko‘rish <i>${ic("arrow", "xs")}</i></button></div>
-    <div class="r"><img class="ph" src="${esc(img(newest))}" alt=""></div></div>`);
-  slides.push(`<div class="banner b2"><div class="l"><span class="tag">Trade-in</span><h2>Eski telefoningizni yangisiga almashtiring</h2><p>Bepul baholaymiz, farqini muddatli to‘lash mumkin</p><button class="go" data-act="sub" data-id="tradein">Baholatish <i>${ic("arrow", "xs")}</i></button></div>
-    <div class="r"><div class="big-ic">${ic("swap")}</div></div></div>`);
-  slides.push(`<div class="banner b4"><div class="l"><span class="tag">Kafolat</span><h2>IMEI ro‘yxatdan o‘tgan telefonlar</h2><p>Har bir telefon tekshiriladi, holati ochiq ko‘rsatiladi</p><button class="go" data-act="tab" data-id="contacts">Bog‘lanish <i>${ic("arrow", "xs")}</i></button></div>
-    <div class="r"><div class="big-ic"><img src="/brand/logo-white.png" alt=""></div></div></div>`);
+  // 1) Vitrina: so'nggi kelgan telefonlar — katta rasm
+  for (const [i, p] of fresh.entries()) {
+    const b = batt(p), mo = fromMonthly(p.price, s.plans, s);
+    slides.push(`<div class="banner show" data-act="open" data-id="${p.id}">
+      <img class="bg" src="${esc(img(p))}" alt="" ${i ? 'loading="lazy"' : 'fetchpriority="high"'}>
+      <div class="shade"></div>
+      <div class="top-tag"><span class="tag">${ic("spark", "xs")}${i === 0 ? "Yangi keldi" : "Vitrinada"}</span></div>
+      <div class="bt">
+        <h2>${esc(p.name)}</h2>
+        <div class="spec">${[p.mem, b ? `${b}% batareya` : "", p.cond].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}</div>
+        <div class="buy"><div><b class="num">${usd(p.price)}</b>${mo ? `<small class="num">yoki oyiga ${usd(mo)} dan</small>` : ""}</div><span class="go">Ko‘rish <i>${ic("arrow", "xs")}</i></span></div>
+      </div></div>`);
+  }
+  // 2) Muddatli to'lov — foizlarsiz, misol bilan
+  const ex = fresh[0] || products()[0];
+  const exMo = ex ? fromMonthly(ex.price, s.plans, s) : 0;
+  slides.push(`<div class="banner pay">
+    <div class="l"><span class="tag">${ic("card", "xs")}Muddatli to‘lov</span>
+      <h2>Bugun oling —<br>keyin bo‘lib to‘lang</h2>
+      <p>Boshlang‘ich to‘lovsiz ham mumkin. Oylik to‘lovni bir daqiqada hisoblang.</p>
+      <button class="go" data-act="tab" data-id="calc">Hisoblash <i>${ic("arrow", "xs")}</i></button></div>
+    ${ex && exMo ? `<div class="r"><div class="mock">
+      <div class="mh"><img src="${esc(img(ex))}" alt=""><div><b>${esc(ex.name)}</b><small>${esc(ex.mem || "")}</small></div></div>
+      <small>Oylik to‘lov</small><div class="mv num">${usd(exMo)}</div>
+      <div class="mbar"><i></i><i></i><i></i><i></i><i class="o"></i><i class="o"></i></div>
+      <div class="mok">${ic("check", "xs")}Tasdiqlandi</div></div></div>` : ""}
+  </div>`);
+  // 3) Trade-in
+  slides.push(`<div class="banner trade">
+    <div class="l"><span class="tag">${ic("swap", "xs")}Trade-in</span>
+      <h2>Eskisini topshiring, yangisini oling</h2>
+      <p>Telefoningizni bepul baholaymiz — qiymati yangi telefon narxidan ayriladi.</p>
+      <button class="go" data-act="sub" data-id="tradein">Baholatish <i>${ic("arrow", "xs")}</i></button></div>
+    <div class="r"><div class="phones"><div class="pp old">${ic("phone")}</div><div class="swp">${ic("swap", "s")}</div><div class="pp new">${APPLE}</div></div></div>
+  </div>`);
   return `<div class="banners"><div class="btrack" id="btrack">${slides.join("")}</div><div class="bdots" id="bdots">${slides.map((_, i) => `<i class="${i ? "" : "on"}"></i>`).join("")}</div></div>`;
 }
 
+const trust = () => `<div class="trust-strip">
+  <div>${ic("shield", "s")}<span><b>IMEI</b>rasmiy</span></div>
+  <div>${ic("check", "s")}<span><b>Kafolat</b>tekshirilgan</span></div>
+  <div>${ic("swap", "s")}<span><b>Trade-in</b>bepul baho</span></div>
+</div>`;
+
 function tiles() {
   const cats = st.data.categories;
-  const find = (n) => cats.find((c) => c.name.toLowerCase() === n);
   const cnt = (id) => products().filter((p) => p.category_id === id).length;
-  const t = [`<button class="tile ${st.tile === "all" ? "on" : ""}" data-act="tile" data-id="all">${ic("grid", "s")}Hammasi</button>`];
-  const brand = {
-    iphone: () => `${APPLE}iPhone`,
-    samsung: () => `<span class="wm samsung">SAMSUNG</span>`,
-    honor: () => `<span class="wm honor">HONOR</span>`,
-    xiaomi: () => `<span class="mi">mi</span>Xiaomi`,
+  const mark = {
+    iphone: () => APPLE,
+    samsung: () => `<span class="wm samsung">S</span>`,
+    honor: () => `<span class="wm honor">H</span>`,
+    xiaomi: () => `<span class="wm">mi</span>`,
+    aksessuarlar: () => ic("box"),
   };
+  const b = (id, icon, label, n, extra = "") => `<button class="bub ${String(st.tile) === String(id) ? "on" : ""} ${extra}" data-act="tile" data-id="${id}"><span class="bi">${icon}${n != null ? `<em>${n}</em>` : ""}</span><span class="bl">${label}</span></button>`;
+  const t = [b("all", ic("grid"), "Hammasi", null)];
   for (const c of cats) {
     const n = cnt(c.id);
     if (!n) continue;
-    const key = c.name.toLowerCase();
-    t.push(`<button class="tile ${String(st.tile) === String(c.id) ? "on" : ""}" data-act="tile" data-id="${c.id}">${brand[key] ? brand[key]() : esc(c.name)}<span class="cnt">${n}</span></button>`);
+    const k = c.name.toLowerCase();
+    t.push(b(c.id, mark[k] ? mark[k]() : `<span class="wm">${esc(c.name[0])}</span>`, esc(c.name), n, k));
   }
-  if (products().some(isNew)) t.push(`<button class="tile ${st.tile === "new" ? "on" : ""}" data-act="tile" data-id="new"><span class="star">${ic("star", "s")}</span>Yangi</button>`);
-  if (t.length % 3) t.push(`<button class="tile" data-act="sub" data-id="tradein">${ic("swap", "s")}Trade-in</button>`);
-  void find;
-  return `<div class="tiles">${t.join("")}</div>`;
+  if (products().some(isNew)) t.push(b("new", ic("star"), "Yangi", null, "newb"));
+  return `<div class="sec-h small"><h2>Brendlar</h2></div><div class="bubs">${t.join("")}</div>`;
+}
+
+function budgets() {
+  const all = products();
+  const rows = [["0-300", "$300 gacha", "Hamyonbop"], ["300-600", "$300 – 600", "Eng ko‘p tanlanadi"], ["600-0", "$600 dan", "Flagmanlar"]]
+    .map(([k, l, d]) => { const [a, b] = k.split("-").map(Number); return [k, l, d, all.filter((p) => p.price >= a && (!b || p.price < b)).length]; })
+    .filter((r) => r[3]);
+  if (rows.length < 2) return "";
+  return `<div class="sec-h small"><h2>Byudjetingiz bo‘yicha</h2></div>
+    <div class="budgets">${rows.map(([k, l, d, n], i) => `<button class="bud b${i}" data-act="budget" data-id="${k}"><small>${d}</small><b class="num">${l}</b><span>${n} ta telefon ${ic("chev", "xs")}</span></button>`).join("")}</div>`;
+}
+
+function freshRail() {
+  const list = withImg().slice(0, 10);
+  if (list.length < 3) return "";
+  return `<div class="sec-h small"><h2>Yangi kelganlar</h2><button class="more" data-act="tab" data-id="catalog">Barchasi ${ic("chev", "xs")}</button></div>
+    <div class="rail">${list.map((p) => `<button class="rc" data-act="open" data-id="${p.id}"><div class="rph">${imgTag(img(p), p.name)}${isNew(p) ? `<span class="nb">Yangi</span>` : ""}</div><b>${esc(p.name)}</b><span class="num">${usd(p.price)}${p.mem ? ` · ${esc(p.mem)}` : ""}</span></button>`).join("")}</div>`;
 }
 
 function homeList() {
@@ -143,12 +192,17 @@ function homeList() {
 function viewHome() {
   const list = homeList();
   const title = st.q ? `“${esc(st.q)}” bo‘yicha` : st.tile === "all" ? "Barcha telefonlar" : st.tile === "new" ? "Yangi telefonlar" : esc(catName(Number(st.tile)));
+  const s = S();
   return `${searchBox()}
-    ${st.q ? "" : banners()}
-    ${st.q ? "" : tiles()}
-    <div class="sec-h"><div><h2>${title}</h2><div class="sub">${list.length} ta mahsulot</div></div>${sortBox()}</div>
+    ${st.q ? "" : banners() + trust() + tiles() + (st.tile === "all" ? freshRail() + budgets() : "")}
+    <div class="sec-h" id="all-h"><div><h2>${title}</h2><div class="sub">${list.length} ta mahsulot</div></div>${sortBox()}</div>
     ${grid(list)}
-    <div class="foot"><img src="/brand/logo-navy.png" alt=""><div>${esc(S().address || "")}</div></div>`;
+    <div class="foot2">
+      <img src="/brand/logo-navy.png?v=3" alt="${esc(s.shop_name)}">
+      <p>${esc(s.tagline || "")}</p>
+      ${s.address ? `<div class="fa">${ic("pin", "s")}<span>${esc(s.address)}</span></div>` : ""}
+      <div class="fb"><button data-act="call">${ic("phone", "s")}Qo‘ng‘iroq</button><button data-act="channel">${ic("megaphone", "s")}Kanal</button></div>
+    </div>`;
 }
 
 /* ---------- Katalog ---------- */
@@ -181,7 +235,7 @@ function viewCatalog() {
   const brandChip = (v, l, c) => `<button class="bchip ${String(f.cat) === String(v) ? "on" : ""}" data-act="f" data-k="cat" data-id="${esc(v)}">${l}${c != null ? `<span>${c}</span>` : ""}</button>`;
   const tags = [
     f.mem && [f.mem, "mem"],
-    f.price && [PRICES.find((x) => x[0] === f.price)?.[1], "price"],
+    f.price && [PRICES.find((x) => x[0] === f.price)?.[1] || "$" + f.price.split("-")[0] + " dan yuqori", "price"],
     f.cond && [f.cond, "cond"],
     f.bat && ["Batareya 90%+", "bat"],
   ].filter(Boolean);
@@ -300,7 +354,7 @@ function viewContacts() {
   if (s.address) rows.push(`<button class="li" data-act="map"><div class="ic">${ic("pin", "s")}</div><div class="tx"><small>Manzil</small><b>${esc(s.address)}</b></div>${s.map_url ? ic("chev", "s") : ""}</button>`);
   if (s.hours) rows.push(`<div class="li"><div class="ic">${ic("clock", "s")}</div><div class="tx"><small>Ish vaqti</small><b>${esc(s.hours)}</b></div></div>`);
   return `<div class="page-h"><h1>Aloqa</h1></div>
-    <div class="contact-hero"><img src="/brand/logo-white.png" alt="${esc(s.shop_name)}"><p>${esc(s.tagline)}</p>
+    <div class="contact-hero"><img src="/brand/logo-white.png?v=3" alt="${esc(s.shop_name)}"><p>${esc(s.tagline)}</p>
       <div class="btns"><a href="tel:${esc(s.phone)}">${ic("phone", "s")}Qo‘ng‘iroq</a><button data-act="seller">${ic("send", "s")}Yozish</button></div></div>
     <button class="promo" data-act="sub" data-id="tradein"><div class="ic">${ic("swap")}</div><div><b>Trade-in</b><span>Eski telefoningizni bepul baholaymiz</span></div>${ic("chev", "s")}</button>
     <div class="list">${rows.join("")}</div>
@@ -659,6 +713,13 @@ document.addEventListener("click", (e) => {
       render();
       return window.scrollTo({ top: 0 });
     case "f": st.f[el.dataset.k] = id; haptic(); return render();
+    case "budget": {
+      st.f = { cat: "all", mem: "", cond: "", price: id, bat: false };
+      haptic();
+      st.tab = "catalog";
+      window.scrollTo(0, 0);
+      return render();
+    }
     case "fbat": st.f.bat = !st.f.bat; haptic(); return render();
     case "fopen": st.fd = { ...st.f }; haptic(); return openSheet(filterSheetHTML());
     case "fd": st.fd[el.dataset.k] = st.fd[el.dataset.k] === id ? "" : id; haptic(); return renderFilterSheet();

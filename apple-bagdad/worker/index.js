@@ -877,7 +877,7 @@ async function handleUpdate(env, u, origin) {
     }
   }
   const caption = welcomeText(S, m.from.first_name);
-  const r = await tg(env, "sendPhoto", { chat_id: chat, photo: `${origin}/brand/avatar.jpg`, caption, parse_mode: "HTML", reply_markup: mainKeyboard(env, origin, S) });
+  const r = await tg(env, "sendPhoto", { chat_id: chat, photo: `${origin}/brand/avatar.jpg?v=3`, caption, parse_mode: "HTML", reply_markup: mainKeyboard(env, origin, S) });
   if (!r.ok) await tg(env, "sendMessage", { chat_id: chat, text: caption, parse_mode: "HTML", reply_markup: mainKeyboard(env, origin, S) });
 }
 

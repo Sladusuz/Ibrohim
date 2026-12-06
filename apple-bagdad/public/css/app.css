@@ -91,7 +91,7 @@ main { padding: 0 0 calc(96px + var(--safe-b)); }
 }
 .hero::after {
   content: ""; position: absolute; right: -30px; top: -20px; width: 190px; height: 190px;
-  background: url(../brand/logo-white.png) no-repeat left center / auto 100%;
+  background: url(../brand/logo-white.png?v=3) no-repeat left center / auto 100%;
   opacity: .06; pointer-events: none;
 }
 .hero .eyebrow { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--ice); font-weight: 600; }
