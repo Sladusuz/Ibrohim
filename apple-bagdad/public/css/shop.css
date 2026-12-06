@@ -665,4 +665,28 @@ body { background: var(--bg); color: var(--text); }
 @media (max-width: 370px) { .top .acts .hbtn:not(.theme) { width: 40px; height: 40px; } .lang button { min-width: 32px; } }
 .top .hbtn { width: 42px; height: 42px; }
 .top .logo { height: 24px; }
-@media (max-width: 389px) { .top .hbtn[data-id="favs"] { display: none; } }
+
+
+/* ---------- Profil ---------- */
+.prof { margin: 14px 16px 6px; display: grid; gap: 12px; }
+.prof-u { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 22px; background: linear-gradient(135deg, #0b1f4d, #1d3f86); color: #fff; box-shadow: var(--sh-1); }
+.prof-u .ava { width: 54px; height: 54px; flex: none; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: rgba(255,255,255,.14); border: 2px solid rgba(255,255,255,.25); font-size: 22px; font-weight: 800; }
+.prof-u .ava img { width: 100%; height: 100%; object-fit: cover; }
+.prof-u b { display: block; font-size: 18px; font-weight: 800; letter-spacing: -.01em; }
+.prof-u small { display: block; margin-top: 2px; font-size: 13px; opacity: .72; }
+.prof-list { border-radius: 22px; background: var(--card); box-shadow: var(--sh-1); overflow: hidden; }
+.prow { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 14px; min-height: 58px; text-align: left; color: var(--ink); font: inherit; }
+.prow + .prow { border-top: 1px solid var(--line, rgba(127,140,160,.14)); }
+.prow > span { flex: 1; font-size: 15px; font-weight: 650; }
+.prow .pi { width: 36px; height: 36px; flex: none; border-radius: 11px; display: grid; place-items: center; background: var(--bg); color: var(--accent); }
+.prow .pi svg { width: 19px; height: 19px; }
+.prow em { font-style: normal; font-size: 13px; font-weight: 800; color: var(--text-3); }
+.prow > svg:last-child { color: var(--text-3); }
+.prow:active { background: var(--bg); }
+.lang-seg { display: flex; padding: 3px; border-radius: 13px; background: var(--bg); }
+.lang-seg button { height: 32px; padding: 0 11px; border-radius: 10px; font-size: 13px; font-weight: 750; color: var(--text-3); transition: all .2s; }
+.lang-seg button.on { background: var(--navy); color: #fff; box-shadow: var(--sh-1); }
+:root[data-theme="dark"] .lang-seg button.on { background: var(--navy-3); }
+.prof-sec { display: block; margin-top: 22px; }
+.prof-sec h2 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -.02em; }
+.prof-sec p { margin: 4px 0 0; font-size: 13.5px; color: var(--text-2); }

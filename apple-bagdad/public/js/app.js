@@ -317,8 +317,25 @@ function viewCalc() {
 
 /* ---------- Buyurtmalar ---------- */
 const STATUS = { new: "Ko‘rib chiqilmoqda", confirmed: "Tasdiqlandi", done: "Topshirildi", cancelled: "Bekor qilindi" };
+function profileHead() {
+  const u = tg?.initDataUnsafe?.user;
+  const name = u ? [u.first_name, u.last_name].filter(Boolean).join(" ") : T("Mehmon");
+  const ava = u?.photo_url ? `<img src="${esc(u.photo_url)}" alt="">` : `<span>${esc((name[0] || "A").toUpperCase())}</span>`;
+  const dark = theme() === "dark";
+  const favN = st.favs.size;
+  return `<div class="page-h"><h1>${T("Profil")}</h1></div>
+  <div class="prof">
+    <div class="prof-u"><div class="ava">${ava}</div><div><b>${esc(name)}</b><small>${u?.username ? "@" + esc(u.username) : T("Xush kelibsiz!")}</small></div></div>
+    <div class="prof-list">
+      <div class="prow"><div class="pi">${ic("globe", "s")}</div><span>${T("Til")}</span><div class="lang-seg"><button class="${LANG === "uz" ? "on" : ""}" data-act="lang" data-id="uz">O‘zbekcha</button><button class="${LANG === "ru" ? "on" : ""}" data-act="lang" data-id="ru">Русский</button></div></div>
+      <button class="prow" data-act="theme"><div class="pi">${dark ? MOON : SUN}</div><span>${T("Tungi rejim")}</span><i class="sw ${dark ? "on" : ""}"></i></button>
+      <button class="prow" data-act="sub" data-id="favs"><div class="pi">${ic("heart", "s")}</div><span>${T("Sevimlilar")}</span>${favN ? `<em class="num">${favN}</em>` : ""}${ic("arrow", "xs")}</button>
+      <button class="prow" data-act="tab" data-id="contacts"><div class="pi">${ic("chat", "s")}</div><span>${T("Aloqa")}</span>${ic("arrow", "xs")}</button>
+    </div>
+  </div>`;
+}
 function viewOrders() {
-  const head = `<div class="page-h"><h1>${T("Buyurtmalarim")}</h1><p>${T("Holati o‘zgarganda Telegram orqali xabar olasiz.")}</p></div>`;
+  const head = profileHead() + `<div class="sec-h prof-sec"><h2>${T("Buyurtmalarim")}</h2><p>${T("Holati o‘zgarganda Telegram orqali xabar olasiz.")}</p></div>`;
   if (!tg?.initData) return head + emptyBox("bag", T("Telegram orqali oching"), T("Buyurtmalar tarixi faqat Telegram ichida ko‘rinadi."));
   if (!st.orders) {
     loadOrders();
@@ -659,16 +676,13 @@ function applyTheme(t, save = false) {
     tg?.setBottomBarColor?.(dark ? "#0c1422" : "#ffffff");
   } catch {}
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", bg);
-  const b = $("#theme-btn");
-  if (b) { b.innerHTML = dark ? SUN : MOON; b.setAttribute("aria-label", T("Tungi rejim")); }
 }
 function renderHeader() {
-  document.querySelectorAll("#lang button").forEach((b) => b.classList.toggle("on", b.dataset.id === LANG));
   applyTheme(theme());
 }
 
 /* ---------- Render ---------- */
-const TABS = [["home", "home", "Asosiy"], ["catalog", "grid", "Katalog"], ["calc", "calc", "Kalkulyator"], ["orders", "bag", "Buyurtmalar"], ["contacts", "send", "Aloqa"]];
+const TABS = [["home", "home", "Asosiy"], ["catalog", "grid", "Katalog"], ["calc", "calc", "Kalkulyator"], ["orders", "user", "Profil"], ["contacts", "send", "Aloqa"]];
 function renderTabs() {
   renderHeader();
   $("#tabbar").innerHTML = TABS.map(([k, i, l]) => `<button class="tab ${st.tab === k ? "on" : ""}" data-act="tab" data-id="${k}">${ic(i)}${T(l)}</button>`).join("");
@@ -739,7 +753,12 @@ document.addEventListener("click", (e) => {
       else if (st.sub) openSub(st.sub);
       return;
     }
-    case "theme": applyTheme(theme() === "dark" ? "light" : "dark", true); return haptic("medium");
+    case "theme": {
+      applyTheme(theme() === "dark" ? "light" : "dark", true);
+      haptic("medium");
+      if (st.tab === "orders" && !st.product && !st.sub) render();
+      return;
+    }
     case "tab":
       if (st.product || st.sub) closePage();
       st.tab = id;

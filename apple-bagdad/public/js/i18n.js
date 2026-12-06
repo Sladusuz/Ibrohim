@@ -140,6 +140,9 @@ const RU = {
   "IMEI ro‘yxatdan o‘tgan telefonlar": "Телефоны с регистрацией IMEI",
   "Sozlamalar": "Настройки",
   "Til": "Язык",
+  "Profil": "Профиль",
+  "Mehmon": "Гость",
+  "Xush kelibsiz!": "Добро пожаловать!",
   "Tungi rejim": "Ночной режим",
   // Trade-in
   "Bepul baholash": "Бесплатная оценка",
