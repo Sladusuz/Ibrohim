@@ -996,16 +996,36 @@ async function setStatus(env, id, status) {
 /* ---------------- Bot ---------------- */
 const appUrl = (env, origin) => (env.WEBAPP_URL ? env.WEBAPP_URL.replace(/\/?$/, "/") : origin + "/");
 
+const WELCOME = {
+  uz: (n, S) =>
+    `Telefon kerakmi? Unda toʻgʻri manzildasiz 😊\n\n` +
+    `<b>${n}</b> — siz ishonch bilan tanlaydigan manzil.\n\n` +
+    `✓ Barcha turdagi iPhone modellari\n` +
+    `✓ Qulay narxlar\n` +
+    `✓ Sifatli xizmat\n` +
+    `✓ Ishonchli va kafolatli savdo\n` +
+    `✓ Qulay usullarda muddatli toʻlov\n\n` +
+    `Barcha xizmatlar aynan <b>${n}</b> doʻkonida.\n` +
+    `Sifatli xizmatdan siz ham foydalaning!\n\n` +
+    `Katalogni ochish uchun pastdagi tugmani bosing 👇\n\n` +
+    `📍 Mini Cafe orqa tarafi, Apple Bagdad doʻkoni\n` +
+    `📞 ${esc(S.phone_view)}`,
+  ru: (n, S) =>
+    `Нужен телефон? Тогда вы по адресу 😊\n\n` +
+    `<b>${n}</b> — место, которое выбирают с доверием.\n\n` +
+    `✓ Все модели iPhone\n` +
+    `✓ Выгодные цены\n` +
+    `✓ Качественный сервис\n` +
+    `✓ Надёжная торговля с гарантией\n` +
+    `✓ Удобная рассрочка\n\n` +
+    `Все услуги — именно в магазине <b>${n}</b>.\n` +
+    `Воспользуйтесь качественным сервисом и вы!\n\n` +
+    `Нажмите кнопку ниже, чтобы открыть каталог 👇\n\n` +
+    `📍 За Mini Cafe, магазин Apple Bagdad\n` +
+    `📞 ${esc(S.phone_view)}`,
+};
 function welcomeText(S, firstName, lang = "uz") {
-  const plans = L(lang, "{m} oy", { m: planList(S.plans).map((p) => p.months).join(" / ") });
-  return `🍏 ${L(lang, "Assalomu alaykum")}${firstName ? `, <b>${esc(firstName)}</b>` : ""}!\n\n` +
-    `<b>${esc(bold(S.shop_name))}</b> — ${esc(L(lang, S.tagline)).toLowerCase()}.\n\n` +
-    `${L(lang, "📱 iPhone 11 dan iPhone 17 Pro Max gacha deyarli barcha modellar")}\n` +
-    `${L(lang, "✅ IMEI ro‘yxatdan o‘tgan, holati tekshirilgan telefonlar")}\n` +
-    `${L(lang, "🔄 Trade-in — eski telefoningizni yangisiga almashtiring")}\n` +
-    `${L(lang, "💳 Muddatli to‘lov")}: ${plans}\n\n` +
-    `${L(lang, "Katalogni ochish uchun pastdagi tugmani bosing 👇")}\n\n` +
-    `📍 ${esc(S.address)}\n📞 ${esc(S.phone_view)}`;
+  return (WELCOME[lang] || WELCOME.uz)(esc(bold(S.shop_name)), S);
 }
 
 function mainKeyboard(env, origin, S, lang = "uz", hash = "") {
