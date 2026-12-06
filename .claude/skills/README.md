@@ -15,5 +15,15 @@ Claude Code loads every folder here automatically in sessions opened on this rep
 | react-best-practices, composition-patterns, web-design-guidelines, react-view-transitions, deploy-to-vercel | github.com/vercel-labs/agent-skills | MIT |
 | accessibility, best-practices, core-web-vitals, performance, seo, web-quality-audit | github.com/addyosmani/web-quality-skills | MIT |
 | supabase, supabase-postgres-best-practices | github.com/supabase/agent-skills | MIT |
+| gsap-* (8) | github.com/greensock/gsap-skills (official) | MIT |
+| threejs-* (13) | github.com/cloudai-x/threejs-skills | MIT |
+| impeccable | github.com/pbakaus/impeccable | Apache 2.0 |
+| stripe-best-practices, stripe-docs | github.com/stripe/ai (official) | MIT |
+| shadcn | github.com/shadcn-ui/ui (official) | MIT |
+| brainstorming, writing-plans, executing-plans, subagent-driven-development, test-driven-development, systematic-debugging, … (15) | github.com/obra/superpowers | MIT |
+| find-bugs, code-simplifier, commit, pr-writer, iterate-pr, prompt-optimizer, agents-md, claude-settings-audit, skill-scanner, gha-security-review, create-branch | github.com/getsentry/skills | Apache 2.0 |
+| grill-me, handoff, tdd, improve-codebase-architecture, to-spec, implement-spec, prototype, diagnosing-bugs, domain-modeling, git-guardrails-claude-code, setup-pre-commit | github.com/mattpocock/skills | MIT |
+| semgrep, codeql, supply-chain-risk-auditor, differential-review, sharp-edges, property-based-testing, modern-python | github.com/trailofbits/skills | CC BY-SA 4.0 |
+| playwright-cli | github.com/microsoft/playwright-cli | Apache 2.0 |
 
 Windsor.ai, Instagram skills need their MCP servers (install the plugin) to actually run.
