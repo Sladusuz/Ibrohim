@@ -23,3 +23,6 @@ new_classes = ["Scheduler"]
 
 [triggers]
 crons = ["*/10 * * * *"]
+
+[ai]
+binding = "AI"

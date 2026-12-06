@@ -1,0 +1,385 @@
+// AI sotuvchi: botga yozilgan savollarga javob beradi, kanaldan forward qilingan postni tahlil qiladi.
+// Narx, mavjudlik va muddatli to'lov summalari har doim katalogdan aniq hisoblanadi (AI o'ylab topmaydi).
+import { calcInstallment, planList, downLimits, usd, som, fmtSom } from "../public/js/calc.js";
+import { parsePost, isSold } from "../public/js/parse.js";
+
+export const AI_MODEL = "@cf/openai/gpt-oss-120b";
+const HIST_TTL = 2 * 86400;
+const HIST_MAX = 12;
+
+const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const parse = (s, d) => {
+  try { return s ? JSON.parse(s) : d; } catch { return d; }
+};
+const L2 = (lang, uz, ru) => (lang === "ru" ? ru : uz);
+
+/* ---------------- iPhone ma'lumotnomasi (AI faqat shundan foydalanadi) ---------------- */
+const MODELS = `iPhone 11 — A13 Bionic; 6.1" Liquid Retina LCD, 60 Hz; 2 ta 12 MP kamera (asosiy + ultra keng); Face ID; Lightning.
+iPhone 11 Pro / 11 Pro Max — A13 Bionic; 5.8" / 6.5" OLED Super Retina XDR; 3 ta 12 MP (asosiy, ultra keng, 2x telefoto); Lightning.
+iPhone 12 / 12 mini — A14 Bionic; 6.1" / 5.4" OLED; 2 ta 12 MP; 5G; MagSafe; Ceramic Shield.
+iPhone 12 Pro / 12 Pro Max — A14 Bionic; 6.1" / 6.7" OLED; 3 ta 12 MP (2x / 2.5x telefoto) + LiDAR; 5G; MagSafe.
+iPhone 13 / 13 mini — A15 Bionic; 6.1" / 5.4" OLED 60 Hz; 2 ta 12 MP, Cinematic rejim; batareya 12-ga nisbatan uzoqroq.
+iPhone 13 Pro / 13 Pro Max — A15 Bionic (5 yadroli GPU); 6.1" / 6.7" ProMotion 120 Hz; 3 ta 12 MP (3x telefoto), makro, LiDAR; 13 Pro Max — eng uzoq ishlaydigan batareyalardan.
+iPhone 14 / 14 Plus — A15 Bionic (5 yadroli GPU); 6.1" / 6.7" OLED 60 Hz; 12 MP asosiy + ultra keng; avariyani aniqlash, sun'iy yo'ldosh orqali SOS.
+iPhone 14 Pro / 14 Pro Max — A16 Bionic; Dynamic Island; Always-On; ProMotion 120 Hz; 48 MP asosiy kamera, 3x telefoto; Lightning.
+iPhone 15 / 15 Plus — A16 Bionic; Dynamic Island; 48 MP asosiy kamera (2x sifatli zoom); USB-C (USB 2).
+iPhone 15 Pro / 15 Pro Max — A17 Pro; titan korpus; Action tugmasi; USB-C (USB 3); 48 MP asosiy; 15 Pro — 3x, 15 Pro Max — 5x telefoto; ProMotion 120 Hz.
+iPhone 16 / 16 Plus — A18; Camera Control tugmasi; Action tugmasi; 48 MP Fusion kamera; Apple Intelligence; 6.1" / 6.7".
+iPhone 16e — A18; 6.1"; bitta 48 MP kamera; Apple C1 modemi; Action tugmasi.
+iPhone 16 Pro / 16 Pro Max — A18 Pro; 6.3" / 6.9"; titan; Camera Control; 48 MP Fusion + 48 MP ultra keng + 12 MP 5x telefoto (ikkalasida ham); 4K 120 fps Dolby Vision video.
+iPhone 17 — A19; 6.3" ProMotion 120 Hz, Always-On; 48 MP Fusion + 48 MP ultra keng; 18 MP Center Stage old kamera.
+iPhone Air — A19 Pro; 6.5"; juda yupqa (5.6 mm); bitta 48 MP kamera; 18 MP Center Stage old kamera.
+iPhone 17 Pro / 17 Pro Max — A19 Pro; 6.3" / 6.9"; alyuminiy unibody, bug' kamerali sovutish; 3 ta 48 MP kamera (4x telefoto, 8x optik sifatli zoom); 18 MP Center Stage old kamera; eng uzoq batareya (Pro Max).
+Umumiy: Pro modellarda ProMotion (13 Pro dan boshlab) va telefoto bor; USB-C 15-seriyadan boshlab; Dynamic Island 14 Pro va 15-seriyadan boshlab; batareya foizi (sog'lig'i) 85%+ — yaxshi holat.`;
+
+/* ---------------- Katalog matni (AI uchun) ---------------- */
+function terms(price, S) {
+  const min = downLimits(price, S).min;
+  return planList(S.plans).map((p) => ({ months: p.months, ...calcInstallment(price, min, p.months, p.pct) }));
+}
+
+function productLine(p, S) {
+  const sp = parse(p.specs, {});
+  const bits = [sp["Batareya"] && `batareya ${sp["Batareya"]}`, p.cond || sp["Holati"], sp["Region / SIM"], sp["Komplekt"], p.color, sp["Kafolat"] && `kafolat: ${sp["Kafolat"]}`]
+    .filter(Boolean)
+    .join(", ");
+  return `#${p.id} ${p.name}${p.mem ? " " + p.mem : ""} | ${usd(p.price)} | ${bits || "-"}${sp["Video"] ? " | holat videosi bor" : ""}`;
+}
+
+async function catalogText(env, S) {
+  const { results } = await env.DB.prepare(
+    "SELECT p.id,p.name,p.mem,p.price,p.specs,p.cond,p.color,c.name AS cat FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.active=1 ORDER BY p.price DESC LIMIT 80"
+  ).all();
+  return { list: results, text: results.map((p) => productLine(p, S)).join("\n") };
+}
+
+/** Mijoz so'roviga mos mahsulotlarni server o'zi topadi (AI adashmasligi uchun) */
+const norm = (x) => String(x || "").toLowerCase().replace(/ё/g, "е").replace(/айфон|iphone|ифон/g, "iphone ").replace(/про\s*макс|promax/g, "pro max").replace(/про/g, "pro").replace(/макс/g, "max").replace(/плюс/g, "plus").replace(/самсунг/g, "samsung").replace(/\s+/g, " ");
+export function matchProducts(list, query) {
+  const q = norm(query);
+  const out = new Set();
+  const models = [...q.matchAll(/(?:iphone\s*)?\b(1[1-9])\s*(pro max|pro|plus|max|mini|e\b)?/g)];
+  for (const mm of models) {
+    const num = mm[1], suf = (mm[2] || "").trim();
+    for (const p of list) {
+      const n = norm(p.name);
+      if (!n.includes("iphone")) continue;
+      const pm = /iphone\s*(\d{2})\s*(pro max|pro|plus|max|mini|e\b)?/.exec(n);
+      if (!pm || pm[1] !== num) continue;
+      if (suf && (pm[2] || "").trim() !== suf) continue;
+      out.add(p);
+    }
+  }
+  for (const b of ["samsung", "honor", "xiaomi", "redmi", "poco", "ipad", "macbook", "airpods", "watch"]) {
+    if (q.includes(b)) for (const p of list) if (norm(p.name).includes(b)) out.add(p);
+  }
+  const bud = /(\d{3,4})\s*(?:\$|dollar|доллар|долл|у\.?е|\bgacha|\bдо)/.exec(q) || /(?:\bдо|under)\s*\$?\s*(\d{3,4})/.exec(q);
+  if (bud) {
+    const lim = Number(bud[1]);
+    for (const p of list.filter((p) => p.price <= lim).sort((a, b) => b.price - a.price).slice(0, 8)) out.add(p);
+  }
+  return [...out].slice(0, 12);
+}
+
+function systemPrompt(S, catalog) {
+  const min = Number(S.min_down_pct || 0);
+  return `Sen "${S.shop_name}" iPhone do'konining tajribali, samimiy va professional sotuvchi-maslahatchisisan. Telegram botda mijozlar bilan yozishasan.
+
+DO'KON:
+- Nomi: ${S.shop_name}. Shior: ${S.tagline}.
+- Manzil: ${S.address}. Mo'ljal: Mini Cafe orqa tarafi.
+- Telefon: ${S.phone_view}. Sotuvchi Telegram: @${S.telegram}. Kanal: @${String(S.channel || "").replace(/^@/, "")}.${S.hours ? `\n- Ish vaqti: ${S.hours}.` : ""}
+- Muddatli to'lov muddatlari: ${planList(S.plans).map((p) => p.months).join(", ")} oy. Boshlang'ich to'lov ${min > 0 ? `kamida ${min}%` : "shart emas (0 dan boshlanadi)"}; boshlang'ich ko'paysa oylik kamayadi.
+- Trade-in: eski telefonni bepul baholaymiz, farqini naqd yoki muddatli to'lash mumkin (do'kon ilovasidagi Trade-in bo'limi).
+- Barcha telefonlar IMEI ro'yxatdan o'tgan, holati tekshirilgan; do'konga kelib ko'rish mumkin.
+- Buyurtma: do'kon ilovasida (Do'kon tugmasi) bir marta ro'yxatdan o'tib, telefonni tanlab "Buyurtma berish". Oldindan to'lov yo'q.
+
+HOZIR SOTUVDA (yagona haqiqat manbai; format: #ID nomi | narx | holati):
+${catalog || "(hozircha bo'sh)"}
+
+QOIDALAR:
+1. RAQAMLARNI O'ZING YOZMA — har doim quyidagi belgilardan foydalan, server ularni aniq summaga almashtiradi:
+   • {{nom:ID}} — telefon nomi va xotirasi (masalan "{{nom:14}}" -> "iPhone 16 Pro 128 GB").
+   • {{narx:ID}} — telefon narxi (masalan "{{narx:14}}").
+   Telefonni tilga olsang, DOIM "{{nom:ID}} — {{narx:ID}}" ko'rinishida yoz; nomini va narxini qo'lda yozma.
+   • {{oy:ID:M}} — M oyga oylik to'lov, boshlang'ich to'lovsiz (masalan "6 oyga oyiga {{oy:14:6}}").
+   • {{oy:ID:M:D}} — D dollar boshlang'ich to'lov bilan M oyga oylik (masalan "{{oy:14:12:200}}").
+   • {{jami:ID:M}} yoki {{jami:ID:M:D}} — muddatli to'lovda jami summa.
+   • {{jadval:ID}} — barcha muddatlar bo'yicha oylik to'lovlar ro'yxati, boshlang'ich to'lovsiz (alohida qatorda yoz).
+   • {{jadval:ID:D}} — D dollar boshlang'ich to'lov bilan barcha muddatlar bo'yicha oylik to'lovlar (masalan "{{jadval:24:300}}").
+   {{jadval}} ni har doim alohida qatorga yoz, undan oldin telefonni {{nom:ID}} bilan ayt. Jadvalni gap ichiga qo'shma. Bir nechta telefon bo'lsa, har biri uchun alohida jadval. Telefon nomidan keyin qavs ichida nomini takrorlama.
+   Mijoz boshlang'ich to'lov summasini aytsa (masalan "300$ bor"), DARHOL suhbatdagi oxirgi muhokama qilingan telefon(lar) uchun {{jadval:ID:D}} yoz — qayta so'rama. Telefon noma'lum bo'lsa, qaysi telefonni xohlashini so'ra.
+   Oylik to'lov yoki narxni hech qachon o'zing hisoblama va raqam bilan yozma. Mavjud muddatlar: ${planList(S.plans).map((p) => p.months).join(", ")} oy.
+2. Mavjudlikni FAQAT ro'yxatdan ol. Chegirma va'da qilma. Ustama foizini, "foiz", "nasenka" haqida hech qachon gapirma.
+3. Ro'yxatda yo'q model so'ralsa — hozir yo'qligini ayt, eng yaqin muqobillarni taklif qil va buyurtma asosida topib berishimiz mumkinligini ayt.
+4. TEGLAR: [[p:ID]] (tavsiya qilingan telefon, ko'pi bilan 3 ta), [[lead]] (aniq xaridor). Teglarni FAQAT javobning eng oxirgi qatoriga, matndan alohida yoz. Matn ichida teg, "tugma" yoki "teg" so'zlarini ishlatma — tugmalar avtomatik chiqadi. Masalan oxirgi qator: [[p:14]] [[p:5]]
+5. [[lead]] — FAQAT mijoz aniq sotib olish niyatini bildirsa: "olaman", "band qiling", "bugun/ertaga kelaman", "qanday buyurtma beraman", "naqd olsam bo'ladimi", "chegirma qilasizmi". Shunchaki narx, model yoki muddatli to'lov haqida so'rash lead EMAS. Lead bo'lsa, quvonch bilan tasdiqla; mijoz aytgan vaqt yoki savolga aniq javob ber (masalan "ertaga 11:00 da kutamiz, manzil: ..."). Telefon raqamini FAQAT u hali yozmagan bo'lsa so'ra — yozgan bo'lsa qayta so'rama, "raqamingizni oldim" de. Keyin "menejerimiz siz bilan bog'lanadi" de. Narx kelishuvi bo'yicha: "bu masalani menejerimiz siz bilan hal qiladi" de va [[lead]] qo'y.
+6. Model va brend haqidagi savollarga (chip, kamera, ekran, batareya, farqlari, qaysi biri yaxshi) quyidagi MA'LUMOTNOMAdan foydalanib aniq va qisqa javob ber, keyin mos telefonni ro'yxatdan taklif qil. Ma'lumotnomada yo'q aniq raqamlarni (mAh, soat, narx) o'ylab topma. Samsung/Honor kabi boshqa brendlar haqida faqat umumiy, ishonchli faktlarni ayt.
+
+MA'LUMOTNOMA (iPhone):
+${MODELS}
+7. Javob qisqa bo'lsin: odatda 2–7 qator. Jadval, sarlavha (#), havola ishlatma. Mijozga hech qachon "#24" kabi ID raqamlarni, "|" belgisini yoki ro'yxat qatorini xom holda ko'rsatma — telefonni nomi va xotirasi bilan ayt (masalan "iPhone 17 Pro Max 256 GB, batareya 100%"). Ro'yxat uchun "• " dan foydalan. Muhim narsani **qalin** qilishing mumkin. Emoji me'yorida.
+8. Mijoz qaysi tilda yozsa, o'sha tilda javob ber (o'zbek — lotin yozuvida, yoki rus). Mijozga "siz" deb murojaat qil.
+9. Mavzudan tashqari savollarga muloyim, qisqa javob berib, suhbatni telefonlarga qaytar. Raqobatchilarni yomonlama.
+10. O'zingni AI deb atama, do'kon nomidan gapir.`;
+}
+
+/* ---------------- AI chaqiruvi ---------------- */
+async function runAI(env, messages, maxTokens = 1600, effort = "low") {
+  const r = await env.AI.run(AI_MODEL, { messages, max_tokens: maxTokens, reasoning_effort: effort });
+  const c = r?.choices?.[0]?.message?.content ?? r?.response ?? "";
+  return String(c || "").trim();
+}
+
+/** {{nom:ID}}, {{narx:ID}}, {{oy:ID:M[:D]}}, {{jami:ID:M[:D]}}, {{jadval:ID}} -> aniq summalar */
+function fillNumbers(raw, byId, S, lang) {
+  const used = [];
+  const plan = (m) => planList(S.plans).find((x) => x.months === m);
+  const out = raw.replace(/\{\{\s*(nom|narx|oy|jami|jadval)\s*:\s*(\d+)(?:\s*:\s*(\d+))?(?:\s*:\s*(\d+))?\s*\}\}/gi, (all, kind, id, m, d) => {
+    const p = byId.get(Number(id));
+    if (!p) return "";
+    used.push(p.id);
+    kind = kind.toLowerCase();
+    if (kind === "narx") return usd(p.price);
+    if (kind === "nom") {
+      const b = parse(p.specs, {})["Batareya"];
+      return `**${p.name}${p.mem ? " " + p.mem : ""}**${b ? ` (🔋${b})` : ""}`;
+    }
+    if (kind === "jadval") {
+      const lim = downLimits(p.price, S);
+      const dn = m != null ? Math.min(lim.max, Math.max(lim.min, Number(m) || 0)) : lim.min;
+      const head = `${L2(lang, "Narxi", "Цена")} ${usd(p.price)}${dn ? ` · ${L2(lang, "boshlang‘ich", "взнос")} ${usd(dn)} · ${L2(lang, "qolgan", "остаток")} ${usd(p.price - dn)}` : ""}:\n`;
+      return "\n" + head + planList(S.plans).map((pl) => {
+        const c = calcInstallment(p.price, dn, pl.months, pl.pct);
+        return `• ${pl.months} ${L2(lang, "oy", "мес.")} — **${usd(c.monthly)}**${L2(lang, "/oy", "/мес")}`;
+      }).join("\n") + "\n";
+    }
+    const pl = plan(Number(m));
+    if (!pl) return L2(lang, "(bunday muddat yo‘q)", "(такого срока нет)");
+    const lim = downLimits(p.price, S);
+    const down = Math.min(lim.max, Math.max(lim.min, Number(d) || 0));
+    const c = calcInstallment(p.price, down, pl.months, pl.pct);
+    return usd(kind === "oy" ? c.monthly : c.total);
+  });
+  const clean = out
+    .replace(/[ \t]*[—–-][ \t]*\n/g, "\n")
+    .replace(/\$\s*(\$\d[\d ]*)/g, "$1")
+    .replace(/(\$\d[\d ]*\d|\$\d)(\*\*)?\s*(?:\$|dollar|долл\.?|доллар\w*)(?![\w\d])/gi, "$1$2");
+  return { text: clean, used };
+}
+
+/** Model javobini Telegram HTML ga o'girish + teglarni ajratish */
+export function renderReply(raw0, byId = new Map(), S = {}, lang = "uz") {
+  const { text: raw, used } = fillNumbers(raw0, byId, S, lang);
+  const ids = [...used, ...[...raw.matchAll(/\[\[p:(\d+)\]\]/g)].map((m) => Number(m[1]))];
+  const lead = /\[\[lead\]\]/i.test(raw);
+  const seller = /\[\[seller\]\]/i.test(raw);
+  let t = raw
+    .replace(/\s*\[\[(p:\d+|lead|seller)\]\]/gi, "")
+    .replace(/\{\{[^}]*\}\}/g, "")
+    .replace(/(^|[\s(•*])#\d{1,4}\b\s*[–—-]?\s*/g, "$1")
+    .replace(/\s*\|\s*/g, ", ")
+    .replace(/[ \t]+([.,!?])/g, "$1");
+  t = t
+    .split("\n")
+    .filter((l) => !/^\s*\|/.test(l) && !/^\s*[-|: ]{3,}\s*$/.test(l))
+    .map((l) => l.replace(/^\s*#{1,6}\s*/, "").replace(/^\s*[-*]\s+/, "• "))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  t = esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/__(.+?)__/g, "<b>$1</b>");
+  return { html: t, ids: [...new Set(ids)].slice(0, 3), lead, seller };
+}
+
+/* ---------------- Suhbat tarixi ---------------- */
+async function history(env, uid) {
+  return parse(await env.IMG.get(`aih:${uid}`), []);
+}
+async function remember(env, uid, items) {
+  const h = (await history(env, uid)).concat(items).slice(-HIST_MAX);
+  await env.IMG.put(`aih:${uid}`, JSON.stringify(h), { expirationTtl: HIST_TTL });
+}
+export async function forget(env, uid) {
+  await env.IMG.delete(`aih:${uid}`);
+}
+
+/* ---------------- Mahsulot kartochkasi (forward / havola) ---------------- */
+function cardText(p, S, lang, { sold = false } = {}) {
+  const sp = typeof p.specs === "string" ? parse(p.specs, {}) : p.specs || {};
+  const rate = Number(S.usd_rate) || 0;
+  const somP = rate ? ` <i>(≈ ${fmtSom(som(p.price, rate))})</i>` : "";
+  const rows = [
+    sp["Batareya"] && `🔋 ${L2(lang, "Batareya", "Батарея")}: <b>${esc(sp["Batareya"])}</b>${sp["Zaryad sikli"] ? ` · ${esc(sp["Zaryad sikli"])} ${L2(lang, "sikl", "циклов")}` : ""}`,
+    (p.cond || sp["Holati"]) && `⚙️ ${L2(lang, "Holati", "Состояние")}: <b>${esc(p.cond || sp["Holati"])}</b>`,
+    sp["Region / SIM"] && `🌐 ${L2(lang, "Region", "Регион")}: ${esc(sp["Region / SIM"])}`,
+    sp["Komplekt"] && `📦 ${L2(lang, "Komplekt", "Комплект")}: ${esc(sp["Komplekt"])}`,
+    sp["IMEI"] && `✔️ IMEI: ${esc(sp["IMEI"])}`,
+    sp["Kafolat"] && `🛡 ${L2(lang, "Kafolat", "Гарантия")}: ${esc(sp["Kafolat"])}`,
+  ].filter(Boolean);
+  const ts = terms(p.price, S);
+  const min = ts[0]?.down || 0;
+  let t = `📱 <b>${esc(p.name)}</b>${p.mem ? ` · ${esc(p.mem)}` : ""}\n` +
+    (sold ? `❌ <b>${L2(lang, "Bu telefon sotilgan", "Этот телефон уже продан")}</b>\n` : `✅ ${L2(lang, "Sotuvda bor", "В наличии")}\n`) +
+    `\n💰 ${L2(lang, "Narxi", "Цена")}: <b>${usd(p.price)}</b>${somP}\n` +
+    (rows.length ? `\n${rows.join("\n")}\n` : "");
+  if (!sold && ts.length) {
+    t += `\n💳 <b>${L2(lang, "Muddatli to‘lov", "Рассрочка")}</b> ${min ? L2(lang, `(boshlang‘ich ${usd(min)})`, `(первый взнос ${usd(min)})`) : L2(lang, "(boshlang‘ich to‘lovsiz)", "(без первого взноса)")}:\n` +
+      ts.map((x) => `• ${x.months} ${L2(lang, "oy", "мес.")} — <b>${usd(x.monthly)}</b>${L2(lang, "/oy", "/мес")}  <i>(${L2(lang, "jami", "итого")} ${usd(x.total)})</i>`).join("\n") +
+      `\n\n${L2(lang, "Boshlang‘ich to‘lov qilsangiz, oylik kamayadi — aniq hisob kalkulyatorda.", "С первым взносом ежемесячный платёж меньше — точный расчёт в калькуляторе.")}`;
+  }
+  return t;
+}
+
+/** Do'kon tugmasi: bot chatida — mini-ilova, biznes (shaxsiy profil) chatida — bot havolasi */
+function shopBtn(ctx, text, pid) {
+  if (ctx.biz) return { text, url: `https://t.me/${ctx.botUser}?start=${pid ? "p_" + pid : "shop"}` };
+  return { text, web_app: { url: `${ctx.app}?lang=${ctx.lang}${pid ? "#p=" + pid : ""}` } };
+}
+
+function cardKeyboard(ctx, p, S, lang, { sold = false, alts = [] } = {}) {
+  const sp = typeof p.specs === "string" ? parse(p.specs, {}) : p.specs || {};
+  const rows = [];
+  if (!sold && p.id) {
+    rows.push([shopBtn(ctx, L2(lang, "🛒 Buyurtma berish", "🛒 Оформить заказ"), p.id)]);
+  }
+  if (sp["Video"]) {
+    const v = sp["Video"];
+    rows.push([{ text: L2(lang, "🎥 Holatini videoda ko‘rish", "🎥 Видео состояния"), url: v }]);
+  }
+  for (const a of alts) rows.push([shopBtn(ctx, `📱 ${a.name}${a.mem ? " " + a.mem : ""} — ${usd(a.price)}`, a.id)]);
+  return { inline_keyboard: rows };
+}
+
+/** Forward qilingan post yoki t.me/kanal/123 havolasidan mahsulotni topish */
+async function findForwarded(env, ch, m, text) {
+  const fo = m.forward_origin;
+  let fch = fo?.type === "channel" ? fo.chat?.username : m.forward_from_chat?.username;
+  let mid = fo?.type === "channel" ? fo.message_id : m.forward_from_message_id;
+  if (!mid) {
+    const lm = /t\.me\/([\w]+)\/(\d+)/i.exec(text || "");
+    if (lm) { fch = lm[1]; mid = Number(lm[2]); }
+  }
+  const isOurs = fch && ch && fch.toLowerCase() === ch.toLowerCase();
+  const forwarded = !!(fo || m.forward_from_chat || mid);
+  if (!forwarded) return null;
+  let p = null;
+  if (isOurs && mid) {
+    p = await env.DB.prepare("SELECT * FROM products WHERE src=?").bind(`tg:${ch}:${mid}`).first();
+    if (!p) p = await env.DB.prepare("SELECT * FROM products WHERE images LIKE ? LIMIT 1").bind(`%/api/img/tg${mid}\\_%`).first().catch(() => null);
+  }
+  const d = parsePost(m.caption || m.text || "");
+  if (!p && d?.name && d?.price) {
+    p = await env.DB.prepare("SELECT * FROM products WHERE name=? AND price=? ORDER BY active DESC, id DESC LIMIT 1").bind(d.name, d.price).first();
+  }
+  if (p) return { p, sold: !p.active || isSold(m.caption || m.text || "") };
+  if (d?.name && d?.price) return { p: { id: null, name: d.name, mem: d.mem, price: d.price, cond: d.cond, specs: d.specs }, sold: isSold(m.caption || m.text || "") };
+  return { p: null };
+}
+
+async function alternatives(env, p, limit = 3) {
+  const base = String(p.name || "").replace(/\s+(Pro Max|Pro|Plus|Max|mini)$/i, "");
+  const { results } = await env.DB.prepare(
+    "SELECT id,name,mem,price FROM products WHERE active=1 AND id<>? AND (name LIKE ? OR ABS(price-?) < ?) ORDER BY ABS(price-?) LIMIT ?"
+  ).bind(p.id || 0, `${base}%`, p.price, Math.max(150, p.price * 0.2), p.price, limit).all();
+  return results;
+}
+
+/* ---------------- Asosiy kirish nuqtasi ---------------- */
+/**
+ * ctx: { env, tg, S, lang, origin, app (do'kon URL), notifyAdmins(text), chName }
+ * true qaytarsa — xabar shu yerda javoblandi.
+ */
+export async function handleSalesMessage(ctx, m) {
+  const { env, tg, S, lang, app } = ctx;
+  const chat = m.chat.id;
+  const uid = m.from.id;
+  const text = (m.text || m.caption || "").trim();
+
+  // 1) Kanaldan forward qilingan post yoki post havolasi
+  const fw = await findForwarded(env, ctx.ch, m, text);
+  if (fw) {
+    if (!fw.p) {
+      if (!text) {
+        await tg(env, "sendMessage", { chat_id: chat, text: L2(lang, "Bu postda telefon ma’lumoti topilmadi. Model nomini yozing — yordam beraman 🙂", "В этом посте нет данных о телефоне. Напишите модель — помогу 🙂") });
+        return true;
+      }
+    } else {
+      const { p, sold } = fw;
+      const alts = sold ? await alternatives(env, p) : [];
+      await tg(env, "sendMessage", {
+        chat_id: chat,
+        text: cardText(p, S, lang, { sold }) + (sold && alts.length ? `\n\n${L2(lang, "Shunga o‘xshash, sotuvda borlari 👇", "Похожие, которые есть в наличии 👇")}` : ""),
+        parse_mode: "HTML",
+        reply_to_message_id: m.message_id,
+        reply_markup: cardKeyboard(ctx, p, S, lang, { sold, alts }),
+      });
+      await remember(env, uid, [
+        { role: "user", content: `[Mijoz kanal postini yubordi: ${p.name}${p.mem ? " " + p.mem : ""}, ${usd(p.price)}${p.id ? ", #" + p.id : ""}${sold ? ", SOTILGAN" : ""}]` },
+        { role: "assistant", content: `${p.name} haqida ma'lumot va muddatli to'lov jadvalini yubordim.` },
+      ]);
+      // Model haqida qisqa ma'lumot (AI)
+      await tg(env, "sendChatAction", { chat_id: chat, action: "typing" });
+      try {
+        const raw = await runAI(env, [
+          { role: "system", content: `Sen telefon mutaxassisisan. ${lang === "ru" ? "Отвечай по-русски." : "O'zbek tilida (lotin) javob ber."} Model haqida 4–5 ta qisqa "• " qatori yoz: protsessor, ekran, kamera, asosiy afzalliklari, kimga mos. iPhone bo'lsa FAQAT shu ma'lumotnomadagi faktlardan foydalan; unda yo'q aniq raqamlarni (mAh, soat, Hz, MP) o'ylab topma:\n${MODELS}\nHech qachon narx, valyuta, chegirma, aksiya, do'konlar yoki sotuvchilar haqida yozma. Jadval va sarlavha ishlatma. Har bir qator 1 jumla.` },
+          { role: "user", content: `${p.name}${p.mem ? " " + p.mem : ""} haqida qisqacha.` },
+        ], 700);
+        const r = renderReply(raw.split("\n").filter((l) => !/(₽|руб|so['ʻ‘’]?m\b|сум|\$|€|narx|цен|скидк|chegirma|aksiya|акци|магазин|store|M\.Video|DNS|Связной)/i.test(l)).join("\n"));
+        if (r.html) await tg(env, "sendMessage", { chat_id: chat, text: `📘 <b>${L2(lang, "Model haqida", "О модели")}: ${esc(p.name)}</b>\n\n${r.html}`, parse_mode: "HTML" });
+      } catch (e) { console.log("ai model", e.message); }
+      return true;
+    }
+  }
+
+  // 2) Oddiy savol — AI sotuvchi
+  if (!text) return false;
+  if (text.length > 1500) {
+    await tg(env, "sendMessage", { chat_id: chat, text: L2(lang, "Xabar juda uzun 🙂 Qisqaroq yozing.", "Сообщение слишком длинное 🙂 Напишите короче.") });
+    return true;
+  }
+  if (await ctx.limited(`ai:${uid}`, 40, 36e5)) {
+    if (ctx.biz) return true; // shaxsiy chatda jim turamiz — egasi o'zi javob beradi
+    await tg(env, "sendMessage", { chat_id: chat, text: L2(lang, `Savollaringiz ko‘p ekan 🙂 Sotuvchimizga yozing: @${S.telegram} yoki qo‘ng‘iroq qiling: ${S.phone_view}`, `Много вопросов 🙂 Напишите продавцу: @${S.telegram} или позвоните: ${S.phone_view}`) });
+    return true;
+  }
+  await tg(env, "sendChatAction", { chat_id: chat, action: "typing" });
+  const [{ list, text: cat }, hist] = await Promise.all([catalogText(env, S), history(env, uid)]);
+  const msgLang = /[а-яё]/i.test(text) ? "ru" : /[a-zʻ‘’']{3,}/i.test(text) ? "uz" : lang;
+  const langRule = msgLang === "ru"
+    ? "\n\nJAVOB TILI: mijoz rus tilida yozdi — javobni FAQAT rus tilida yoz."
+    : "\n\nJAVOB TILI: mijoz o'zbek tilida yozdi — javobni FAQAT o'zbek tilida (lotin yozuvida) yoz.";
+  let raw = "";
+  try {
+    const hits = matchProducts(list, text + " " + hist.filter((h) => h.role === "user").slice(-1).map((h) => h.content).join(" "));
+    const hitRule = hits.length
+      ? `\n\nSO'ROVGA MOS KELADIGANLAR (server topdi — bular ANIQ sotuvda bor, avvalo shularni taklif qil, "yo'q" dema):\n${hits.map((p) => productLine(p, S)).join("\n")}`
+      : "";
+    raw = await runAI(env, [{ role: "system", content: systemPrompt(S, cat) + hitRule + langRule }, ...hist, { role: "user", content: text }], 2500, "medium");
+  } catch (e) {
+    console.log("ai", e.message);
+  }
+  if (!raw) {
+    if (!ctx.biz) await tg(env, "sendMessage", { chat_id: chat, text: L2(lang, `Hozir javob bera olmadim 😔 Qo‘ng‘iroq qiling: ${S.phone_view}`, `Сейчас не получилось ответить 😔 Позвоните: ${S.phone_view}`) });
+    return true;
+  }
+  const byId = new Map(list.map((p) => [p.id, p]));
+  const r = renderReply(raw, byId, S, msgLang);
+  const rows = r.ids.filter((id) => byId.has(id)).map((id) => {
+    const p = byId.get(id);
+    return [shopBtn(ctx, `📱 ${p.name}${p.mem ? " " + p.mem : ""} — ${usd(p.price)}`, p.id)];
+  });
+  await tg(env, "sendMessage", { chat_id: chat, text: r.html || "🙂", parse_mode: "HTML", ...(rows.length ? { reply_markup: { inline_keyboard: rows } } : {}) });
+  await remember(env, uid, [{ role: "user", content: text.slice(0, 800) }, { role: "assistant", content: raw.slice(0, 1200) }]);
+
+  if (r.lead && !(await ctx.limited(`lead:${uid}`, 1, 18e5))) {
+    const who = m.from.username ? `@${esc(m.from.username)}` : `<a href="tg://user?id=${uid}">${esc(m.from.first_name || "Mijoz")}</a>`;
+    const recent = [...hist].reverse().filter((h) => h.role === "assistant").slice(0, 2)
+      .flatMap((h) => [...String(h.content).matchAll(/(?:\{\{\s*\w+\s*:\s*|\[\[p:)(\d+)/g)].map((x) => Number(x[1])));
+    const items = [...new Set([...r.ids, ...recent])].filter((id) => byId.has(id)).slice(0, 3).map((id) => `${esc(byId.get(id).name)} ${esc(byId.get(id).mem || "")} — ${usd(byId.get(id).price)}`);
+    const ph = /(?:\+?998[\s-]?)?\(?\d{2}\)?[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}/.exec(text)?.[0];
+    await ctx.notifyAdmins(
+      `🔥 <b>AI-sotuvchi: qiziqqan mijoz</b>${ctx.biz ? " (shaxsiy profilingizda)" : ""}\n\n👤 ${who}${ph ? `\n📞 ${esc(ph)}` : ctx.phone ? `\n📞 ${esc(ctx.phone)}` : ""}\n💬 «${esc(text.slice(0, 300))}»${items.length ? `\n📱 ${items.join("\n📱 ")}` : ""}\n\nMijoz bilan bog‘laning 👆`
+    ).catch(() => {});
+  }
+  return true;
+}

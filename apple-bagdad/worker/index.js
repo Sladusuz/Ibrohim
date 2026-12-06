@@ -2,6 +2,7 @@
 import { calcInstallment, planList, downLimits, DEFAULT_PLANS, usd } from "../public/js/calc.js";
 import { parsePost, isSold } from "../public/js/parse.js";
 import STATIC from "./static-gen.js";
+import { handleSalesMessage, forget as forgetAI } from "./sales.js";
 
 const bin = {};
 function serveStatic(req) {
@@ -1007,6 +1008,7 @@ const WELCOME = {
     `✓ Qulay usullarda muddatli toʻlov\n\n` +
     `Barcha xizmatlar aynan <b>${n}</b> doʻkonida.\n` +
     `Sifatli xizmatdan siz ham foydalaning!\n\n` +
+    `💬 Savolingiz bo‘lsa, shu yerga yozing yoki kanaldagi postni yuboring — narxi va muddatli to‘lovini darhol aytaman.\n\n` +
     `Katalogni ochish uchun pastdagi tugmani bosing 👇\n\n` +
     `📍 Mini Cafe orqa tarafi, Apple Bagdad doʻkoni\n` +
     `📞 ${esc(S.phone_view)}`,
@@ -1020,6 +1022,7 @@ const WELCOME = {
     `✓ Удобная рассрочка\n\n` +
     `Все услуги — именно в магазине <b>${n}</b>.\n` +
     `Воспользуйтесь качественным сервисом и вы!\n\n` +
+    `💬 Есть вопрос? Напишите сюда или перешлите пост из канала — сразу скажу цену и рассрочку.\n\n` +
     `Нажмите кнопку ниже, чтобы открыть каталог 👇\n\n` +
     `📍 За Mini Cafe, магазин Apple Bagdad\n` +
     `📞 ${esc(S.phone_view)}`,
@@ -1048,8 +1051,60 @@ async function sendWelcome(env, origin, S, chat, from, lang) {
   if (!r.ok) await tg(env, "sendMessage", { chat_id: chat, text: caption, parse_mode: "HTML", reply_markup: kb });
 }
 
+/* ---------------- Telegram Business: AI egasining shaxsiy profilida ---------------- */
+const BIZ_PAUSE = 2 * 3600; // egasi o'zi yozsa — shu chatda AI 2 soat jim turadi
+async function handleBusiness(env, u, origin, S) {
+  if (u.business_connection) {
+    const c = u.business_connection;
+    const canReply = c.rights ? !!c.rights.can_reply : !!c.can_reply;
+    await env.IMG.put(`biz:${c.id}`, JSON.stringify({ user_id: c.user.id, chat: c.user_chat_id, enabled: !!c.is_enabled, can_reply: canReply }));
+    const name = esc([c.user.first_name, c.user.last_name].filter(Boolean).join(" "));
+    const text = !c.is_enabled
+      ? `⏸ <b>AI-sotuvchi profilingizdan uzildi.</b>\nMijozlarga endi o‘zingiz javob berasiz.`
+      : canReply
+        ? `✅ <b>AI-sotuvchi profilingizga ulandi, ${name}!</b>\n\nEndi mijozlar sizga yozsa, AI sizning nomingizdan javob beradi: telefonlar, narxlar, muddatli to‘lov hisobi.\n\n• Chatga o‘zingiz yozsangiz — AI o‘sha chatda 2 soat jim turadi.\n• Xarid qilmoqchi mijoz bo‘lsa — shu yerga 🔥 xabar keladi.\n• Vaqtincha o‘chirish: /ai_off, yoqish: /ai_on`
+        : `⚠️ Bot profilingizga ulandi, lekin <b>«Xabarlarga javob berish»</b> ruxsati yoqilmagan.\nTelegram → Sozlamalar → Telegram Business → Chat-botlar → ruxsatni yoqing.`;
+    await tg(env, "sendMessage", { chat_id: c.user_chat_id, text, parse_mode: "HTML" });
+    return;
+  }
+  const m = u.business_message;
+  if (!m || !m.business_connection_id || m.chat?.type !== "private") return;
+  const conn = parse(await env.IMG.get(`biz:${m.business_connection_id}`), null);
+  if (!conn || !conn.enabled || !conn.can_reply) return;
+  if (m.sender_business_bot) return; // botning o'z javobi
+  const pauseKey = `bizp:${m.business_connection_id}:${m.chat.id}`;
+  if (m.from?.id === conn.user_id) {
+    // Egasi o'zi yozdi — AI bu chatda jim turadi
+    await env.IMG.put(pauseKey, "1", { expirationTtl: BIZ_PAUSE });
+    return;
+  }
+  if (m.from?.is_bot) return;
+  if (await env.IMG.get("bizoff")) return;
+  if (await env.IMG.get(pauseKey)) return;
+  const bc = m.business_connection_id;
+  const btg = (e, method, body) => tg(e, method, { ...body, business_connection_id: bc });
+  const lang = /[а-яё]/i.test(m.text || m.caption || "") ? "ru" : await userLang(env, m.from);
+  const me = await getCustomer(env, m.from.id).catch(() => null);
+  const ctx = {
+    env, tg: btg, S, lang,
+    biz: true,
+    botUser: await botUsername(env),
+    app: appUrl(env, origin),
+    ch: chName(S),
+    phone: me?.phone_view,
+    notifyAdmins: (x) => notifyAdmins(env, x),
+    limited: async (k, max, win) => {
+      const l = await rateLimited(env, k, max, win);
+      await bump(env, k, false, win);
+      return l;
+    },
+  };
+  await handleSalesMessage(ctx, m).catch((e) => console.log("biz sales", e.message));
+}
+
 async function handleUpdate(env, u, origin) {
   const S = await getSettings(env);
+  if (u.business_connection || u.business_message) return handleBusiness(env, u, origin, S);
   if (u.callback_query) {
     const cq = u.callback_query;
     const lm = /^l:(uz|ru)$/.exec(cq.data || "");
@@ -1105,6 +1160,15 @@ async function handleUpdate(env, u, origin) {
       reply_markup: { inline_keyboard: [[{ text: "⚙️ Admin panel", web_app: { url: appUrl(env, origin) + "admin.html" } }]] },
     });
   }
+  if (t.startsWith("/ai_off") || t.startsWith("/ai_on")) {
+    const a = await env.DB.prepare("SELECT 1 FROM admins WHERE tg_id=?").bind(m.from.id).first();
+    if (a) {
+      const off = t.startsWith("/ai_off");
+      if (off) await env.IMG.put("bizoff", "1");
+      else await env.IMG.delete("bizoff");
+      return tg(env, "sendMessage", { chat_id: chat, text: off ? "⏸ AI-sotuvchi shaxsiy profilingizda vaqtincha o‘chirildi. Yoqish: /ai_on" : "▶️ AI-sotuvchi shaxsiy profilingizda yana ishlayapti." });
+    }
+  }
   if (t.startsWith("/hisobot") || t.startsWith("/panel")) {
     const a = await env.DB.prepare("SELECT 1 FROM admins WHERE tg_id=?").bind(m.from.id).first();
     if (a && t.startsWith("/hisobot")) return tg(env, "sendMessage", { chat_id: chat, text: await weeklyReport(env), parse_mode: "HTML" });
@@ -1134,6 +1198,26 @@ async function handleUpdate(env, u, origin) {
       return;
     }
   }
+  // AI sotuvchi: oddiy savollar va kanaldan forward qilingan postlar
+  if (!t.startsWith("/") && (t || m.caption || m.forward_origin || m.forward_from_chat)) {
+    const me = await getCustomer(env, m.from.id).catch(() => null);
+    const ctx = {
+      env, tg, S, lang,
+      botUser: await botUsername(env),
+      app: appUrl(env, origin),
+      ch: chName(S),
+      phone: me?.phone_view,
+      notifyAdmins: (x) => notifyAdmins(env, x),
+      limited: async (k, max, win) => {
+        const l = await rateLimited(env, k, max, win);
+        await bump(env, k, false, win);
+        return l;
+      },
+    };
+    const done = await handleSalesMessage(ctx, m).catch((e) => (console.log("sales", e.message), false));
+    if (done) return;
+  }
+  if (t.startsWith("/start")) await forgetAI(env, m.from.id).catch(() => {});
   await sendWelcome(env, origin, S, chat, m.from, lang);
 }
 
@@ -1142,7 +1226,7 @@ async function setupBot(env, origin) {
   const secret = (await sha(env.BOT_TOKEN + ":wh")).slice(0, 24);
   const name = bold(S.shop_name);
   const out = {};
-  out.webhook = await tg(env, "setWebhook", { url: `${origin}/api/tg/webhook/${secret}`, allowed_updates: ["message", "callback_query", "channel_post", "edited_channel_post"] });
+  out.webhook = await tg(env, "setWebhook", { url: `${origin}/api/tg/webhook/${secret}`, allowed_updates: ["message", "callback_query", "channel_post", "edited_channel_post", "business_connection", "business_message"] });
   out.menu = await tg(env, "setChatMenuButton", { menu_button: { type: "web_app", text: "Do‘kon", web_app: { url: appUrl(env, origin) } } });
   const cmds = (lg) => [
     { command: "start", description: L(lg, "Do‘konni ochish") },
