@@ -269,7 +269,11 @@ function parseChannelPage(html) {
           .replace(/<[^>]+>/g, "")
           .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&")
       : "";
-    const photos = [...p.matchAll(/tgme_widget_message_photo_wrap[^"]*"[^>]*background-image:url\('([^']+)'\)/g)].map((m) => ({ url: m[1] }));
+    const photos = [...p.matchAll(/tgme_widget_message_photo_wrap\s*(\d*)[^"]*"([^>]*)background-image:url\('([^']+)'\)/g)].map((m) => ({
+      url: m[3],
+      pid: m[1] || null,
+      mid: Number(/href="[^"]*\/(\d+)"/.exec(m[2])?.[1]) || null,
+    }));
     const dt = /datetime="([^"]+)"/.exec(p)?.[1];
     out.push({ id: Number(id), text, photos, date: dt ? Date.parse(dt) : Date.now() });
   }
@@ -297,6 +301,65 @@ async function storePhoto(env, ph, key) {
   }
 }
 
+/**
+ * Kanal sahifasidan (cron): post rasmlari almashtirilganini aniqlash.
+ * Har bir rasmning doimiy ID si (pid) bo'yicha imzo saqlanadi; o'zgarsa — rasmlar qayta yuklanadi.
+ * budget — bitta ishga tushishda nechta mahsulot rasmini yangilash mumkin (so'rovlar limiti uchun).
+ */
+async function syncScrapedPhotos(env, ch, post, prod, ctx) {
+  const photos = (post.photos || []).filter((x) => x.pid).slice(0, 10);
+  if (!photos.length) return false;
+  const sig = photos.map((x) => x.pid).join(",");
+  const k = `phs:${ch}:${post.id}`;
+  const old = await env.IMG.get(k);
+  if (old === sig) return false;
+  if (!old) { await env.IMG.put(k, sig); return false; } // birinchi marta — faqat eslab qolamiz
+  if (ctx && ctx.budget <= 0) return false; // keyingi safar
+  if (ctx) ctx.budget--;
+  const imgs = [];
+  for (const [i, ph] of photos.entries()) {
+    const u = await storePhoto(env, ph, `tg${ph.mid || post.id}_${i}_${ph.pid}`);
+    if (!u) return false; // to'liq yuklanmasa — eski rasmlar qoladi, keyingi safar qayta urinadi
+    imgs.push(u);
+  }
+  const prev = parse(prod.images, []);
+  await env.DB.prepare("UPDATE products SET images=? WHERE id=?").bind(JSON.stringify(imgs), prod.id).run();
+  await dropImages(env, prev.filter((u) => !imgs.includes(u) && /^\/api\/img\/tg\d+_/.test(u)));
+  await env.IMG.put(k, sig);
+  return true;
+}
+
+/** Webhook orqali (bot kanal admini): tahrirlangan postdagi rasm almashtirilgan bo'lsa — darhol yangilash */
+async function syncEditedPhoto(env, ch, msg) {
+  const ph = msg.photo?.length ? msg.photo[msg.photo.length - 1] : null;
+  if (!ph) return null;
+  const k = `phw:${ch}:${msg.message_id}`;
+  const known = await env.IMG.get(k);
+  if (known === ph.file_unique_id) return null;
+  const prod = await env.DB.prepare("SELECT id,name,images FROM products WHERE src=? OR (mgid IS NOT NULL AND mgid=?) ORDER BY id LIMIT 1")
+    .bind(`tg:${ch}:${msg.message_id}`, String(msg.media_group_id || "-"))
+    .first();
+  if (!prod) { await env.IMG.put(k, ph.file_unique_id); return null; }
+  const imgs = parse(prod.images, []);
+  const pre = `/api/img/tg${msg.message_id}_`;
+  let idx = imgs.findIndex((u) => u.startsWith(pre));
+  if (idx < 0) {
+    // Bu xabarning rasmi ro'yxatda yo'q: faqat rasm haqiqatan almashganini bilsak qo'shamiz
+    if (!known) { await env.IMG.put(k, ph.file_unique_id); return null; }
+    idx = msg.media_group_id ? imgs.length : 0;
+  }
+  const u = await storePhoto(env, { file_id: ph.file_id }, `tg${msg.message_id}_0_${ph.file_unique_id}`);
+  if (!u) return null;
+  const old = imgs[idx];
+  if (old === u) { await env.IMG.put(k, ph.file_unique_id); return null; }
+  imgs[idx] = u;
+  await env.DB.prepare("UPDATE products SET images=? WHERE id=?").bind(JSON.stringify(imgs.slice(0, 10)), prod.id).run();
+  if (old && /^\/api\/img\/tg\d+_/.test(old)) await dropImages(env, [old]);
+  await env.IMG.put(k, ph.file_unique_id);
+  await env.IMG.delete(`phs:${ch}:${msg.message_id}`); // cron imzoni qayta (jim) o'rganadi
+  return known ? prod.name : null;
+}
+
 async function silentAdminNote(env, text) {
   const { results } = await env.DB.prepare("SELECT tg_id FROM admins").all();
   await Promise.all(results.map((a) => tg(env, "sendMessage", { chat_id: a.tg_id, text, parse_mode: "HTML", disable_notification: true })));
@@ -307,13 +370,17 @@ async function silentAdminNote(env, text) {
  * post = { id, text, date, photos:[{url}|{file_id}], mgid }
  * Natija: "added" | "updated" | "sold" | "same" | "skip"
  */
-async function syncPost(env, ch, post, { notify = true } = {}) {
+async function syncPost(env, ch, post, { notify = true, ctx = null } = {}) {
   const src = `tg:${ch}:${post.id}`;
   const d = parsePost(post.text);
   const sold = isSold(post.text);
-  const ex = await env.DB.prepare("SELECT id,name,price,active,src_state FROM products WHERE src=?").bind(src).first();
+  const ex = await env.DB.prepare("SELECT id,name,price,active,src_state,images FROM products WHERE src=?").bind(src).first();
 
   if (ex) {
+    if (await syncScrapedPhotos(env, ch, post, ex, ctx).catch((e) => (console.log("photo", e.message), false))) {
+      if (notify) await silentAdminNote(env, `🖼 Kanal: <b>${esc(ex.name)}</b> rasmi yangilandi (botda ham almashtirildi).`);
+      if (ctx) ctx.photos = (ctx.photos || 0) + 1;
+    }
     if (!d || !d.price || !d.name) {
       // Post faqat "SOTILDI" deb tahrirlangan bo'lsa
       if (sold && ex.active) {
@@ -354,9 +421,10 @@ async function syncPost(env, ch, post, { notify = true } = {}) {
 
   const images = [];
   for (const [i, ph] of post.photos.slice(0, 6).entries()) {
-    const u = await storePhoto(env, ph, `tg${post.id}_${i}`);
+    const u = await storePhoto(env, ph, ph.pid ? `tg${ph.mid || post.id}_${i}_${ph.pid}` : `tg${post.id}_${i}`);
     if (u) images.push(u);
   }
+  if (post.photos.some((x) => x.pid)) await env.IMG.put(`phs:${ch}:${post.id}`, post.photos.filter((x) => x.pid).slice(0, 10).map((x) => x.pid).join(","));
   if (post.mgid) {
     const { results } = await env.DB.prepare("SELECT url FROM pending_media WHERE mgid=? ORDER BY ts").bind(post.mgid).all();
     images.push(...results.map((r) => r.url));
@@ -386,14 +454,18 @@ async function attachAlbumPhoto(env, post) {
   }
 }
 
-async function handleChannelPost(env, msg) {
+async function handleChannelPost(env, msg, edited = false) {
   const S = await getSettings(env);
   const ch = chName(S);
   if (!ch || (msg.chat?.username || "").toLowerCase() !== ch.toLowerCase()) return;
+  if (edited && msg.photo?.length) {
+    const nm = await syncEditedPhoto(env, ch, msg).catch((e) => (console.log("photo", e.message), null));
+    if (nm) await silentAdminNote(env, `🖼 Kanal: <b>${esc(nm)}</b> rasmi yangilandi (botda ham almashtirildi).`);
+  }
   const photo = msg.photo?.length ? [{ file_id: msg.photo[msg.photo.length - 1].file_id }] : [];
   const post = { id: msg.message_id, text: msg.caption || msg.text || "", date: (msg.date || Date.now() / 1e3) * 1e3, photos: photo, mgid: msg.media_group_id || null };
   if (!post.text.trim()) {
-    if (post.mgid && photo.length) await attachAlbumPhoto(env, post);
+    if (post.mgid && photo.length && !edited) await attachAlbumPhoto(env, post);
     return;
   }
   await syncPost(env, ch, post);
@@ -416,8 +488,9 @@ async function syncChannel(env, pages = 2, { notify = true } = {}) {
     url = `https://t.me/s/${ch}?before=${before}`;
   }
   const res = { added: 0, updated: 0, sold: 0, removed: 0, same: 0, scanned: posts.length };
+  const ctx = { budget: 3 };
   for (const p of posts.sort((a, b) => a.id - b.id)) {
-    const r = await syncPost(env, ch, p, { notify });
+    const r = await syncPost(env, ch, p, { notify, ctx });
     if (res[r] !== undefined) res[r]++;
   }
   // Kanaldan o'chirilgan postlar -> sotuvdan olinadi (faqat o'qilgan oraliq ichida)
@@ -435,7 +508,7 @@ async function syncChannel(env, pages = 2, { notify = true } = {}) {
     }
   }
   await env.DB.prepare("INSERT INTO settings(key,value) VALUES('last_sync',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
-    .bind(JSON.stringify({ at: Date.now(), ...res }))
+    .bind(JSON.stringify({ at: Date.now(), ...res, photos: ctx.photos || 0 }))
     .run();
   return res;
 }
@@ -965,7 +1038,7 @@ async function handleUpdate(env, u, origin) {
     } else await tg(env, "answerCallbackQuery", { callback_query_id: cq.id, text: m2 ? "Faqat adminlar uchun" : "" });
     return;
   }
-  if (u.channel_post || u.edited_channel_post) return handleChannelPost(env, u.channel_post || u.edited_channel_post);
+  if (u.channel_post || u.edited_channel_post) return handleChannelPost(env, u.channel_post || u.edited_channel_post, !!u.edited_channel_post);
   const m = u.message;
   if (!m) return;
   const chat = m.chat.id;
