@@ -367,11 +367,33 @@ async function alternatives(env, p, limit = 3) {
  * ctx: { env, tg, S, lang, origin, app (do'kon URL), notifyAdmins(text), chName }
  * true qaytarsa — xabar shu yerda javoblandi.
  */
+/* ---- Birinchi xabarga salomlashish ---- */
+const GREET = {
+  uz: "Assalomu alaykum! 🤝\n\n𝐀𝐏𝐏𝐋𝐄 𝐁𝐀𝐆𝐃𝐀𝐃 do‘koniga xush kelibsiz!\n\nSizga qanday yordam bera olamiz? 😊\n\nBiz bilan bog‘langaningizdan mamnunmiz! Sizga sifatli xizmat ko‘rsatishdan doimo xursandmiz.\n\n📩 Savollaringizni bemalol yo‘llashingiz mumkin",
+  ru: "Ассалому алейкум! 🤝\n\nДобро пожаловать в магазин 𝐀𝐏𝐏𝐋𝐄 𝐁𝐀𝐆𝐃𝐀𝐃!\n\nЧем можем помочь? 😊\n\nРады, что вы обратились к нам! Всегда с удовольствием окажем качественный сервис.\n\n📩 Смело задавайте свои вопросы",
+};
+const GREET_GAP = 24 * 3600; // 24 soat yozishmagan mijozga yana salom beriladi
+const greetKey = (biz, chat) => `greet:${biz ? "b" : "p"}:${chat}`;
+export async function markGreeted(env, chat, biz = false) {
+  await env.IMG.put(greetKey(biz, chat), "1", { expirationTtl: GREET_GAP });
+}
+const JUST_HELLO = /^(assalomu?\s*alaykum|assalom|salom|salam|hello|hi|hey|привет|здравствуй(те)?|добрый\s*(день|вечер|утро)|ассалом\w*|салом\w*)[\s!.,)👋🤝🙂😊]*$/i;
+
 export async function handleSalesMessage(ctx, m) {
   const { env, tg, S, lang, app } = ctx;
   const chat = m.chat.id;
   const uid = m.from.id;
   const text = (m.text || m.caption || "").trim();
+
+  // 0) Birinchi marta yozgan (yoki uzoq vaqt yozmagan) mijozga — salomlashish
+  const gk = greetKey(ctx.biz, chat);
+  const seen = await env.IMG.get(gk);
+  await env.IMG.put(gk, "1", { expirationTtl: GREET_GAP });
+  if (!seen) {
+    const gl = /[а-яё]/i.test(text) ? "ru" : lang;
+    await tg(env, "sendMessage", { chat_id: chat, text: GREET[gl] || GREET.uz });
+    if (!text || JUST_HELLO.test(text)) return true; // faqat salom yozgan bo'lsa — shu yetarli
+  }
 
   // 1) Kanaldan forward qilingan post yoki post havolasi
   const fw = await findForwarded(env, ctx.ch, m, text);

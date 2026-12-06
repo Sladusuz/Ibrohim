@@ -2,7 +2,7 @@
 import { calcInstallment, planList, downLimits, DEFAULT_PLANS, usd } from "../public/js/calc.js";
 import { parsePost, isSold } from "../public/js/parse.js";
 import STATIC from "./static-gen.js";
-import { handleSalesMessage, forget as forgetAI, usdRate } from "./sales.js";
+import { handleSalesMessage, forget as forgetAI, usdRate, markGreeted } from "./sales.js";
 
 const bin = {};
 function serveStatic(req) {
@@ -1327,7 +1327,10 @@ async function handleUpdate(env, u, origin) {
     const done = await handleSalesMessage(ctx, m).catch((e) => (console.log("sales", e.message), false));
     if (done) return;
   }
-  if (t.startsWith("/start")) await forgetAI(env, m.from.id).catch(() => {});
+  if (t.startsWith("/start")) {
+    await forgetAI(env, m.from.id).catch(() => {});
+    await markGreeted(env, chat).catch(() => {}); // /start da xush kelibsiz matni bor — qayta salom bermaymiz
+  }
   await sendWelcome(env, origin, S, chat, m.from, lang);
 }
 
