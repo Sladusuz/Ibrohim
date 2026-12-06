@@ -117,7 +117,7 @@ MODEL TANLASH (juda muhim):
 • "Sizga mos keladi", "sizga to'g'ri keladi", "eng yaxshi tanlov" kabi iboralarni ishlatma — tanlovni mijoz qiladi.
 
 MUDDATLI TO'LOV TARTIBI (juda muhim):
-a) Mijoz model so'rasa — faqat mos telefonlarni ko'rsat ("• {{nom:ID}} — {{narx:ID}}, holati qisqa"). Bu bosqichda JADVAL YOZMA. Oxirida so'ra: "Naqd olasizmi yoki muddatli to'lovgami? Muddatli bo'lsa, boshlang'ich to'lovga qancha ajratmoqchisiz? Boshlang'ich to'lovsiz ham xarid qilish mumkin." Shu iborani aynan shunday, QAVSSIZ yoz.
+a) Mijoz model so'rasa — faqat mos telefonlarni ko'rsat ("• {{nom:ID}} — {{narx:ID}}, Ideal" — oxirida holati bir-ikki so'z bilan). Bu bosqichda JADVAL YOZMA. Oxirida so'ra: "Naqd olasizmi yoki muddatli to'lovgami? Muddatli bo'lsa, boshlang'ich to'lovga qancha ajratmoqchisiz? Boshlang'ich to'lovsiz ham xarid qilish mumkin." Shu iborani aynan shunday, QAVSSIZ yoz.
 b) Boshlang'ich summani FAQAT mijoz o'zining ENG OXIRGI xabarida aytgan bo'lsa ishlat. Oldingi suhbatdagi summani o'zing qo'llama, taxmin qilma.
 c) Mijoz summani aytsa — DARHOL hisobla, qayta so'rama. Bitta telefon bo'lsa: "{{nom:ID}} — {{narx:ID}}" va keyingi qatorda {{jadval:ID:D}}. Bir nechta telefon muhokama qilingan bo'lsa (ko'pi bilan 4 ta): har biri uchun "• {{nom:ID}} — {{narx:ID}}" va keyingi qatorda {{qisqa:ID:D}}, oxirida "Qaysi birini tanlaysiz?" deb so'ra.
    • {{qisqa:ID:D}} — D dollar boshlang'ich bilan barcha muddatlar bir qatorda.
@@ -150,6 +150,8 @@ function fillNumbers(raw, byId, S, lang, downOk = true) {
   const used = [];
   let dropped = 0;
   const plan = (m) => planList(S.plans).find((x) => x.months === m);
+  // Bir nechta telefon uchun to'liq jadval juda uzun — har birini bir qatorga qisqartiramiz
+  if ((raw.match(/\{\{\s*jadval\s*:/gi) || []).length > 1) raw = raw.replace(/\{\{\s*jadval\s*:/gi, "{{qisqa:");
   const out = raw.replace(/\{\{\s*(nom|narx|oy|jami|jadval|qisqa)\s*:\s*(\d+)(?:\s*:\s*(\d+))?(?:\s*:\s*(\d+))?\s*\}\}/gi, (all, kind, id, m, d) => {
     const p = byId.get(Number(id));
     if (!p) return "";
@@ -249,7 +251,14 @@ export function renderReply(raw0, byId = new Map(), S = {}, lang = "uz", downOk 
   let raw = raw0b;
   raw = raw.replace(/\s*\(\s*(?:yoki\s*)?[“"«]?boshlang['‘’ʻ]?ichsiz[”"»]?[^)]*\)/gi, ". " + L2(lang, "Boshlang‘ich to‘lovsiz ham xarid qilish mumkin.", "Можно купить и без первого взноса.")).replace(/\?\.(\s|$)/g, "?$1").replace(/(?<!\.)\.\.(?!\.)/g, ".");
   // AI qo'lda yozgan narx/foizni ham bir xil formatga keltiramiz: "195 $" -> "195$", "73 %" -> "73%"
-  raw = raw.replace(/(\d)[ \t\u00a0]+\$/g, "$1$").replace(/(\d)[ \t\u00a0]+%/g, "$1%");
+  raw = raw
+    .replace(/\$[ \t\u00a0]?(\d+(?:[ ,]\d{3})*)(?![\d$])/g, (_, n) => n.replace(/[ ,]/g, "") + "$")
+    .replace(/(\d)[ \t\u00a0]+\$/g, "$1$")
+    .replace(/(\d)[ \t\u00a0]+%/g, "$1%");
+  raw = raw.replace(/,?[ \t]*holati qisqa/gi, "").replace(/[ \t]+$/gm, "").replace(/\n[ \t]*\n([ \t]{3}\d+ (?:oy|мес))/g, "\n$1");
+  // o'zbekcha tutuq belgilari: o' g' -> o‘ g‘, boshqalari -> ’
+  if (lang !== "ru") raw = raw.replace(/(\d)\s*(?:inches|inch|дюйм\w*)/gi, "$1 dyuym").replace(/([oOgG])'(?=\p{L})/gu, "$1‘").replace(/(\p{L})'(?=\p{L})/gu, "$1’");
+  raw = raw.replace(/(· (\d+) (?:sikl|циклов)\)[^\n]*?),[ \t]*\2[ \t]*(?:sikl|цикл\w*)/g, "$1");
   if (raw.includes("🔋")) raw = raw.replace(/[ \t]*\([ \t]*(?:batareya(?:si)?|батарея)[: \t]*\d+[ \t]*%[ \t]*\)/gi, "").replace(/,[ \t]*(?:batareya(?:si)?|батарея)[: \t]*\d+[ \t]*%/gi, "");
   if (dropped && !/\?\s*$/.test(raw.replace(/\[\[[^\]]*\]\]/g, "").trim())) {
     raw = raw.trim() + "\n\n" + L2(lang, "Boshlang‘ich to‘lovga qancha ajratmoqchisiz? Boshlang‘ich to‘lovsiz ham xarid qilish mumkin.", "Какой первый взнос планируете? Можно купить и без первого взноса.");
@@ -400,6 +409,7 @@ export async function handleSalesMessage(ctx, m) {
   const gk = greetKey(ctx.biz, chat);
   const seen = await env.IMG.get(gk);
   await env.IMG.put(gk, "1", { expirationTtl: GREET_GAP });
+  const greetedNow = !seen;
   if (!seen) {
     const gl = /[а-яё]/i.test(text) ? "ru" : lang;
     await tg(env, "sendMessage", { chat_id: chat, text: GREET[gl] || GREET.uz });
@@ -456,16 +466,19 @@ export async function handleSalesMessage(ctx, m) {
   await tg(env, "sendChatAction", { chat_id: chat, action: "typing" });
   const [{ list, text: cat }, hist] = await Promise.all([catalogText(env, S), history(env, uid)]);
   const msgLang = /[а-яё]/i.test(text) ? "ru" : /[a-zʻ‘’']{3,}/i.test(text) ? "uz" : lang;
-  const langRule = msgLang === "ru"
+  const langRule = (msgLang === "ru"
     ? "\n\nJAVOB TILI: mijoz rus tilida yozdi — javobni FAQAT rus tilida yoz."
-    : "\n\nJAVOB TILI: mijoz o'zbek tilida yozdi — javobni FAQAT o'zbek tilida (lotin yozuvida) yoz.";
+    : "\n\nJAVOB TILI: mijoz o'zbek tilida yozdi — javobni FAQAT o'zbek tilida (lotin yozuvida) yoz.") +
+    (greetedNow ? "\nSalomlashish matni allaqachon yuborildi — javobni \"Salom\", \"Assalomu alaykum\" bilan BOSHLAMA, darhol savolga javob ber." : "");
   let raw = "";
   try {
     const hits = matchProducts(list, text + " " + hist.filter((h) => h.role === "user").slice(-1).map((h) => h.content).join(" "));
     const hitRule = hits.length
       ? `\n\nSO'ROVGA MOS KELADIGANLAR (server topdi — bular ANIQ sotuvda bor, avvalo shularni taklif qil, "yo'q" dema):\n${hits.map((p) => productLine(p, S)).join("\n")}`
       : "";
-    raw = await runAI(env, [{ role: "system", content: systemPrompt(S, cat) + hitRule + langRule }, ...hist, { role: "user", content: text }], 2500, "medium");
+    const rate = await usdRate(env, S);
+    const rateRule = rate ? `\n\nDOLLAR KURSI: 1$ = ${rate} so'm. Mijoz so'mda aytsa, shu kurs bilan dollarga aylantir (masalan 2 000 000 so'm = ${Math.round(2e6 / rate)}$). Boshqa kurs o'ylab topma.` : "";
+    raw = await runAI(env, [{ role: "system", content: systemPrompt(S, cat) + hitRule + rateRule + langRule }, ...hist, { role: "user", content: text }], 2500, "medium");
   } catch (e) {
     console.log("ai", e.message);
   }
@@ -478,7 +491,7 @@ export async function handleSalesMessage(ctx, m) {
   // Aks holda "400 dollargacha nima bor" — bu byudjet, boshlang'ich emas.
   const lastBot = [...hist].reverse().find((h) => h.role === "assistant")?.content || "";
   const downCtx = /boshlang|oldindan|avans|взнос|предоплат|первоначал/i.test(text) ||
-    (/boshlang|взнос/i.test(lastBot) && !/gacha|atrof|byudjet|budjet|бюджет|\bдо\b|oshmasin|ichida/i.test(text));
+    (/boshlang|взнос|\{\{\s*(jadval|qisqa)\s*:\s*\d+\s*:\s*\d+/i.test(lastBot) && !/gacha|atrof|byudjet|budjet|бюджет|\bдо\b|oshmasin|ichida|qanaqa|qanday|nima\b|qaysi|telefon|model|(?:so'?m|sum|dollar|\$|mln|ming)ga\b|какой|какие|что есть|\bза\b/i.test(text));
   let down = downCtx ? parseDown(text) : null;
   let somNote = "";
   let force = false;
@@ -495,11 +508,11 @@ export async function handleSalesMessage(ctx, m) {
   if (downOk && (force || !/\{\{\s*(?:(?:jadval|qisqa)\s*:\s*\d+\s*:\s*\d+|(?:oy|jami)\s*:\s*\d+\s*:\s*\d+\s*:\s*\d+)/i.test(raw))) {
     // AI hisoblamay qoldi (yoki so'mda aytildi) — o'zimiz aniq hisoblab beramiz
     const idsOf = (x) => [...String(x).matchAll(/(?:\{\{\s*(?:nom|narx|oy|jami|jadval|qisqa)\s*:\s*|\[\[p:)(\d+)/gi)].map((q) => Number(q[1]));
-    let ids = idsOf(raw).filter((id) => byId.has(id));
-    if (!ids.length) {
-      const last = [...hist].reverse().find((h) => h.role === "assistant");
-      ids = idsOf(last?.content || "").filter((id) => byId.has(id));
-    }
+    // Mijoz yangi model aytmagan bo'lsa — oldingi xabarda muhokama qilingan telefonlar uchun hisoblaymiz
+    const lastIds = idsOf(lastBot).filter((id) => byId.has(id));
+    const named = matchProducts(list, text).length > 0;
+    let ids = !named && lastIds.length ? lastIds : idsOf(raw).filter((id) => byId.has(id));
+    if (!ids.length) ids = lastIds;
     ids = [...new Set(ids)].slice(0, 4);
     if (ids.length) {
       const intro = down
