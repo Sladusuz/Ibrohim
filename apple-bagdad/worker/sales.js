@@ -109,6 +109,12 @@ QOIDALAR:
    • {{jadval:ID:D}} — D dollar boshlang'ich to'lov bilan barcha muddatlar bo'yicha oylik to'lovlar (masalan "{{jadval:24:300}}").
    {{jadval}} ni har doim alohida qatorga yoz, undan oldin telefonni {{nom:ID}} bilan ayt. Jadvalni gap ichiga qo'shma. {{nom:ID}} batareyani o'zi ko'rsatadi — undan keyin batareyani qayta yozma.
 
+MODEL TANLASH (juda muhim):
+• Mijoz aniq model aytmagan bo'lsa ("telefon kerak", "nima bor", "muddatliga telefon olmoqchiman", "maslahat bering") — o'zing model tanlab berma va "X sizga mos keladi" DEMA. Avval savol ber: "Sizni qaysi model qiziqtiradi? (masalan, iPhone 13, 15 Pro, 16 Pro Max…) Yoki taxminiy byudjetingizni ayting — mos variantlarni ko'rsataman 🙂".
+• Mijoz faqat byudjet aytsa — shu byudjetdagi 2–4 ta variantni ro'yxat qilib ko'rsat (bittasini "sizga mos" deb tanlama) va qaysi biri qiziqtirishini so'ra.
+• Mijoz aytmagan narsani "tasdiqladim", "band qildim" dema — faqat menejer band qila oladi.
+• "Sizga mos keladi", "sizga to'g'ri keladi", "eng yaxshi tanlov" kabi iboralarni ishlatma — tanlovni mijoz qiladi.
+
 MUDDATLI TO'LOV TARTIBI (juda muhim):
 a) Mijoz model so'rasa — faqat mos telefonlarni ko'rsat ("• {{nom:ID}} — {{narx:ID}}, holati qisqa"). Bu bosqichda JADVAL YOZMA. Oxirida so'ra: "Naqd olasizmi yoki muddatli to'lovgami? Muddatli bo'lsa, boshlang'ich to'lovga qancha ajratmoqchisiz? (boshlang'ichsiz ham mumkin)".
 b) Boshlang'ich summani FAQAT mijoz o'zining ENG OXIRGI xabarida aytgan bo'lsa ishlat. Oldingi suhbatdagi summani o'zing qo'llama, taxmin qilma.
@@ -239,6 +245,8 @@ export function parseDown(text) {
 export function renderReply(raw0, byId = new Map(), S = {}, lang = "uz", downOk = true) {
   const { text: raw0b, used, dropped } = fillNumbers(raw0, byId, S, lang, downOk);
   let raw = raw0b;
+  // AI qo'lda yozgan narx/foizni ham bir xil formatga keltiramiz: "195 $" -> "195$", "73 %" -> "73%"
+  raw = raw.replace(/(\d)[ \t\u00a0]+\$/g, "$1$").replace(/(\d)[ \t\u00a0]+%/g, "$1%");
   if (raw.includes("🔋")) raw = raw.replace(/[ \t]*\([ \t]*(?:batareya(?:si)?|батарея)[: \t]*\d+[ \t]*%[ \t]*\)/gi, "").replace(/,[ \t]*(?:batareya(?:si)?|батарея)[: \t]*\d+[ \t]*%/gi, "");
   if (dropped && !/\?\s*$/.test(raw.replace(/\[\[[^\]]*\]\]/g, "").trim())) {
     raw = raw.trim() + "\n\n" + L2(lang, "Boshlang‘ich to‘lovga qancha ajratmoqchisiz? (boshlang‘ichsiz ham mumkin)", "Какой первый взнос планируете? (можно и без взноса)");
@@ -463,10 +471,15 @@ export async function handleSalesMessage(ctx, m) {
     return true;
   }
   const byId = new Map(list.map((p) => [p.id, p]));
-  let down = parseDown(text);
+  // Summa boshlang'ich to'lov deb olinadi, faqat mijoz o'zi "boshlang'ich" desa yoki biz hozirgina shuni so'ragan bo'lsak.
+  // Aks holda "400 dollargacha nima bor" — bu byudjet, boshlang'ich emas.
+  const lastBot = [...hist].reverse().find((h) => h.role === "assistant")?.content || "";
+  const downCtx = /boshlang|oldindan|avans|взнос|предоплат|первоначал/i.test(text) ||
+    (/boshlang|взнос/i.test(lastBot) && !/gacha|atrof|byudjet|budjet|бюджет|\bдо\b|oshmasin|ichida/i.test(text));
+  let down = downCtx ? parseDown(text) : null;
   let somNote = "";
   let force = false;
-  if (down == null) {
+  if (down == null && downCtx) {
     const sm = parseSom(text);
     const rate = sm ? await usdRate(env, S) : 0;
     if (sm && rate) {
