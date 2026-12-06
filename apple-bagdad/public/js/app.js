@@ -55,6 +55,9 @@ const openTg = (u) => (tg?.openTelegramLink ? tg.openTelegramLink(u) : window.op
 const batt = (p) => parseInt(p.specs?.["Batareya"]) || null;
 const battCls = (b) => (b >= 90 ? "hi" : b >= 80 ? "mid" : "lo");
 const isNew = (p) => p.is_new || p.cond === "Yangi";
+// "Yangi" belgisi — kanalga yaqinda (3 kun ichida) joylangan tovar (holati emas)
+const FRESH_MS = 3 * 864e5;
+const isFresh = (p) => Number(p.created_at) > 0 && Date.now() - Number(p.created_at) < FRESH_MS;
 const img = (p, i = 0) => p.images?.[i] || "";
 const somLine = (n) => (S().usd_rate > 0 ? `≈ ${fmtSom(som(n, S().usd_rate))}` : "");
 function imgTag(src, alt) {
@@ -66,7 +69,7 @@ const boldTxt = (t) => String(t || "").replace(/[A-Za-z0-9]/g, (c) => { const k 
 function card(p, i = 0) {
   const b = batt(p);
   const mo = fromMonthly(p.price, S().plans, S());
-  const tag = isNew(p) ? `<span class="tag-c new">${STAR}${T("Yangi")}</span>` : p.hit ? `<span class="tag-c new">${STAR}${T("Hit")}</span>` : p.cond ? `<span class="tag-c">${esc(TV(p.cond))}</span>` : "";
+  const tag = isFresh(p) ? `<span class="tag-c new">${STAR}${T("Yangi")}</span>` : p.hit ? `<span class="tag-c new">${STAR}${T("Hit")}</span>` : "";
   const meta = [p.mem ? `<span class="m">${ic("chip", "xs")}${esc(p.mem)}</span>` : (catName(p.category_id) ? `<span class="m">${esc(TV(catName(p.category_id)))}</span>` : ""),
     b ? `<span class="m bt ${battCls(b)}">${ic("battery", "xs")}${b}%</span>` : ""].join("");
   return `<article class="card" data-act="open" data-id="${p.id}" style="animation-delay:${Math.min(i, 10) * 35}ms">
@@ -510,7 +513,7 @@ function renderProduct() {
       <div class="r"><button class="hbtn" data-act="share" aria-label="${T("Ulashish")}">${ic("share", "s")}</button><button class="hbtn ${st.favs.has(p.id) ? "fav-on" : ""}" data-act="fav" data-id="${p.id}" aria-label="${T("Sevimli")}" style="${st.favs.has(p.id) ? "color:var(--red)" : ""}">${ic("heart", "s")}</button></div></div>
     <div class="gallery"><div class="gal-track" id="gal">${imgs.map((u) => (u ? `<img src="${esc(u)}" alt="${esc(p.name)}">` : `<div class="ph" style="flex:none;width:100%"><div class="noimg">${ic("image")}</div></div>`)).join("")}</div>
       ${imgs.length > 1 ? `<div class="gal-dots">${imgs.map((_, i) => `<i class="${i ? "" : "on"}"></i>`).join("")}</div>` : ""}
-      ${isNew(p) ? `<span class="badge-new" style="left:12px;top:12px">${STAR}${T("Yangi").toUpperCase()}</span>` : ""}
+      ${isFresh(p) ? `<span class="badge-new" style="left:12px;top:12px">${STAR}${T("Yangi").toUpperCase()}</span>` : ""}
       ${videoUrl(p) ? `<button class="gal-video" data-act="video">${PLAY}${T("Holati videoda")}</button>` : ""}</div>
     <div class="pinfo">
       <div class="cat">${catName(p.category_id).toLowerCase() === "iphone" ? APPLE.replace('class="i apple"', 'class="i apple" style="width:14px;height:14px;fill:currentColor;stroke:none"') : ""}${esc(TV(catName(p.category_id)))}</div>
