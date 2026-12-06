@@ -112,7 +112,8 @@ QOIDALAR:
 MUDDATLI TO'LOV TARTIBI (juda muhim):
 a) Mijoz model so'rasa — faqat mos telefonlarni ko'rsat ("• {{nom:ID}} — {{narx:ID}}, holati qisqa"). Bu bosqichda JADVAL YOZMA. Oxirida so'ra: "Naqd olasizmi yoki muddatli to'lovgami? Muddatli bo'lsa, boshlang'ich to'lovga qancha ajratmoqchisiz? (boshlang'ichsiz ham mumkin)".
 b) Boshlang'ich summani FAQAT mijoz o'zining ENG OXIRGI xabarida aytgan bo'lsa ishlat. Oldingi suhbatdagi summani o'zing qo'llama, taxmin qilma.
-c) Mijoz summani aytsa: bitta telefon tanlangan bo'lsa — darhol {{jadval:ID:D}}. Bir nechta telefon muhokama qilingan va qaysi biri aniq bo'lmasa — avval "Qaysi telefonni tanlaysiz?" deb so'ra (ro'yxatni qisqa qilib), jadvalni tanlangandan keyin yoz.
+c) Mijoz summani aytsa — DARHOL hisobla, qayta so'rama. Bitta telefon bo'lsa: "{{nom:ID}} — {{narx:ID}}" va keyingi qatorda {{jadval:ID:D}}. Bir nechta telefon muhokama qilingan bo'lsa (ko'pi bilan 4 ta): har biri uchun "• {{nom:ID}} — {{narx:ID}}" va keyingi qatorda {{qisqa:ID:D}}, oxirida "Qaysi birini tanlaysiz?" deb so'ra.
+   • {{qisqa:ID:D}} — D dollar boshlang'ich bilan barcha muddatlar bir qatorda.
 d) Mijoz "boshlang'ichsiz" desa — {{jadval:ID:0}}.
 e) Mijoz faqat "oyiga qancha?" desa va summa aytmagan bo'lsa — avval boshlang'ich to'lovni so'ra.
    Oylik to'lov yoki narxni hech qachon o'zing hisoblama va raqam bilan yozma. Mavjud muddatlar: ${planList(S.plans).map((p) => p.months).join(", ")} oy.
@@ -142,17 +143,22 @@ function fillNumbers(raw, byId, S, lang, downOk = true) {
   const used = [];
   let dropped = 0;
   const plan = (m) => planList(S.plans).find((x) => x.months === m);
-  const out = raw.replace(/\{\{\s*(nom|narx|oy|jami|jadval)\s*:\s*(\d+)(?:\s*:\s*(\d+))?(?:\s*:\s*(\d+))?\s*\}\}/gi, (all, kind, id, m, d) => {
+  const out = raw.replace(/\{\{\s*(nom|narx|oy|jami|jadval|qisqa)\s*:\s*(\d+)(?:\s*:\s*(\d+))?(?:\s*:\s*(\d+))?\s*\}\}/gi, (all, kind, id, m, d) => {
     const p = byId.get(Number(id));
     if (!p) return "";
     kind = kind.toLowerCase();
-    const hasDown = kind === "jadval" ? m != null && Number(m) > 0 : d != null && Number(d) > 0;
+    const hasDown = kind === "jadval" || kind === "qisqa" ? m != null && Number(m) > 0 : d != null && Number(d) > 0;
     if (hasDown && !downOk) { dropped++; return ""; }
     used.push(p.id);
     if (kind === "narx") return usd(p.price);
     if (kind === "nom") {
       const b = parse(p.specs, {})["Batareya"];
       return `**${p.name}${p.mem ? " " + p.mem : ""}**${b ? ` (🔋${b})` : ""}`;
+    }
+    if (kind === "qisqa") {
+      const lim = downLimits(p.price, S);
+      const dn = Math.min(lim.max, Math.max(lim.min, Number(m) || 0));
+      return "\n   " + planList(S.plans).map((pl) => `${pl.months} ${L2(lang, "oy", "мес.")} — **${usd(calcInstallment(p.price, dn, pl.months, pl.pct).monthly)}**`).join(" · ") + "\n";
     }
     if (kind === "jadval") {
       const lim = downLimits(p.price, S);
@@ -178,10 +184,27 @@ function fillNumbers(raw, byId, S, lang, downOk = true) {
   return { text: clean, used, dropped };
 }
 
+/** Mijoz xabaridan boshlang'ich to'lov summasini topish: null — aytilmagan, 0 — boshlang'ichsiz */
+export function parseDown(text) {
+  const t = String(text || "").toLowerCase().replace(/ʻ|‘|’|`/g, "'");
+  if (/boshlang'?ichsiz|boshlang'?ich\s*(to'?lov\w*)?\s*(yo'?q|kerak\s*emas)|без\s*(первого\s*)?взнос|без\s*предоплат/.test(t)) return 0;
+  const cur = /(\b[1-9] \d{3}|\d{1,6})\s*(\$|dollar|долл|доллар|у\.?е\b|usd)/.exec(t) || /\$\s*(\d{1,6})/.exec(t);
+  if (cur) return Number(cur[1].replace(/\s/g, ""));
+  if (/ming|минг|тыс|so'?m|сум/.test(t)) return null;
+  const c = t
+    .replace(/(iphone|айфон)?\s*\b(1[1-9]|[3-9])\s*(pro\s*max|pro|max|plus|mini|e)\b/g, " ")
+    .replace(/iphone\s*\d+|айфон\s*\d+/g, " ")
+    .replace(/\b\d+\s*(gb|гб|tb|тб|oy|мес|ой|%|ta|шт)/g, " ")
+    .replace(/\b(64|128|256|512|1024)\b/g, " ");
+  const n = /(?:^|[^\d])(\d{2,5})(?!\d)/.exec(c);
+  return n ? Number(n[1]) : null;
+}
+
 /** Model javobini Telegram HTML ga o'girish + teglarni ajratish */
 export function renderReply(raw0, byId = new Map(), S = {}, lang = "uz", downOk = true) {
   const { text: raw0b, used, dropped } = fillNumbers(raw0, byId, S, lang, downOk);
   let raw = raw0b;
+  if (raw.includes("🔋")) raw = raw.replace(/[ \t]*\([ \t]*(?:batareya(?:si)?|батарея)[: \t]*\d+[ \t]*%[ \t]*\)/gi, "").replace(/,[ \t]*(?:batareya(?:si)?|батарея)[: \t]*\d+[ \t]*%/gi, "");
   if (dropped && !/\?\s*$/.test(raw.replace(/\[\[[^\]]*\]\]/g, "").trim())) {
     raw = raw.trim() + "\n\n" + L2(lang, "Boshlang‘ich to‘lovga qancha ajratmoqchisiz? (boshlang‘ichsiz ham mumkin)", "Какой первый взнос планируете? (можно и без взноса)");
   }
@@ -383,7 +406,26 @@ export async function handleSalesMessage(ctx, m) {
     return true;
   }
   const byId = new Map(list.map((p) => [p.id, p]));
-  const downOk = /\d{2,6}/.test(text.replace(/\b(1[1-9]|[3-9]|12)\s*(pro|max|plus|mini|oy|мес|ой|e\b)/gi, "").replace(/\b(64|128|256|512)\s*(gb|гб|g)?\b(?!\s*(\$|dollar|долл))/gi, "")) || /boshlang.?ichsiz|boshlang.?ich\s*yo.?q|без\s*(первого\s*)?взнос|без\s*предоплат/i.test(text);
+  const down = parseDown(text);
+  const downOk = down != null;
+  if (downOk && !/\{\{\s*(?:(?:jadval|qisqa)\s*:\s*\d+\s*:\s*\d+|(?:oy|jami)\s*:\s*\d+\s*:\s*\d+\s*:\s*\d+)/i.test(raw)) {
+    // AI hisoblamay qoldi — o'zimiz aniq hisoblab beramiz
+    const idsOf = (x) => [...String(x).matchAll(/(?:\{\{\s*(?:nom|narx|oy|jami|jadval|qisqa)\s*:\s*|\[\[p:)(\d+)/gi)].map((q) => Number(q[1]));
+    let ids = idsOf(raw).filter((id) => byId.has(id));
+    if (!ids.length) {
+      const last = [...hist].reverse().find((h) => h.role === "assistant");
+      ids = idsOf(last?.content || "").filter((id) => byId.has(id));
+    }
+    ids = [...new Set(ids)].slice(0, 4);
+    if (ids.length) {
+      const intro = down
+        ? L2(msgLang, `Boshlang‘ich ${usd(down)} bilan oylik to‘lovlar:`, `Ежемесячные платежи с первым взносом ${usd(down)}:`)
+        : L2(msgLang, "Boshlang‘ich to‘lovsiz oylik to‘lovlar:", "Ежемесячные платежи без первого взноса:");
+      raw = ids.length === 1
+        ? `${intro}\n\n{{nom:${ids[0]}}}\n{{jadval:${ids[0]}:${down}}}\n${L2(msgLang, "Qaysi muddat sizga qulay? Buyurtma berish uchun tugmani bosing 👇", "Какой срок вам удобен? Для заказа нажмите кнопку 👇")}\n[[p:${ids[0]}]]`
+        : `${intro}\n\n${ids.map((id) => `• {{nom:${id}}} — {{narx:${id}}}{{qisqa:${id}:${down}}}`).join("\n")}\n${L2(msgLang, "Qaysi birini tanlaysiz?", "Какой выбираете?")}\n${ids.map((id) => `[[p:${id}]]`).join(" ")}`;
+    }
+  }
   const r = renderReply(raw, byId, S, msgLang, downOk);
   const rows = r.ids.filter((id) => byId.has(id)).map((id) => {
     const p = byId.get(id);
