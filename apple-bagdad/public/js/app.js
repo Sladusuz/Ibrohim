@@ -224,19 +224,19 @@ function calcBlock(price, pay, scope) {
     return `<div><span>${i + 1}-oy · ${d.toLocaleDateString("ru-RU")}</span><b class="num">${usd(c.monthly)}</b></div>`;
   }).join("");
   return `<div class="lbl" style="margin-top:4px"><span>Muddatni tanlang</span><span>ustama</span></div>
-    <div class="terms">${pl.map((x) => `<button class="term ${x.months === plan.months ? "on" : ""}" data-act="term" data-scope="${scope}" data-id="${x.months}"><b>${x.months} oy</b><span>+${x.pct}%</span><em class="num">${usd(calcInstallment(price, pay.down, x.months, x.pct).monthly)}</em></button>`).join("")}</div>
+    <div class="terms">${pl.map((x) => `<button class="term ${x.months === plan.months ? "on" : ""}" data-act="term" data-scope="${scope}" data-id="${x.months}"><b>${x.months} oy</b><span>+${x.pct}%</span><em class="num" data-c="tm" data-m="${x.months}" data-p="${x.pct}">${usd(calcInstallment(price, pay.down, x.months, x.pct).monthly)}</em></button>`).join("")}</div>
     <div class="lbl"><span>Boshlang‘ich to‘lov</span><span class="num">${lim.min > 0 ? "kamida " + usd(lim.min) : "ixtiyoriy"}</span></div>
-    <div class="down-in"><label class="money"><span>$</span><input class="num" data-down="${scope}" type="text" inputmode="numeric" value="${c.down}" autocomplete="off"></label><div class="pctbox num">${pct}%</div></div>
-    <input type="range" data-range="${scope}" min="${lim.min}" max="${lim.max}" step="5" value="${c.down}" style="--v:${lim.max > lim.min ? ((c.down - lim.min) / (lim.max - lim.min)) * 100 : 0}%">
+    <div class="down-in"><label class="money"><span>$</span><input class="num" data-down="${scope}" type="text" inputmode="numeric" value="${c.down}" autocomplete="off"></label><div class="pctbox num" data-c="pct">${pct}%</div></div>
+    <input type="range" data-range="${scope}" data-price="${price}" data-plan="${plan.months}:${plan.pct}" min="${lim.min}" max="${lim.max}" step="${price > 3000 ? 10 : 5}" value="${c.down}" style="--v:${lim.max > lim.min ? ((c.down - lim.min) / (lim.max - lim.min)) * 100 : 0}%">
     ${quick.length ? `<div class="quick">${quick.map((v) => `<button class="${v === c.down ? "on" : ""}" data-act="down" data-scope="${scope}" data-id="${v}">${v === 0 ? "Boshlang‘ichsiz" : Math.round((v / price) * 100) + "%"}</button>`).join("")}</div>` : ""}
     <div class="summary">
-      <div class="head"><small>Oylik to‘lov</small><div class="mo num">${usd(c.monthly)} <i>× ${c.months} oy</i></div>${somLine(c.monthly) ? `<div class="mo-som num">${somLine(c.monthly)} / oy</div>` : ""}</div>
+      <div class="head"><small>Oylik to‘lov</small><div class="mo num"><span data-c="monthly">${usd(c.monthly)}</span> <i>× ${c.months} oy</i></div>${somLine(c.monthly) ? `<div class="mo-som num" data-c="som">${somLine(c.monthly)} / oy</div>` : ""}</div>
       <div class="rows">
         <div class="r"><span>Telefon narxi</span><b class="num">${usd(c.price)}</b></div>
-        <div class="r"><span>Boshlang‘ich to‘lov</span><b class="num">${usd(c.down)}</b></div>
-        <div class="r"><span>Qolgan summa</span><b class="num">${usd(c.rest)}</b></div>
-        <div class="r"><span>Ustama (+${c.pct}%)</span><b class="num">${usd(c.markup)}</b></div>
-        <div class="r tot"><span>Jami to‘lov</span><b class="num">${usd(c.total)}</b></div>
+        <div class="r"><span>Boshlang‘ich to‘lov</span><b class="num" data-c="down">${usd(c.down)}</b></div>
+        <div class="r"><span>Qolgan summa</span><b class="num" data-c="rest">${usd(c.rest)}</b></div>
+        <div class="r"><span>Ustama (+${c.pct}%)</span><b class="num" data-c="markup">${usd(c.markup)}</b></div>
+        <div class="r tot"><span>Jami to‘lov</span><b class="num" data-c="total">${usd(c.total)}</b></div>
       </div>
       ${c.rest > 0 ? `<details class="sched"><summary>To‘lov jadvali ${ic("down", "s")}</summary><div class="sched-list">${c.down ? `<div><span>Bugun · boshlang‘ich</span><b class="num">${usd(c.down)}</b></div>` : ""}${sched}</div></details>` : ""}
     </div>
@@ -463,6 +463,28 @@ function setDown(scope, v, clamp = true) {
   const lim = downLimits(scopePrice(scope), S());
   v = Math.round(Number(String(v).replace(/\D/g, "")) || 0);
   scopeState(scope).down = clamp ? Math.max(lim.min, Math.min(lim.max, v)) : v;
+}
+/** Slayder/maydon o'zgarganda — blokni qayta chizmasdan faqat raqamlarni yangilash (tez, silliq) */
+function patchCalc(scope) {
+  const box = $(scope === "p" ? "#calc-p" : "#calc-k");
+  const r = box?.querySelector("[data-range]");
+  if (!r) return refreshCalc(scope);
+  const price = Number(r.dataset.price), [m, pc] = r.dataset.plan.split(":").map(Number);
+  const down = scopeState(scope).down;
+  const c = calcInstallment(price, down, m, pc);
+  const set = (k, v) => { const el = box.querySelector(`[data-c="${k}"]`); if (el && el.textContent !== v) el.textContent = v; };
+  set("pct", (price ? Math.round((c.down / price) * 100) : 0) + "%");
+  set("monthly", usd(c.monthly));
+  set("down", usd(c.down)); set("rest", usd(c.rest)); set("markup", usd(c.markup)); set("total", usd(c.total));
+  const sl = somLine(c.monthly); if (sl) set("som", sl + " / oy");
+  box.querySelectorAll('[data-c="tm"]').forEach((el) => { const v = usd(calcInstallment(price, down, Number(el.dataset.m), Number(el.dataset.p)).monthly); if (el.textContent !== v) el.textContent = v; });
+  const min = Number(r.min), max = Number(r.max);
+  r.style.setProperty("--v", (max > min ? ((c.down - min) / (max - min)) * 100 : 0) + "%");
+  if (document.activeElement !== r && Number(r.value) !== c.down) r.value = c.down;
+  const di = box.querySelector(`[data-down="${scope}"]`);
+  if (di && document.activeElement !== di) di.value = c.down;
+  box.querySelectorAll(".quick button").forEach((b) => b.classList.toggle("on", Number(b.dataset.id) === c.down));
+  if (scope === "p") { clearTimeout(st._ct); st._ct = setTimeout(() => ($("#cta").innerHTML = ctaHTML(st.product)), 60); }
 }
 function refreshCalc(scope) {
   const box = $(scope === "p" ? "#calc-p" : "#calc-k");
@@ -714,14 +736,17 @@ document.addEventListener("input", (e) => {
       q.setSelectionRange(pos, pos);
     }, 250);
   }
-  if (t.dataset.range) { setDown(t.dataset.range, t.value); refreshCalc(t.dataset.range); }
+  if (t.dataset.range) {
+    const sc = t.dataset.range;
+    setDown(sc, t.value);
+    if (!st._raf) st._raf = requestAnimationFrame(() => { st._raf = 0; patchCalc(sc); });
+  }
   if (t.dataset.down) {
     const raw = t.value.replace(/\D/g, "");
-    t.value = raw;
+    if (t.value !== raw) t.value = raw;
     const sc = t.dataset.down;
-    setDown(sc, raw, false);
-    clearTimeout(st._dt);
-    st._dt = setTimeout(() => { setDown(sc, raw); refreshCalc(sc); }, 700);
+    setDown(sc, raw);
+    patchCalc(sc);
   }
   if (t.id === "kprice") {
     const raw = t.value.replace(/\D/g, "");
@@ -733,6 +758,7 @@ document.addEventListener("input", (e) => {
 document.addEventListener("change", (e) => {
   if (e.target.id === "sort") { st.sort = e.target.value; render(); }
   if (e.target.dataset.down) { setDown(e.target.dataset.down, e.target.value); refreshCalc(e.target.dataset.down); }
+  if (e.target.dataset.range) refreshCalc(e.target.dataset.range); // jadvalni yakunda yangilash
 });
 document.addEventListener("submit", (e) => {
   e.preventDefault();
