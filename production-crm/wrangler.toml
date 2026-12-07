@@ -1,0 +1,33 @@
+name = "ishlab-chiqarish-crm"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+# public/ fayllari src/static.gen.js ga joylanadi
+[build]
+command = "node scripts/build-static.mjs"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "crm-db"
+database_id = "6a165c19-63cf-4d5f-9396-554084453021"
+
+[ai]
+binding = "AI"
+remote = true
+
+[vars]
+APP_URL = "https://ishlab-chiqarish-crm.uchrashuvlar-mini-app.workers.dev"
+
+[triggers]
+# 15:00 UTC = 20:00 Toshkent (kunlik hisobot), 03:00 UTC = 08:00 (kam qolganlar)
+crons = ["0 15 * * *", "0 3 * * *"]
+
+[observability]
+enabled = true
+
+# Maxfiy kalitlar (wrangler secret put):
+#   BOT_TOKEN          — Telegram bot tokeni
+#   WEBHOOK_SECRET     — webhook himoyasi uchun tasodifiy satr
+#   ANTHROPIC_API_KEY  — (ixtiyoriy) Claude AI; bo'lmasa Cloudflare Workers AI ishlatiladi
+workers_dev = true

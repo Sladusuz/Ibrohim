@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Ishlab chiqarish CRM</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+  <div id="app">
+    <header class="top">
+      <div class="top-title">
+        <div class="logo">🏭</div>
+        <div>
+          <div class="company" id="company">CRM</div>
+          <div class="sub"><span class="live" id="live"><span class="dot"></span><span id="liveText">Jonli</span></span> · <span id="subtitle">Ishlab chiqarish</span></div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button class="icon-btn" data-go="ai" title="AI yordamchi">✨</button>
+        <button class="icon-btn" data-go="history" title="O'zgarishlar tarixi">🔔<span class="badge" id="badge" hidden>0</span></button>
+        <button class="icon-btn" data-go="settings" title="Sozlamalar">⚙️</button>
+      </div>
+    </header>
+    <main id="view"><div class="loader"><div class="spinner"></div></div></main>
+    <nav class="tabs" id="tabs">
+      <button data-go="home" class="active"><span>🏠</span>Asosiy</button>
+      <button data-go="stock"><span>📦</span>Ombor</button>
+      <button data-go="production"><span>🏭</span>Ishlab chiq.</button>
+      <button data-go="sales"><span>🧾</span>Savdo</button>
+      <button data-go="report"><span>📊</span>Hisobot</button>
+    </nav>
+  </div>
+  <div id="sheet-backdrop" class="sheet-backdrop" hidden></div>
+  <div id="sheet" class="sheet" hidden><div class="sheet-handle"></div><div id="sheet-body"></div></div>
+  <div id="toasts"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
