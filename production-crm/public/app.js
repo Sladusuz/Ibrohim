@@ -8,7 +8,7 @@
 
   const $ = (s, r = document) => r.querySelector(s);
   const S = {
-    me: null, settings: {}, view: 'home', last: 0, unread: 0, mats: [], partners: [],
+    me: null, settings: {}, view: 'today', last: 0, unread: 0, mats: [], partners: [],
     stockKind: 'raw', stockQ: '', salesTab: 'orders', repFrom: today(), repTo: today(), repMode: 'table',
     histEntity: '', sheetOpen: false, dirty: false, ai: [], aiBusy: false,
   };
@@ -34,7 +34,7 @@
   };
   const UNIT = { kg: 'kg', sht: 'dona', l: 'litr', m: 'metr', qop: 'qop', t: 'tonna' };
   const u = (x) => UNIT[x] || x;
-  const MOVE = { opening: "Boshlang'ich", in: 'Kirim', out: 'Chiqim', return: 'Qaytish', adjust: 'Inventarizatsiya', prod_in: 'Ishlab chiqarildi', prod_out: 'Ishlab chiq. sarf', sale: 'Sotuv' };
+  const MOVE = { opening: "Boshida bor edi", in: 'Keldi', out: 'Ishlatildi', return: 'Qaytib keldi', adjust: "Sanab to'g'rilandi", prod_in: 'Ishlab chiqarildi', prod_out: 'Ishlab chiqarishga ketdi', sale: 'Sotildi' };
   const MOVE_ICO = { opening: '🟦', in: '⬇️', out: '⬆️', return: '↩️', adjust: '📋', prod_in: '🏭', prod_out: '⚙️', sale: '🚚' };
   const ORDER = { new: ['Yangi', 'gray'], in_progress: ['Jarayonda', 'amber'], ready: ['Tayyor', ''], shipped: ["Jo'natildi", 'green'], cancelled: ['Bekor', 'red'] };
   const RANK = { viewer: 0, worker: 1, manager: 2, admin: 3, owner: 4 };
@@ -99,18 +99,18 @@
     $('#sheet').hidden = true;
     $('#sheet-backdrop').hidden = true;
     S.sheetOpen = false;
-    if (S.view === 'home' || S.view === 'stock' || S.view === 'production' || S.view === 'sales' || S.view === 'report') tg?.BackButton?.hide();
+    if (MAIN.includes(S.view)) tg?.BackButton?.hide();
     if (S.dirty) { S.dirty = false; render(); }
   }
   $('#sheet-backdrop').onclick = closeSheet;
-  tg?.BackButton?.onClick(() => { if (S.sheetOpen) closeSheet(); else go('home'); });
+  tg?.BackButton?.onClick(() => { if (S.sheetOpen) closeSheet(); else go(MAIN.includes(S.view) ? 'today' : 'more'); });
 
   // ---------- navigation ----------
-  const MAIN = ['home', 'stock', 'production', 'sales', 'report'];
+  const MAIN = ['today', 'stock', 'report', 'more'];
   function go(view) {
     if (S.sheetOpen) closeSheet();
     S.view = view;
-    document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.go === view));
+    document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.go === view || (b.dataset.go === 'more' && !MAIN.includes(view))));
     if (MAIN.includes(view)) tg?.BackButton?.hide(); else tg?.BackButton?.show();
     window.scrollTo(0, 0);
     if (view === 'history') { S.unread = 0; updateBadge(); }
@@ -173,8 +173,158 @@
 
   // ---------- views ----------
   const VIEWS = {};
+  const ACT = {};
+  // ======== SODDA ASOSIY EKRAN ========
+  VIEWS.today = async () => {
+    const [{ items }] = await Promise.all([api(`/movements?from=${today()}&to=${today()}&limit=300`), loadMats()]);
+    const low = S.mats.filter((m) => m.min_stock > 0 && m.balance < m.min_stock);
+    const empty = !S.mats.length;
+    const day = new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10).split('-').reverse().join('.');
+    const list = items.filter((x) => x.type !== 'prod_out');
+    $('#view').innerHTML = `
+      <div class="hello">Bugun, ${day}</div>
+      ${empty ? `<div class="card step">
+          <div class="step-n">1-qadam</div>
+          <b>Ombordagi narsalaringizni yozing</b>
+          <p class="small muted">Masalan: un, shakar, yog'… Har birini alohida qatorga. Bir marta qilinadi.</p>
+          ${can('admin') ? '<button class="btn" data-a="setupList">✍️ Ro\'yxatni yozish</button>' : '<p class="small">Buni administrator qiladi.</p>'}
+        </div>` : `
+      <div class="big-actions">
+        <button class="ba in" data-a="quick" data-type="in"><span>⬇️</span><b>Keldi</b><small>omborga kirdi</small></button>
+        <button class="ba out" data-a="quick" data-type="out"><span>⬆️</span><b>Ishlatildi</b><small>ombordan chiqdi</small></button>
+        <button class="ba prod" data-a="quick" data-type="prod"><span>🏭</span><b>Ishlab chiqardik</b><small>tayyor mahsulot</small></button>
+      </div>`}
+      ${low.length ? `<div class="card warn" data-go="stock"><b>⚠️ Tugayapti:</b> ${low.map((m) => `${esc(m.name)} (${q2(m.balance)} ${u(m.unit)})`).join(', ')}</div>` : ''}
+      ${empty ? '' : `<h3>Bugun nima bo'ldi${list.length ? ` · ${list.length} ta` : ''}</h3>
+      ${list.length ? `<div class="list">${list.map(todayRow).join('')}</div>` : `<div class="empty"><div class="e-ico">📝</div>Bugun hali hech narsa yozilmadi.<br>Yuqoridagi tugmalardan birini bosing.</div>`}`}`;
+  };
 
-  VIEWS.home = async () => {
+  function todayRow(mv) {
+    const pos = mv.delta >= 0;
+    const t = mv.created_at ? new Date(mv.created_at.replace(' ', 'T') + 'Z').getTime() + 5 * 3600e3 : 0;
+    const hhmm = t ? new Date(t).toISOString().slice(11, 16) : '';
+    return `<div class="item"><div class="av" style="font-size:16px">${MOVE_ICO[mv.type] || '•'}</div>
+      <div class="grow"><div class="title ellipsis">${esc(mv.name)}</div><div class="meta">${MOVE[mv.type]} · ${esc(mv.user_name || '')} · ${hhmm}</div></div>
+      <div class="right"><div class="big num ${pos ? 'green' : 'red'}">${pos ? '+' : '−'}${q2(Math.abs(mv.delta))}</div><div class="meta">${u(mv.unit)}</div></div>
+      ${(can('admin') || mv.user_id === S.me.id) && ['in', 'out', 'return', 'adjust'].includes(mv.type) ? `<button class="x-btn" data-a="moveDel" data-id="${mv.id}" title="Xato bo'lsa o'chirish">✕</button>` : ''}</div>`;
+  }
+
+  // Tezkor yozish: 1) nimani tanlang 2) qancha — Saqlash
+  ACT.quick = async (d) => {
+    await loadMats();
+    const type = d.type;
+    const isProd = type === 'prod';
+    const Q = { in: ['⬇️ Nima keldi?', 'Necha keldi?'], out: ['⬆️ Nima ishlatildi?', 'Qancha ishlatildi?'], prod: ['🏭 Nima ishlab chiqardingiz?', 'Qancha chiqdi?'] }[type];
+    let kind = isProd ? 'product' : 'raw';
+    const step1 = () => {
+      const items = S.mats.filter((m) => m.kind === kind);
+      openSheet(`<h2>${Q[0]}</h2>
+        ${isProd ? '' : `<div class="seg"><button data-k="raw" class="${kind === 'raw' ? 'active' : ''}">Xomashyo</button><button data-k="product" class="${kind === 'product' ? 'active' : ''}">Tayyor mahsulot</button></div>`}
+        ${items.length > 8 ? '<input class="search" id="qs" placeholder="Qidirish...">' : ''}
+        <div class="pick" id="pick">${items.map((m) => `<button data-id="${m.id}"><b>${esc(m.name)}</b><small>bor: ${q2(m.balance)} ${u(m.unit)}</small></button>`).join('') || '<div class="empty">Ro\'yxat bo\'sh</div>'}</div>`, (root) => {
+        root.querySelectorAll('.seg button').forEach((b) => (b.onclick = () => { kind = b.dataset.k; step1(); }));
+        const qs = root.querySelector('#qs');
+        if (qs) qs.oninput = () => root.querySelectorAll('#pick button').forEach((b) => { b.hidden = !b.textContent.toLowerCase().includes(qs.value.toLowerCase()); });
+        root.querySelectorAll('#pick button').forEach((b) => (b.onclick = () => step2(S.mats.find((m) => m.id === Number(b.dataset.id)))));
+      });
+    };
+    const step2 = (m) => {
+      openSheet(`<button class="back-link" id="qb">← boshqasini tanlash</button>
+        <h2>${esc(m.name)}</h2>
+        <div class="small muted" style="margin:-8px 0 14px">Hozir omborda: <b>${q2(m.balance)} ${u(m.unit)}</b></div>
+        <form id="qf">
+          <label class="q-label">${Q[1]} (${u(m.unit)})</label>
+          <input class="q-input" name="qty" inputmode="decimal" autocomplete="off" required placeholder="0">
+          <div id="qh" class="small muted" style="margin:8px 2px 0;min-height:18px"></div>
+          <details class="more-f"><summary>Narx, sana, izoh (shart emas)</summary>
+            ${type === 'in' ? `<div class="field"><label>1 ${u(m.unit)} narxi</label><input name="price" inputmode="decimal" placeholder="${m.price || ''}"></div>` : ''}
+            <div class="field"><label>Sana</label><input type="date" name="date" value="${today()}"></div>
+            <div class="field"><label>Izoh</label><input name="note"></div>
+          </details>
+          <button class="btn big">✅ Saqlash</button>
+        </form>`, (root) => {
+        const f = root.querySelector('#qf');
+        $('#qb').onclick = step1;
+        setTimeout(() => f.qty.focus(), 200);
+        f.qty.oninput = async () => {
+          const q = Number(f.qty.value.replace(',', '.')) || 0;
+          if (isProd) {
+            const r = await api('/productions/preview', { method: 'POST', body: { product_id: m.id, qty: q } }).catch(() => null);
+            if (!r) return;
+            $('#qh').innerHTML = r.items.length ? 'Ombordan ketadi: ' + r.items.map((i) => `<span class="${i.ok ? '' : 'red'}">${esc(i.name)} ${q2(i.need)} ${u(i.unit)}${i.ok ? '' : ' (yetmaydi!)'}</span>`).join(', ') : '<span class="amber">Retsept yozilmagan — xomashyo ombordan ayrilmaydi.</span>';
+          } else {
+            const after = m.balance + (type === 'out' ? -q : q);
+            $('#qh').innerHTML = q ? `Keyin omborda: <b class="${after < 0 ? 'red' : ''}">${q2(after)} ${u(m.unit)}</b>` : '';
+          }
+        };
+        f.onsubmit = async (e) => {
+          e.preventDefault();
+          const body = formData(f);
+          try {
+            if (isProd) {
+              await api('/productions', { method: 'POST', body: { ...body, product_id: m.id } }).catch(async (er) => {
+                if (er.status === 409 && can('admin') && confirm(er.message + '\n\nBaribir saqlansinmi?')) return api('/productions', { method: 'POST', body: { ...body, product_id: m.id, force: true } });
+                throw er;
+              });
+            } else {
+              await submitMove({ ...body, material_id: m.id, type });
+            }
+            haptic();
+            toast(`✅ Yozildi: ${m.name} ${type === 'out' ? '−' : '+'}${body.qty} ${u(m.unit)}`, 'ok');
+            S.dirty = true;
+            await loadMats();
+            step1();
+          } catch (er) { fail(er); }
+        };
+      });
+    };
+    step1();
+  };
+
+  // Birinchi sozlash: nomlarni ro'yxat qilib yozish
+  ACT.setupList = () => {
+    openSheet(`<h2>✍️ Ombordagi narsalar</h2>
+      <p class="small muted" style="margin-top:-6px">Har bir qatorga bitta nom va hozir qancha borligini yozing.<br>Masalan:</p>
+      <div class="example">Un 500<br>Shakar 120<br>Yog' 40</div>
+      <form id="sf">
+        <div class="field"><label>Xomashyo (nimadan ishlab chiqarasiz)</label><textarea name="raw" rows="6" placeholder="Un 500"></textarea></div>
+        <div class="field"><label>Tayyor mahsulot (nima ishlab chiqarasiz)</label><textarea name="product" rows="3" placeholder="Pechenye 0"></textarea></div>
+        <div class="field"><label>O'lchov</label><select name="unit"><option value="kg">kg</option><option value="sht">dona</option><option value="l">litr</option></select></div>
+        <button class="btn big">Saqlash</button>
+      </form>`, () => {
+      $('#sf').onsubmit = async (e) => {
+        e.preventDefault();
+        const f = formData(e.target);
+        const parse = (txt) => txt.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+          const m = l.match(/^(.*?)[\s:=-]+([\d.,]+)\s*(kg|кг|dona|шт|l|litr)?$/i);
+          return m ? { name: m[1].trim(), qty: m[2].replace(',', '.') } : { name: l, qty: 0 };
+        });
+        const rows = [...parse(f.raw).map((x) => ({ ...x, kind: 'raw' })), ...parse(f.product).map((x) => ({ ...x, kind: 'product' }))];
+        if (!rows.length) return toast('Hech narsa yozilmadi', 'err');
+        let ok = 0;
+        for (const r of rows) {
+          try { await api('/materials', { method: 'POST', body: { kind: r.kind, name: r.name, unit: f.unit, opening_qty: r.qty } }); ok++; } catch (er) { toast(r.name + ': ' + er.message, 'err'); }
+        }
+        haptic(); toast(`✅ ${ok} ta qo'shildi`, 'ok'); S.dirty = true; closeSheet();
+      };
+    });
+  };
+
+  // ======== KO'PROQ ========
+  VIEWS.more = async () => {
+    const it = (go, ico, t, d) => `<div class="item" data-go="${go}"><div class="av">${ico}</div><div class="grow"><div class="title">${t}</div><div class="meta">${d}</div></div><span class="muted">›</span></div>`;
+    $('#view').innerHTML = `<div class="list">
+      ${it('ai', '✨', 'AI yordamchi', 'Savol bering yoki oddiy so\'z bilan yozing')}
+      ${it('production', '🏭', 'Ishlab chiqarish', 'Tarix va retseptlar (nimadan nima qilinadi)')}
+      ${it('sales', '🧾', 'Savdo', 'Mijozlar, buyurtmalar, qarzlar')}
+      ${it('dashboard', '📈', 'Umumiy ko\'rsatkichlar', 'Ombor qiymati, grafik')}
+      ${it('history', '🔔', 'Kim nima qildi', 'Barcha o\'zgarishlar tarixi')}
+      ${it('settings', '⚙️', 'Sozlamalar', 'Kurs, xodimlar, bildirishnomalar')}
+    </div>`;
+  };
+
+
+  VIEWS.dashboard = async () => {
     const d = await api('/dashboard');
     const lowCount = d.low.length;
     const max = Math.max(1, ...d.series.map((s) => Math.max(s.produced, s.raw_in, s.raw_out)));
@@ -253,7 +403,7 @@
     $('#view').innerHTML = `
       <div class="seg"><button data-a="stockKind" data-k="raw" class="${S.stockKind === 'raw' ? 'active' : ''}">🧱 Xomashyo</button><button data-a="stockKind" data-k="product" class="${S.stockKind === 'product' ? 'active' : ''}">📦 Tayyor mahsulot</button></div>
       <input class="search" id="stockQ" placeholder="Qidirish..." value="${esc(S.stockQ)}" />
-      <div class="btns" style="margin-bottom:10px"><button class="btn sec sm" style="width:100%" data-a="bulkMove" data-type="in">⬇️ Ko'p kirim</button><button class="btn sec sm" style="width:100%" data-a="bulkMove" data-type="out">⬆️ Ko'p chiqim</button></div>
+      <div class="btns" style="margin-bottom:10px"><button class="btn sec sm" style="width:100%" data-a="bulkMove" data-type="in">⬇️ Bir nechtasi keldi</button><button class="btn sec sm" style="width:100%" data-a="bulkMove" data-type="out">⬆️ Bir nechtasi ishlatildi</button></div>
       <div id="stockList"></div>`;
     $('#stockQ').oninput = (e) => { S.stockQ = e.target.value; draw(); };
     draw();
@@ -415,7 +565,6 @@
   };
 
   // ---------- actions ----------
-  const ACT = {};
   ACT.stockKind = (d) => { S.stockKind = d.k; render(); };
   ACT.salesTab = (d) => { S.salesTab = d.t; render(); };
   ACT.repPreset = (d) => { S.repFrom = d.f; S.repTo = d.t; render(); };
@@ -491,10 +640,10 @@
       <div class="kv"><div><b class="num ${low || m.balance < 0 ? 'red' : ''}">${q2(m.balance)}</b><span>qoldiq, ${u(m.unit)}</span></div><div><b class="num">${fmt(m.price, 2)}</b><span>narx, ${m.currency === 'USD' ? '$' : "so'm"}</span></div><div><b class="num">${short(val)}</b><span>qiymati, so'm</span></div></div>
       ${low ? `<div class="pill red" style="margin-bottom:10px">⚠️ Minimal ${q2(m.min_stock)} ${u(m.unit)} dan kam</div>` : ''}
       ${can('worker') ? `<div class="btns four" style="margin-bottom:12px">
-        <button class="btn sec" data-a="moveNew" data-type="in" data-id="${m.id}"><span>⬇️</span>Kirim</button>
-        <button class="btn sec" data-a="moveNew" data-type="out" data-id="${m.id}"><span>⬆️</span>Chiqim</button>
-        <button class="btn sec" data-a="moveNew" data-type="return" data-id="${m.id}"><span>↩️</span>Qaytish</button>
-        <button class="btn sec" data-a="moveNew" data-type="adjust" data-id="${m.id}"><span>📋</span>Inventar</button></div>` : ''}
+        <button class="btn sec" data-a="moveNew" data-type="in" data-id="${m.id}"><span>⬇️</span>Keldi</button>
+        <button class="btn sec" data-a="moveNew" data-type="out" data-id="${m.id}"><span>⬆️</span>Ishlatildi</button>
+        <button class="btn sec" data-a="moveNew" data-type="return" data-id="${m.id}"><span>↩️</span>Qaytdi</button>
+        <button class="btn sec" data-a="moveNew" data-type="adjust" data-id="${m.id}"><span>📋</span>Sanash</button></div>` : ''}
       ${m.kind === 'product' ? `<div class="card" style="background:var(--bg)"><div class="row between"><b>🧪 Retsept (1 ${u(m.unit)} uchun)</b>${can('manager') ? `<button class="pill" data-a="recipeEdit" data-id="${m.id}">Tahrirlash</button>` : ''}</div>${m.recipe.length ? m.recipe.map((r) => `<div class="need"><span>${esc(r.name)}</span><b>${q2(r.qty)} ${u(r.unit)}</b></div>`).join('') : '<div class="small muted" style="margin-top:6px">Retsept kiritilmagan — ishlab chiqarishda xomashyo avtomatik yechilmaydi.</div>'}</div>` : ''}
       ${m.used_in?.length ? `<div class="small muted" style="margin:0 2px 10px">Ishlatiladi: ${m.used_in.map((x) => esc(x.name) + ' (' + q2(x.qty) + ')').join(', ')}</div>` : ''}
       <h3>Harakatlar tarixi</h3>
@@ -509,14 +658,14 @@
     if (!S.mats.length) await loadMats();
     await loadPartners().catch(() => {});
     const t = d.type;
-    const title = { in: '⬇️ Kirim (omborga keldi)', out: '⬆️ Chiqim (sarflandi)', return: '↩️ Qaytish (omborga qaytdi)', adjust: '📋 Inventarizatsiya' }[t];
+    const title = { in: '⬇️ Keldi', out: '⬆️ Ishlatildi', return: '↩️ Qaytib keldi', adjust: "📋 Sanab to'g'rilash" }[t];
     const preId = Number(d.id) || null;
     const kindDefault = preId ? S.mats.find((m) => m.id === preId)?.kind : 'raw';
     const opts = (kind) => S.mats.filter((m) => m.kind === kind).map((m) => `<option value="${m.id}" ${m.id === preId ? 'selected' : ''}>${esc(m.name)} — ${q2(m.balance)} ${u(m.unit)}</option>`).join('');
     const sup = S.partners.filter((p) => p.type === 'supplier');
     openSheet(`<h2>${title}</h2><form id="mvf">
       <div class="field"><label>Xomashyo / mahsulot *</label><select name="material_id" required><option value="">— tanlang —</option><optgroup label="Xomashyo">${opts('raw')}</optgroup><optgroup label="Tayyor mahsulot">${opts('product')}</optgroup></select></div>
-      <div class="grid2"><div class="field"><label>${t === 'adjust' ? 'Haqiqiy qoldiq (sanoq)' : 'Miqdor'} *</label><input name="qty" inputmode="decimal" required placeholder="0" autocomplete="off"></div>
+      <div class="grid2"><div class="field"><label>${t === 'adjust' ? 'Sanaganda nechta chiqdi?' : 'Qancha?'} *</label><input name="qty" inputmode="decimal" required placeholder="0" autocomplete="off"></div>
       <div class="field"><label>Sana</label><input type="date" name="date" value="${today()}"></div></div>
       <div id="mvHint" class="small muted" style="margin:-4px 2px 10px"></div>
       ${t === 'in' ? `<div class="grid2"><div class="field"><label>Narx (ixtiyoriy)</label><input name="price" inputmode="decimal" placeholder="kartochkadagi narx"></div><div class="field"><label>Valyuta</label><select name="currency"><option value="">kartochkadagidek</option><option value="UZS">so'm</option><option value="USD">$</option></select></div></div>
@@ -561,7 +710,7 @@
     await loadMats();
     const t = d.type;
     const list = S.mats.filter((m) => m.kind === S.stockKind);
-    openSheet(`<h2>${t === 'in' ? '⬇️ Ko\'p kirim' : '⬆️ Ko\'p chiqim'} — ${S.stockKind === 'raw' ? 'xomashyo' : 'mahsulot'}</h2>
+    openSheet(`<h2>${t === 'in' ? '⬇️ Nimalar keldi?' : '⬆️ Nimalar ishlatildi?'} — ${S.stockKind === 'raw' ? 'xomashyo' : 'mahsulot'}</h2>
       <p class="small muted" style="margin-top:-6px">Faqat kerakli qatorlarga miqdor yozing — hammasi bir martada saqlanadi.</p>
       <form id="bf"><div class="field"><label>Sana</label><input type="date" name="date" value="${today()}"></div>
       ${list.map((m) => `<div class="recipe-row" style="grid-template-columns:1fr 110px"><div><div class="ellipsis"><b>${esc(m.name)}</b></div><div class="small muted">qoldiq ${q2(m.balance)} ${u(m.unit)}</div></div><input data-id="${m.id}" inputmode="decimal" placeholder="0"></div>`).join('')}

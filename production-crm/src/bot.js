@@ -5,15 +5,16 @@ import { appButton, notifyAdmins, send, sendDocument, tg } from './telegram.js';
 import { MOVE_LABEL, ROLE_LABEL, UNIT_LABEL, can, esc, fmt, fmtQty, getSettings, today } from './util.js';
 import { reportXlsx } from './xlsx.js';
 
-const HELP = `<b>Buyruqlar</b>
-/start — CRM ilovasini ochish
-/qoldiq — ombor qoldiqlari
-/hisobot — bugungi hisobot (Excel bilan)
-/kam — kam qolgan xomashyo
-/tozalash — AI suhbat tarixini tozalash
+const HELP = `<b>Qanday ishlatiladi?</b>
+1️⃣ Pastdagi <b>«📊 CRM»</b> tugmasini bosing
+2️⃣ <b>Keldi</b> / <b>Ishlatildi</b> / <b>Ishlab chiqardik</b> — birini bosing
+3️⃣ Nimaligini tanlang, qanchaligini yozing — <b>Saqlash</b>
 
-💬 Shunchaki yozing — AI yordamchi javob beradi.
-Masalan: <i>"Bugun 200 kg un keldi, narxi 6500"</i> yoki <i>"Qaysi xomashyo tugayapti?"</i>`;
+Yoki shu yerga oddiy yozing, masalan:
+<i>"200 kg un keldi"</i> — men tayyorlab, tasdiqlash tugmasini chiqaraman.
+
+/qoldiq — omborda nima bor
+/hisobot — bugungi hisobot (Excel)`;
 
 export async function handleUpdate(env, ctx, update) {
   if (update.callback_query) return handleCallback(env, ctx, update.callback_query);
@@ -39,9 +40,7 @@ export async function handleUpdate(env, ctx, update) {
 
   if (text.startsWith('/start')) {
     return send(env, from.id,
-      `👋 Assalomu alaykum, <b>${esc(user.name)}</b>!\n\n🏭 <b>Ishlab chiqarish CRM</b>\nRolingiz: <b>${ROLE_LABEL[user.role]}</b>\n\n` +
-        'Ombor, ishlab chiqarish, buyurtmalar, hisobotlar va AI yordamchi — hammasi ilova ichida. ' +
-        'Har bir o\'zgarish haqida shu yerga xabar keladi.\n\n' + HELP,
+      `👋 Assalomu alaykum, <b>${esc(user.name)}</b>!\n\n` + HELP,
       { reply_markup: appButton(env) });
   }
   if (text === '/help' || text === '/yordam') return send(env, from.id, HELP, { reply_markup: appButton(env) });

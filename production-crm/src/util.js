@@ -52,14 +52,14 @@ export function fmtQty(n) {
 export const UNIT_LABEL = { kg: 'kg', sht: 'dona', l: 'l', m: 'm', qop: 'qop', t: 't' };
 
 export const MOVE_LABEL = {
-  opening: 'Boshlang\'ich qoldiq',
-  in: 'Kirim',
-  out: 'Chiqim (sarf)',
-  return: 'Qaytish',
-  adjust: 'Inventarizatsiya',
+  opening: 'Boshida bor edi',
+  in: 'Keldi',
+  out: 'Ishlatildi',
+  return: 'Qaytib keldi',
+  adjust: 'Sanab to\'g\'rilandi',
   prod_in: 'Ishlab chiqarildi',
-  prod_out: 'Ishlab chiqarishga sarf',
-  sale: 'Sotuv / jo\'natma',
+  prod_out: 'Ishlab chiqarishga ketdi',
+  sale: 'Sotildi',
 };
 
 // Qoldiqqa ta'sir yo'nalishi
