@@ -307,7 +307,12 @@ async function fixEmojiText(env, text) {
   return String(text).replace(CE_MARK, (_, id, fb) => map.get(id) ?? fb);
 }
 
-function parseChannelPage(html) {
+/* "СОТИЛДИ" kabi maxsus emoji-belgilar: admin bir marta botga yuboradi, bot ularni eslab qoladi */
+async function soldEmojiSet(env) {
+  return new Set(parse(await env.IMG.get("sold_emoji"), []));
+}
+
+function parseChannelPage(html, sold = new Set()) {
   const out = [];
   const parts = html.split('<div class="tgme_widget_message_wrap').slice(1);
   for (const p of parts) {
@@ -324,6 +329,7 @@ function parseChannelPage(html) {
           .replace(/<br\s*\/?>/g, "\n")
           // maxsus emoji: keycap raqam bo'lsa — keyin to'g'ri raqam aniqlanadi
           .replace(/<tg-emoji emoji-id="(\d+)">([\s\S]*?)<\/tg-emoji>/g, (all, id, inner) => {
+            if (sold.has(id)) return " SOTILDI ";
             const fb = inner.replace(/<[^>]+>/g, "").trim();
             return keycapDigit(fb) != null ? `\u2063CE${id}|${fb}\u2063` : inner;
           })
@@ -563,13 +569,17 @@ async function attachAlbumPhoto(env, post) {
 }
 
 /** Bot API: matn ichidagi yashirin havolalarni (text_link) matnga qo'shish */
-function withLinks(text, ents) {
+function withLinks(text, ents, sold = new Set()) {
   let t = String(text || "");
   const links = (ents || []).filter((e) => (e.type === "text_link" && e.url) || (e.type === "custom_emoji" && e.custom_emoji_id)).sort((a, b) => b.offset - a.offset);
   for (const e of links) {
     const end = e.offset + e.length;
     if (e.type === "custom_emoji") {
       const fb = t.slice(e.offset, end);
+      if (sold.has(e.custom_emoji_id)) {
+        t = t.slice(0, e.offset) + " SOTILDI " + t.slice(end);
+        continue;
+      }
       if (keycapDigit(fb) != null) t = t.slice(0, e.offset) + `\u2063CE${e.custom_emoji_id}|${fb}\u2063` + t.slice(end);
     } else t = t.slice(0, end) + " " + e.url + t.slice(end);
   }
@@ -585,7 +595,8 @@ async function handleChannelPost(env, msg, edited = false) {
     if (nm) await silentAdminNote(env, `🖼 Kanal: <b>${esc(nm)}</b> rasmi yangilandi (botda ham almashtirildi).`);
   }
   // Postga javob (reply) qilib "SOTILDI" yozilsa — o'sha post tovari sotildi
-  const ownText = msg.caption || msg.text || "";
+  const soldSet = await soldEmojiSet(env);
+  const ownText = withLinks(msg.caption || msg.text || "", msg.caption_entities || msg.entities, soldSet);
   if (!edited && msg.reply_to_message && isSold(ownText) && !parsePost(ownText)?.price) {
     const src = `tg:${ch}:${msg.reply_to_message.message_id}`;
     const p = await env.DB.prepare("SELECT id,name,active FROM products WHERE src=?").bind(src).first();
@@ -598,7 +609,7 @@ async function handleChannelPost(env, msg, edited = false) {
     return;
   }
   const photo = msg.photo?.length ? [{ file_id: msg.photo[msg.photo.length - 1].file_id }] : [];
-  const post = { id: msg.message_id, text: await fixEmojiText(env, withLinks(msg.caption || msg.text || "", msg.caption_entities || msg.entities)), date: (msg.date || Date.now() / 1e3) * 1e3, photos: photo, mgid: msg.media_group_id || null };
+  const post = { id: msg.message_id, text: await fixEmojiText(env, ownText), date: (msg.date || Date.now() / 1e3) * 1e3, photos: photo, mgid: msg.media_group_id || null };
   if (!post.text.trim()) {
     if (post.mgid && photo.length && !edited) await attachAlbumPhoto(env, post);
     return;
@@ -612,11 +623,12 @@ async function syncChannel(env, pages = 2, { notify = true } = {}) {
   const ch = chName(S);
   if (!/^\w{4,}$/.test(ch)) throw new Error("Kanal username noto‘g‘ri");
   const posts = [];
+  const soldSet = await soldEmojiSet(env);
   let url = `https://t.me/s/${ch}`, okPages = 0;
   for (let i = 0; i < Math.min(5, pages); i++) {
     const r = await fetch(url, { headers: { "user-agent": "Mozilla/5.0 (compatible; ShopSync/1.0)" } });
     if (!r.ok) break;
-    const { posts: ps, before } = parseChannelPage(await r.text());
+    const { posts: ps, before } = parseChannelPage(await r.text(), soldSet);
     for (const p of ps) p.text = await fixEmojiText(env, p.text);
     posts.push(...ps);
     okPages++;
@@ -1309,6 +1321,23 @@ async function handleUpdate(env, u, origin) {
   }
   if (t.startsWith("/til") || t.startsWith("/lang")) {
     return tg(env, "sendMessage", { chat_id: chat, text: "🌐 Tilni tanlang / Выберите язык:", reply_markup: { inline_keyboard: [[{ text: "🇺🇿 O‘zbekcha", callback_data: "l:uz" }, { text: "🇷🇺 Русский", callback_data: "l:ru" }]] } });
+  }
+  // Admin faqat maxsus emoji yuborsa (masalan "СОТИЛДИ" belgisi) — uni "sotildi" belgisi sifatida eslab qolamiz
+  const ce = (m.entities || []).filter((e) => e.type === "custom_emoji");
+  if (ce.length && !t.startsWith("/")) {
+    let rest = m.text || "";
+    for (const e of [...ce].sort((a, b) => b.offset - a.offset)) rest = rest.slice(0, e.offset) + rest.slice(e.offset + e.length);
+    if (!rest.replace(/[\s!.,]/g, "") && (await env.DB.prepare("SELECT 1 FROM admins WHERE tg_id=?").bind(m.from.id).first())) {
+      const ids = [...new Set(ce.map((e) => e.custom_emoji_id))];
+      const cur = await soldEmojiSet(env);
+      ids.forEach((x) => cur.add(x));
+      await env.IMG.put("sold_emoji", JSON.stringify([...cur].slice(-60)));
+      return tg(env, "sendMessage", {
+        chat_id: chat,
+        text: `✅ Bu belgi endi <b>SOTILDI</b> deb taniladi (${ids.length} ta emoji saqlandi).\n\nKanalda postga shu belgini qo‘shsangiz yoki postga javob qilib yuborsangiz — telefon do‘kondan avtomatik olinadi.`,
+        parse_mode: "HTML",
+      });
+    }
   }
   // /start p_12 — ulashilgan mahsulot havolasi
   const deep = /^\/start\s+p_(\d+)/.exec(t);
