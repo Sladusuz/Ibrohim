@@ -108,4 +108,7 @@ export function parsePost(text) {
 }
 
 /** Post "sotildi" deb belgilanganmi? */
-export const isSold = (text) => /(sotildi|sotilgan|sotib\s*olindi|\bsold\b|продан|продано)/i.test(String(text || ""));
+export const isSold = (text) =>
+  /(sotildi|sotilgan|sotib\s*olindi|sotuvdan\s*olindi|\bsold\b|продан|продано|сотилди|сотилган)/i.test(
+    String(text || "").normalize("NFKC").replace(/[\u0300-\u036f\u200b-\u200d\ufe0f]/g, ""),
+  );

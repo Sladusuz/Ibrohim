@@ -483,6 +483,8 @@ async function syncPost0(env, ch, post, { notify = true, ctx = null } = {}) {
   const ex = await env.DB.prepare("SELECT id,name,price,active,src_state,images FROM products WHERE src=?").bind(src).first();
 
   if (ex) {
+    // Postga javob orqali "sotildi" qilingan — asl post o'zgarmasa ham sotilgan holicha qoladi
+    if (parse(ex.src_state, null)?.[0] === "sold-reply") return "same";
     if (await syncScrapedPhotos(env, ch, post, ex, ctx).catch((e) => (console.log("photo", e.message), false))) {
       if (notify) await silentAdminNote(env, `🖼 Kanal: <b>${esc(ex.name)}</b> rasmi yangilandi (botda ham almashtirildi).`);
       if (ctx) ctx.photos = (ctx.photos || 0) + 1;
@@ -581,6 +583,19 @@ async function handleChannelPost(env, msg, edited = false) {
   if (edited && msg.photo?.length) {
     const nm = await syncEditedPhoto(env, ch, msg).catch((e) => (console.log("photo", e.message), null));
     if (nm) await silentAdminNote(env, `🖼 Kanal: <b>${esc(nm)}</b> rasmi yangilandi (botda ham almashtirildi).`);
+  }
+  // Postga javob (reply) qilib "SOTILDI" yozilsa — o'sha post tovari sotildi
+  const ownText = msg.caption || msg.text || "";
+  if (!edited && msg.reply_to_message && isSold(ownText) && !parsePost(ownText)?.price) {
+    const src = `tg:${ch}:${msg.reply_to_message.message_id}`;
+    const p = await env.DB.prepare("SELECT id,name,active FROM products WHERE src=?").bind(src).first();
+    if (p && p.active) {
+      await env.DB.prepare("UPDATE products SET active=0, src_state=? WHERE id=?").bind(JSON.stringify(["sold-reply"]), p.id).run();
+      await recordProductSale(env, p.id, "kanal");
+      await ensurePostButton(env, ch, msg.reply_to_message.message_id, p.id, true).catch(() => {});
+      await silentAdminNote(env, `✅ Kanal: <b>${esc(p.name)}</b> — sotildi deb belgilandi va do‘kondan olindi.`);
+    }
+    return;
   }
   const photo = msg.photo?.length ? [{ file_id: msg.photo[msg.photo.length - 1].file_id }] : [];
   const post = { id: msg.message_id, text: await fixEmojiText(env, withLinks(msg.caption || msg.text || "", msg.caption_entities || msg.entities)), date: (msg.date || Date.now() / 1e3) * 1e3, photos: photo, mgid: msg.media_group_id || null };
@@ -1384,6 +1399,18 @@ async function api(req, env, url) {
     const { value, metadata } = await env.IMG.getWithMetadata(path.slice(5), "arrayBuffer");
     if (!value) return new Response("yo‘q", { status: 404 });
     return new Response(value, { headers: { "content-type": metadata?.type || "image/jpeg", "cache-control": "public, max-age=31536000, immutable" } });
+  }
+  if (method === "GET" && path === "/call") {
+    // Mini-ilovadan ochiladigan qo'ng'iroq sahifasi: darhol telefon raqamini teradi
+    const n = (url.searchParams.get("n") || "").replace(/[^\d+]/g, "").slice(0, 16);
+    if (n.replace(/\D/g, "").length < 7) return new Response("Raqam noto‘g‘ri", { status: 400 });
+    const view = n.replace(/^\+?998(\d{2})(\d{3})(\d{2})(\d{2})$/, "+998 $1 $2 $3 $4");
+    const html = `<!doctype html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Qo‘ng‘iroq</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#010e33;color:#fff;font:16px -apple-system,system-ui,sans-serif;text-align:center}
+a{display:inline-block;margin-top:18px;padding:16px 28px;border-radius:16px;background:#fff;color:#010e33;font-weight:700;font-size:20px;text-decoration:none}p{opacity:.7}</style></head>
+<body><div><div style="font-size:44px">📞</div><h2>${view}</h2><a href="tel:${n}">Qo‘ng‘iroq qilish</a><p>Agar qo‘ng‘iroq o‘zi boshlanmasa — tugmani bosing</p></div>
+<script>setTimeout(function(){location.href="tel:${n}"},150)</script></body></html>`;
+    return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
   }
   if (method === "GET" && path === "/rate") {
     const S = await getSettings(env);

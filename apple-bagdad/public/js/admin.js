@@ -4,6 +4,20 @@ import { parsePost } from "./parse.js";
 import { ic } from "./icons.js";
 
 const tg = window.Telegram?.WebApp;
+/* Telegram ichida "tel:" havolasi ishlamaydi — raqamni tashqi brauzerda ochib, qo'ng'iroq oynasini chaqiramiz */
+function callNumber(n) {
+  const num = String(n || "").replace(/[^\d+]/g, "");
+  if (!num) return;
+  if (tg?.openLink) tg.openLink(`${location.origin}/api/call?n=${encodeURIComponent(num)}`, { try_instant_view: false });
+  else location.href = `tel:${num}`;
+}
+document.addEventListener("click", (e) => {
+  const a = e.target.closest?.('a[href^="tel:"]');
+  if (!a || !tg?.openLink) return;
+  e.preventDefault();
+  callNumber(a.getAttribute("href").slice(4));
+}, true);
+
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const haptic = (t = "light") => { try { tg?.HapticFeedback?.impactOccurred(t); } catch {} };

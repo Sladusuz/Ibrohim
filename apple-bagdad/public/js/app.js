@@ -4,6 +4,20 @@ import { ic, APPLE } from "./icons.js";
 import { T, TV, LANG, setLang } from "./i18n.js";
 
 const tg = window.Telegram?.WebApp;
+/* Telegram ichida "tel:" havolasi ishlamaydi — raqamni tashqi brauzerda ochib, qo'ng'iroq oynasini chaqiramiz */
+function callNumber(n) {
+  const num = String(n || "").replace(/[^\d+]/g, "");
+  if (!num) return;
+  if (tg?.openLink) tg.openLink(`${location.origin}/api/call?n=${encodeURIComponent(num)}`, { try_instant_view: false });
+  else location.href = `tel:${num}`;
+}
+document.addEventListener("click", (e) => {
+  const a = e.target.closest?.('a[href^="tel:"]');
+  if (!a || !tg?.openLink) return;
+  e.preventDefault();
+  callNumber(a.getAttribute("href").slice(4));
+}, true);
+
 // Kanal tugmasidan (t.me/bot?startapp=p_ID) ochilganda — qaysi telefon ekanini darhol eslab qolamiz
 const START_PARAM = tg?.initDataUnsafe?.start_param ||
   (/[#?&]tgWebAppStartParam=([\w-]+)/.exec(location.href) || [])[1] ||
@@ -888,7 +902,7 @@ document.addEventListener("click", (e) => {
     }
     case "seller": return openTg(`https://t.me/${S().telegram}`);
     case "channel": return openTg(`https://t.me/${S().channel}`);
-    case "call": return void (location.href = `tel:${S().phone}`);
+    case "call": return void callNumber(S().phone);
     case "map":
       if (!S().map_url) { navigator.clipboard?.writeText(S().address); return toast(T("Manzil nusxalandi")); }
       return tg?.openLink ? tg.openLink(S().map_url) : window.open(S().map_url, "_blank");
