@@ -532,6 +532,9 @@ async function syncPost0(env, ch, post, { notify = true, ctx = null } = {}) {
     .bind(`tg:${ch}:%`, d.name, d.price, post.date)
     .first();
   if (twin) return "same";
+  // Qayta joylangan e'lonni tekshirish (rasmlarni yuklashdan oldin)
+  const rep = await findRepost(env, ch, d, src);
+  if (rep && Number(rep.src.split(":")[2]) > post.id) return "same"; // bu — eski e'lon, telefon allaqachon yangi postda
 
   const images = [];
   for (const [i, ph] of post.photos.slice(0, 6).entries()) {
@@ -546,6 +549,18 @@ async function syncPost0(env, ch, post, { notify = true, ctx = null } = {}) {
   }
   if (!images.length && !post.mgid) return "skip";
   const cat = await categoryId(env, d.category);
+  // Qayta joylangan e'lon: o'sha telefon (nomi, xotirasi, batareyasi, regioni, sikli bir xil) do'konda bor bo'lsa —
+  // yangi tovar qo'shmaymiz, eskisini yangi postga ko'chiramiz (narx/rasm yangilanadi, "Yangi" belgisi qo'yilmaydi)
+  if (rep) {
+    await env.DB.prepare("UPDATE products SET category_id=?,name=?,price=?,description=?,specs=?,mem=?,color=?,cond=?,is_new=?,images=?,active=1,sort=?,src=?,src_state=?,mgid=? WHERE id=?")
+      .bind(cat, d.name, d.price, d.description, JSON.stringify(d.specs), d.mem || null, d.color || null, d.cond || null, d.is_new, JSON.stringify(images.slice(0, 10)), -post.id, src, fingerprint(d, false), post.mgid || null, rep.id)
+      .run();
+    const oldMid = Number(rep.src.split(":")[2]);
+    // eski postdagi tugmani olib tashlaymiz — mijoz yangi postdan ochadi
+    await ensurePostButton(env, ch, oldMid, rep.id, true).catch(() => {});
+    if (notify) await silentAdminNote(env, `♻️ Kanal: <b>${esc(d.name)}</b>${d.mem ? " · " + esc(d.mem) : ""} qayta joylandi — yangi tovar qo‘shilmadi, mavjudi yangilandi${rep.price !== d.price ? ` (narx ${usd(rep.price)} → <b>${usd(d.price)}</b>)` : ""}.`);
+    return "updated";
+  }
   await env.DB.prepare(
     "INSERT INTO products(category_id,name,price,old_price,description,specs,mem,color,cond,tag,hl,images,glow,hit,is_new,active,sort,created_at,src,src_state,mgid) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
   )
@@ -553,6 +568,28 @@ async function syncPost0(env, ch, post, { notify = true, ctx = null } = {}) {
     .run();
   if (notify) await silentAdminNote(env, `🆕 Kanal: <b>${esc(d.name)}</b>${d.mem ? " · " + esc(d.mem) : ""} — ${usd(d.price)} do‘konga qo‘shildi.`);
   return "added";
+}
+
+/** Shu telefonning avvalgi e'loni (qayta joylanganmi?) */
+async function findRepost(env, ch, d, src) {
+  const sp = d.specs || {};
+  if (d.is_new || !sp["Batareya"]) return null; // yangi (ochilmagan) telefonlar bir xil bo'lishi mumkin — birlashtirmaymiz
+  const { results } = await env.DB.prepare("SELECT id,src,specs,price,active,src_state FROM products WHERE name=? AND IFNULL(mem,'')=? AND src LIKE ? AND src<>?")
+    .bind(d.name, d.mem || "", `tg:${ch}:%`, src)
+    .all();
+  return (
+    results.find((c) => {
+      const s = parse(c.specs, {});
+      const st = parse(c.src_state, null);
+      const gone = Array.isArray(st) && (st[0] === "deleted" || st[st.length - 1] === true || st[0] === "sold-only" || st[0] === "sold-reply");
+      if (!c.active && !(Array.isArray(st) && st[0] === "deleted")) return false; // sotilgan telefon — boshqa nusxa
+      if (gone && st[0] !== "deleted") return false;
+      if (s["Batareya"] !== sp["Batareya"]) return false;
+      if ((s["Region / SIM"] || "").toLowerCase() !== (sp["Region / SIM"] || "").toLowerCase()) return false;
+      if (s["Zaryad sikli"] && sp["Zaryad sikli"] && s["Zaryad sikli"] !== sp["Zaryad sikli"]) return false;
+      return true;
+    }) || null
+  );
 }
 
 /** Albomning izohsiz qo'shimcha rasmi (webhook orqali) */
