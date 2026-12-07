@@ -200,6 +200,24 @@ export async function buildAnalysis(env, date = today()) {
     ...broken.results.map((x) => `Yozuv #${x.id} (${x.name}, ${dmy(x.date)}): ${MOVE_LABEL[x.type]} ishorasi noto'g'ri (${fmtQty(x.delta)})`),
   ]);
 
+  // Har bir noaniqlik uchun oddiy tilda: nima qilish kerak
+  const HINT = {
+    "Qoldiq minusga tushgan (bo'lishi mumkin emas)": "Kelgan narsa yozilmay qolgan bo'lishi mumkin. «Keldi»ni yozing yoki omborni sanab, «Sanash» orqali to'g'rilang.",
+    "O'tgan kunlarda qoldiq minus bo'lgan": "Kirim sanasini tekshiring: narsa ishlatilgan kundan oldin kelgan bo'lishi kerak.",
+    'Sanaganda farq chiqdi (inventarizatsiya)': "Kamomad bo'lsa — yo'qolgan yoki yozilmay ishlatilgan. Mas'ul xodimdan so'rang.",
+    "Ikki marta ayirilgan bo'lishi mumkin": "Ishlab chiqarishda xomashyo o'zi ayiriladi. Qo'lda yozilgan «Ishlatildi» ortiqcha bo'lsa — o'chiring.",
+    'Retseptsiz ishlab chiqarildi — xomashyo ayirilmadi': "Ishlab chiqarish → Retseptlar bo'limida 1 birlik uchun sarfni kiriting.",
+    "G'ayrioddiy katta miqdor": "Raqam to'g'ri yozilganini tekshiring. Xato bo'lsa — o'chirib, qayta yozing.",
+    "O'tgan sanaga yozildi (eski hisobot o'zgardi)": "Bu oddiy holat bo'lishi mumkin. Faqat sana to'g'ri tanlanganini tekshiring.",
+    "Yuborilgan hisobotdan keyin eski ma'lumot o'zgartirilgan": "Kim va nima uchun o'zgartirganini «Kim nima qildi» bo'limidan tekshiring.",
+    "Bugun o'chirilgan / bekor qilingan": "Ma'lumot uchun. Kerak bo'lsa «Kim nima qildi»dan ko'ring.",
+    'Narxi kiritilmagan (summa hisoblanmaydi)': "Ombor → mahsulotni oching → «Ma'lumotlarini o'zgartirish» → narxni kiriting.",
+    'Tez orada tugaydi (3 kundan kam)': "Ta'minotchiga hoziroq buyurtma bering.",
+    'Minimumdan kam': "Ta'minotchiga buyurtma bering.",
+    'Hisob uzilishi': "Texnik xato. Administratorga xabar bering.",
+  };
+  for (const i of issues) i.hint = HINT[i.title] || '';
+
   const order = { danger: 0, warn: 1, info: 2 };
   issues.sort((a, b) => order[a.level] - order[b.level]);
 
@@ -278,6 +296,7 @@ export function analysisMessages(an, { title = 'KUNLIK HISOBOT' } = {}) {
     N.push(`${i.level === 'danger' ? '🔴' : i.level === 'warn' ? '🟡' : 'ℹ️'} <b>${esc(i.title)}</b>`);
     for (const t of i.items.slice(0, 12)) N.push('• ' + esc(t));
     if (i.items.length > 12) N.push(`… yana ${i.items.length - 12} ta`);
+    if (i.hint) N.push(`👉 <i>${esc(i.hint)}</i>`);
   }
   out.push(N.join('\n'));
 

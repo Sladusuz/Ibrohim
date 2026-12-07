@@ -53,7 +53,7 @@
   const $ = (s, r = document) => r.querySelector(s);
   const S = {
     me: null, settings: {}, view: 'today', last: 0, unread: 0, mats: [], partners: [],
-    stockKind: 'raw', stockFilter: 'all', stockQ: '', salesTab: 'orders', repFrom: today(), repTo: today(), repMode: 'table', repCustom: false,
+    stockKind: 'raw', stockFilter: 'all', stockQ: '', salesTab: 'orders', repFrom: today(), repTo: today(), repMode: 'cards', repCustom: false,
     histEntity: '', sheetOpen: false, dirty: false, ai: [], aiBusy: false,
   };
 
@@ -263,9 +263,9 @@
         <div class="hero-value num">${short(rawVal + prodVal)}<small>so'm</small></div>
         <div class="hero-usd num">≈ $${fmt((rawVal + prodVal) / rate())} · xomashyo ${short(rawVal)} · mahsulot ${short(prodVal)}</div>
         <div class="hero-stats">
-          <div class="hero-stat"><b class="num">${cnt(['in', 'return'])}</b><span>Bugun keldi</span></div>
-          <div class="hero-stat"><b class="num">${cnt(['out'])}</b><span>Ishlatildi</span></div>
-          <div class="hero-stat"><b class="num">${cnt(['prod_in'])}</b><span>Ishlab chiq.</span></div>
+          <div class="hero-stat"><b class="num">${cnt(['in', 'return'])}</b><span>ta kirim yozuvi</span></div>
+          <div class="hero-stat"><b class="num">${cnt(['out'])}</b><span>ta chiqim yozuvi</span></div>
+          <div class="hero-stat"><b class="num">${cnt(['prod_in'])}</b><span>ta ishlab chiq.</span></div>
         </div>
       </div>
       ${can('worker') ? `<div class="actions">
@@ -302,7 +302,7 @@
         <div class="kpi"><div class="k-top"><span class="k-label">Ishlab chiqarildi</span><span class="k-ico tone-violet">${ic('factory')}</span></div><div class="k-val num">${short(an.prod_total.value)}</div><div class="k-foot">kecha ${short(an.prod_total.yesterday)} ${ch(an.prod_total.yesterday ? (an.prod_total.value - an.prod_total.yesterday) / an.prod_total.yesterday * 100 : null)}</div></div>
       </div>
       ${section('Nazorat natijasi')}
-      ${an.issues.length ? an.issues.map((i) => `<div class="card issue ${i.level}"><div class="card-title"><span class="row"><span class="tag tone-${lv[i.level][0]}">${lv[i.level][1]}</span> ${esc(i.title)}</span><span class="small muted">${i.items.length}</span></div>${i.items.map((x) => `<div class="issue-line">${esc(x)}</div>`).join('')}</div>`).join('') : `<div class="card">${empty('check', 'Noaniqlik topilmadi', '<div class="small">Minus qoldiq, ikki marta yozish, g\'ayrioddiy miqdor, eski sanani o\'zgartirish — hech biri yo\'q</div>')}</div>`}
+      ${an.issues.length ? an.issues.map((i) => `<div class="card issue ${i.level}"><div class="card-title"><span class="row"><span class="tag tone-${lv[i.level][0]}">${lv[i.level][1]}</span> ${esc(i.title)}</span><span class="small muted">${i.items.length}</span></div>${i.items.map((x) => `<div class="issue-line">${esc(x)}</div>`).join('')}${i.hint ? `<div class="issue-hint">${ic('spark')}<span><b>Nima qilish kerak:</b> ${esc(i.hint)}</span></div>` : ''}</div>`).join('') : `<div class="card">${empty('check', 'Noaniqlik topilmadi', '<div class="small">Minus qoldiq, ikki marta yozish, g\'ayrioddiy miqdor, eski sanani o\'zgartirish — hech biri yo\'q</div>')}</div>`}
       ${section('Ishlab chiqarish · bugun / kecha / 7 kun o\'rtacha')}
       <div class="list">${an.production.length ? an.production.map((p) => `<div class="item">${avatar('', 'factory', p.qty ? 'blue' : 'gray')}<div class="grow"><div class="title">${esc(p.name)}</div><div class="meta">kecha ${q2(p.yesterday)} · o'rtacha ${q2(p.avg7)} ${u(p.unit)}</div></div><div class="end"><div class="qty num">${q2(p.qty)}</div>${ch(p.change) || `<div class="unit">${u(p.unit)}</div>`}</div></div>`).join('') : empty('factory', "Ishlab chiqarish yo'q")}</div>
       ${section('Xomashyo sarfi va necha kunga yetadi')}
@@ -597,7 +597,34 @@
   VIEWS.report = async () => {
     const presets = [['Bugun', today(), today()], ['Kecha', today(-1), today(-1)], ['7 kun', today(-6), today()], ['30 kun', today(-29), today()], ['Shu oy', today().slice(0, 8) + '01', today()]];
     let body;
-    if (S.repMode === 'table') {
+    if (S.repMode === 'cards') {
+      const r = await api(`/report?from=${S.repFrom}&to=${S.repTo}`);
+      const one = S.repFrom === S.repTo;
+      const card = (x) => {
+        const moved = x.income || x.expense || x.ret;
+        const ok = Math.abs(x.opening + x.income - x.expense + x.ret - x.closing) < 1e-6;
+        return `<div class="rc ${moved ? '' : 'idle'} ${x.closing < 0 ? 'neg' : x.low ? 'low' : ''}">
+          <div class="rc-top"><div class="grow"><div class="rc-name">${esc(x.name)}</div><div class="rc-sub">${fmt(x.price, 2)} ${x.currency === 'USD' ? '$' : "so'm"} / ${u(x.unit)} · ${short(x.sum)} so'm</div></div>
+            <div class="rc-end"><b class="num">${q2(x.closing)}</b><span>${u(x.unit)} ${one ? 'kun oxirida' : 'oxirida'}</span></div></div>
+          ${moved ? `<div class="rc-flow num">
+            <span><i>Boshida</i>${q2(x.opening)}</span>
+            <span class="green"><i>Keldi</i>+${q2(x.income)}</span>
+            <span class="red"><i>Ketdi</i>−${q2(x.expense)}</span>
+            ${x.ret ? `<span class="amber"><i>Qaytdi</i>+${q2(x.ret)}</span>` : ''}
+            <span class="eq"><i>Qoldi</i>${q2(x.closing)}${ok ? ' ✓' : ''}</span></div>` : `<div class="rc-idle">Harakat bo'lmadi — ${q2(x.closing)} ${u(x.unit)} turibdi</div>`}
+          ${x.closing < 0 ? `<div class="rc-warn">Qoldiq minus — kirim yozilmagan bo'lishi mumkin</div>` : x.low ? `<div class="rc-warn">Minimumdan kam (${q2(x.min_stock)})</div>` : ''}
+        </div>`;
+      };
+      const sec = (title, s2) => `${section(`${title} · ${s2.rows.length}`, `<span class="small muted num">${fmt(s2.total.sum)} so'm</span>`)}${s2.rows.length ? s2.rows.map(card).join('') : `<div class="card">${empty('box', "Bo'sh")}</div>`}`;
+      body = `<div class="card how">${ic('check')}<div><b>Hisob qanday?</b> Boshida bor edi + Keldi − Ketdi (ishlatildi, ishlab chiqarishga, sotildi) + Qaytdi = <b>Qoldi</b>. ✓ — hisob mos.</div></div>
+        <div class="stats">
+          <div class="stat"><b class="num">${short(r.raw.total.sum)}</b><span>Xomashyo, so'm</span></div>
+          <div class="stat"><b class="num">${short(r.product.total.sum)}</b><span>Mahsulot, so'm</span></div>
+          <div class="stat"><b class="num">$${fmt(r.raw.total.sum_usd + r.product.total.sum_usd)}</b><span>Jami, kurs ${fmt(r.rate)}</span></div>
+        </div>
+        ${sec('Xomashyo', r.raw)}${sec('Tayyor mahsulot', r.product)}
+        <button class="btn lg" data-a="repSend">${ic('send')} Excel faylni Telegramga yuborish</button>`;
+    } else if (S.repMode === 'table') {
       const r = await api(`/report?from=${S.repFrom}&to=${S.repTo}`);
       const rows = (sec) => sec.rows.map((x) => `<tr class="${x.low ? 'low' : ''}"><td class="c">${x.n}</td><td class="l">${esc(x.name)}</td><td class="c">${u(x.unit)}</td><td>${q2(x.opening)}</td><td>${fmt(x.price, 2)}${x.currency === 'USD' ? ' $' : ''}</td><td class="green">${x.income ? '+' + q2(x.income) : '—'}</td><td class="red">${x.expense ? '−' + q2(x.expense) : '—'}</td><td>${x.ret ? q2(x.ret) : '—'}</td><td class="cl"><b>${q2(x.closing)}</b></td><td>${fmt(x.sum)}</td></tr>`).join('');
       const tot = (t) => `<tr class="total"><td></td><td class="l">JAMI</td><td></td><td>${q2(t.opening)}</td><td></td><td>${q2(t.income)}</td><td>${q2(t.expense)}</td><td>${q2(t.ret)}</td><td>${q2(t.closing)}</td><td>${fmt(t.sum)}</td></tr>`;
@@ -619,7 +646,7 @@
     return `<div class="page-title">Hisobot</div><div class="page-sub">${S.repFrom === S.repTo ? dmy(S.repFrom) : dmy(S.repFrom) + ' — ' + dmy(S.repTo)}</div>
       <div class="chips">${presets.map(([l, f, t]) => `<button data-a="repPreset" data-f="${f}" data-t="${t}" class="${!S.repCustom && S.repFrom === f && S.repTo === t ? 'on' : ''}">${l}</button>`).join('')}<button data-a="repCustom" class="${S.repCustom ? 'on' : ''}">${ic('cal')} Sana</button></div>
       <div class="grid2" id="repDates" style="${S.repCustom ? '' : 'display:none'}"><div class="field"><label>Dan</label><input type="date" id="repFrom" value="${S.repFrom}"></div><div class="field"><label>Gacha</label><input type="date" id="repTo" value="${S.repTo}"></div></div>
-      <div class="seg"><button data-a="repMode" data-m="table" class="${S.repMode === 'table' ? 'on' : ''}">Ombor jadvali</button><button data-a="repMode" data-m="journal" class="${S.repMode === 'journal' ? 'on' : ''}">Barcha yozuvlar</button></div>
+      <div class="seg"><button data-a="repMode" data-m="cards" class="${S.repMode === 'cards' ? 'on' : ''}">Qisqa</button><button data-a="repMode" data-m="table" class="${S.repMode === 'table' ? 'on' : ''}">Jadval (PDF)</button><button data-a="repMode" data-m="journal" class="${S.repMode === 'journal' ? 'on' : ''}">Yozuvlar</button></div>
       ${body}`;
   };
   AFTER.report = () => {
