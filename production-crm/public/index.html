@@ -3,34 +3,29 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1220" />
   <title>Ishlab chiqarish CRM</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <link rel="stylesheet" href="/app.css" />
 </head>
 <body>
-  <div id="app">
-    <header class="top">
-      <div class="top-title">
-        <div class="logo">🏭</div>
-        <div>
-          <div class="company" id="company">CRM</div>
-          <div class="sub"><span class="live" id="live"><span class="dot"></span><span id="liveText">Jonli</span></span> · <span id="subtitle">Ishlab chiqarish</span></div>
-        </div>
+  <header class="top">
+    <div class="brand">
+      <div class="brand-mark" id="brandMark"></div>
+      <div style="min-width:0">
+        <div class="brand-name" id="company">CRM</div>
+        <div class="brand-sub"><span class="live" id="live"><i></i><span id="liveText">Jonli</span></span><span id="subtitle"></span></div>
       </div>
-      <div class="top-actions">
-        <button class="icon-btn" data-go="history" title="O'zgarishlar tarixi">🔔<span class="badge" id="badge" hidden>0</span></button>
-      </div>
-    </header>
-    <main id="view"><div class="loader"><div class="spinner"></div></div></main>
-    <nav class="tabs" id="tabs">
-      <button data-go="today" class="active"><span>📝</span>Bugun</button>
-      <button data-go="stock"><span>📦</span>Ombor</button>
-      <button data-go="report"><span>📊</span>Hisobot</button>
-      <button data-go="more"><span>☰</span>Yana</button>
-    </nav>
-  </div>
-  <div id="sheet-backdrop" class="sheet-backdrop" hidden></div>
-  <div id="sheet" class="sheet" hidden><div class="sheet-handle"></div><div id="sheet-body"></div></div>
+    </div>
+    <button class="top-btn" data-go="history" id="bell" aria-label="O'zgarishlar"><span class="badge" id="badge" hidden>0</span></button>
+  </header>
+  <main id="view"></main>
+  <nav class="tabs" id="tabs"></nav>
+  <div id="sheet-bg" class="sheet-bg" hidden></div>
+  <div id="sheet" class="sheet" hidden></div>
   <div id="toasts"></div>
   <script src="/app.js"></script>
 </body>
