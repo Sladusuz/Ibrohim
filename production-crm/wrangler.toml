@@ -21,7 +21,7 @@ APP_URL = "https://ishlab-chiqarish-crm.uchrashuvlar-mini-app.workers.dev"
 
 [triggers]
 # 15:00 UTC = 20:00 Toshkent (kunlik hisobot), 03:00 UTC = 08:00 (kam qolganlar)
-crons = ["0 15 * * *", "0 3 * * *"]
+crons = ["0 13 * * *", "0 3 * * *"]
 
 [observability]
 enabled = true

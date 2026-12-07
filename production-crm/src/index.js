@@ -8,8 +8,9 @@ import {
 import { audit, sendDocument } from './telegram.js';
 import {
   HttpError, MOVE_LABEL, ROLE_LABEL, ROLE_RANK, UNIT_LABEL, addDays, can, esc, fmt, fmtQty, getSettings, isDate, json,
-  num, requireRole, str, today, verifyInitData,
+  num, r6, requireRole, str, today, verifyInitData,
 } from './util.js';
+import { buildAnalysis } from './analysis.js';
 import { reportXlsx, tableXlsx } from './xlsx.js';
 import STATIC from './static.gen.js';
 
@@ -35,8 +36,8 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
-    // 15:00 UTC = 20:00 Toshkent — kunlik hisobot; 03:00 UTC = 08:00 — kam qolganlar
-    if (event.cron === '0 15 * * *') ctx.waitUntil(sendDailyReport(env));
+    // 13:00 UTC = 18:00 Toshkent — kunlik hisobot + tahlil; 03:00 UTC = 08:00 — kam qolganlar
+    if (event.cron === '0 13 * * *') ctx.waitUntil(sendDailyReport(env));
     else ctx.waitUntil(sendLowStock(env));
   },
 };
@@ -303,7 +304,7 @@ const ROUTES = [
     const qty = Number(body.qty) || 0;
     const rec = await getRecipe(env, body.product_id);
     const rate = (await getSettings(env)).usd_rate;
-    const items = rec.map((r) => ({ ...r, need: r.qty * qty, ok: r.balance + 1e-9 >= r.qty * qty, cost: (r.currency === 'USD' ? rate : 1) * r.price * r.qty * qty }));
+    const items = rec.map((r) => ({ ...r, balance: r6(r.balance), need: r6(r.qty * qty), ok: r.balance + 1e-9 >= r.qty * qty, cost: (r.currency === 'USD' ? rate : 1) * r.price * r.qty * qty }));
     const maxQty = rec.length ? Math.min(...rec.map((r) => (r.qty > 0 ? Math.max(0, r.balance) / r.qty : Infinity))) : null;
     return { items, cost: items.reduce((s, i) => s + i.cost, 0), max_qty: maxQty };
   }],
@@ -431,6 +432,19 @@ const ROUTES = [
   }],
 
   // ---- Hisobot ----
+  [route('GET', '/analysis'), async ({ env, q }) => {
+    const d = isDate(q.date) && q.date <= today() ? q.date : today();
+    const an = await buildAnalysis(env, d);
+    delete an.report;
+    return an;
+  }],
+
+  [route('POST', '/analysis/send'), async ({ env, user, body }) => {
+    const d = isDate(body.date) && body.date <= today() ? body.date : today();
+    await sendDailyReport(env, { date: d, to: [user.tg_id], force: true });
+    return { ok: true };
+  }],
+
   [route('GET', '/report'), async ({ env, q }) => {
     const from = isDate(q.from) ? q.from : today();
     const to = isDate(q.to) ? q.to : from;

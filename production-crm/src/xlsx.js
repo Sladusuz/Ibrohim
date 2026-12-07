@@ -145,6 +145,10 @@ const ddmmyyyy = (d) => d.split('-').reverse().join('.');
 
 /** PDF shabloni ("СКЛАД СЫРЬЯ") ko'rinishidagi hisobot */
 export function reportXlsx(rep) {
+  return buildXlsx([reportSheet(rep)]);
+}
+
+export function reportSheet(rep) {
   const period = rep.from === rep.to ? ddmmyyyy(rep.from) : `${ddmmyyyy(rep.from)} – ${ddmmyyyy(rep.to)}`;
   const head = (title) => [
     { v: '№', s: 1 }, { v: title, s: 1 }, { v: 'Ед. изм.', s: 1 }, { v: 'ОСТАТОК НА НАЧ. ДНЯ (кг/шт)', s: 1 },
@@ -175,10 +179,33 @@ export function reportXlsx(rep) {
     [],
     [null, { v: 'ОБЩАЯ СУММА (сум)', s: 6 }, null, null, null, null, null, null, null, { v: rep.raw.total.sum + rep.product.total.sum, s: 4 }, { v: rep.raw.total.sum_usd + rep.product.total.sum_usd, s: 4 }],
   ];
-  return buildXlsx([{ name: 'Отчет', rows, widths: [5, 34, 8, 14, 14, 12, 12, 12, 16, 18, 14] }]);
+  return { name: 'Отчет', rows, widths: [5, 34, 8, 14, 14, 12, 12, 12, 16, 18, 14] };
 }
 
 export function tableXlsx(name, header, data, widths) {
   const rows = [header.map((h) => ({ v: h, s: 1 })), ...data.map((r) => r.map((v) => ({ v, s: typeof v === 'number' ? 2 : 3 })))];
   return buildXlsx([{ name, rows, widths: widths || header.map(() => 16) }]);
+}
+
+/** Kunlik hisobot + tahlil: 3 varaq (Отчет, Ishlab chiqarish, Nazorat) */
+export function analysisXlsx(an, rep) {
+  const h = (a) => a.map((v) => ({ v, s: 1 }));
+  const c = (v) => ({ v, s: typeof v === 'number' ? 2 : 3 });
+  const r2 = (x) => (x === null || x === undefined ? '' : Math.round(x * 100) / 100);
+  const prod = [
+    h(['Mahsulot', 'Bugun', 'Kecha', "7 kun o'rtacha", "O'zgarish, %", "Qiymati, so'm"]),
+    ...an.production.map((p) => [c(p.name), c(p.qty), c(p.yesterday), c(r2(p.avg7)), c(r2(p.change)), c(r2(p.value))]),
+    [],
+    h(['Xomashyo', 'Bugun sarf', "7 kun o'rtacha", "O'zgarish, %", 'Qoldiq', 'Kuniga (14 kun)', 'Necha kunga yetadi']),
+    ...an.consumption.map((x) => [c(x.name), c(x.qty), c(r2(x.avg7)), c(r2(x.change)), c(x.balance), c(r2(x.per_day)), c(x.days_left ?? '')]),
+  ];
+  const lvl = { danger: 'JIDDIY', warn: 'DIQQAT', info: 'MA\'LUMOT' };
+  const ctrl = [h(['Daraja', 'Turi', 'Tafsilot'])];
+  for (const i of an.issues) for (const t of i.items) ctrl.push([{ v: lvl[i.level], s: i.level === 'danger' ? 7 : 3 }, c(i.title), c(t)]);
+  if (ctrl.length === 1) ctrl.push([c('OK'), c("Noaniqlik topilmadi"), c('')]);
+  return buildXlsx([
+    reportSheet(rep),
+    { name: 'Ishlab chiqarish', rows: prod, widths: [30, 14, 14, 16, 14, 18, 18] },
+    { name: 'Nazorat', rows: ctrl, widths: [12, 40, 90] },
+  ]);
 }

@@ -238,7 +238,7 @@
 
   // ---------- Bugun ----------
   VIEWS.today = async () => {
-    const [{ items }] = await Promise.all([api(`/movements?from=${today()}&to=${today()}&limit=300`), loadMats()]);
+    const [{ items }, , an] = await Promise.all([api(`/movements?from=${today()}&to=${today()}&limit=300`), loadMats(), api('/analysis').catch(() => null)]);
     const low = S.mats.filter((m) => m.min_stock > 0 && m.balance < m.min_stock);
     const neg = S.mats.filter((m) => m.balance < -1e-9);
     const list = items.filter((x) => x.type !== 'prod_out' && x.type !== 'opening');
@@ -273,10 +273,47 @@
         <button class="action" data-a="quick" data-type="out"><div class="ico tone-red">${ic('out')}</div><b>Ishlatildi</b><small>ombordan</small></button>
         <button class="action" data-a="quick" data-type="prod"><div class="ico tone-blue">${ic('factory')}</div><b>Ishlab chiqardik</b><small>mahsulot</small></button>
       </div>` : ''}
+      ${an ? controlCard(an) : ''}
       ${neg.length ? `<div class="alert danger"><div class="ico">${ic('alert')}</div><div><b>Qoldiq minusga tushgan</b>${neg.map((m) => esc(m.name)).join(', ')} — tekshiring</div></div>` : ''}
       ${low.length ? `<div class="alert warn" data-a="showLow" style="cursor:pointer"><div class="ico">${ic('alert')}</div><div class="grow"><b>Tugab qolyapti — ${low.length} ta</b>${low.slice(0, 4).map((m) => `${esc(m.name)} ${q2(m.balance)} ${u(m.unit)}`).join(' · ')}</div>${ic('right', 'chev')}</div>` : ''}
       ${section(`Bugungi yozuvlar${list.length ? ' · ' + list.length : ''}`, list.length ? `<button class="link" data-a="openReportToday">Hisobot ${ic('right')}</button>` : '')}
       ${list.length ? `<div class="list">${list.map((mv) => moveRow(mv, true)).join('')}</div>` : `<div class="card">${empty('list', "Bugun hali yozuv yo'q", '<div class="small">Yuqoridagi tugmalardan birini bosing</div>')}</div>`}`;
+  };
+
+  function controlCard(an, inView = false) {
+    const bad = an.counts.danger, warn = an.counts.warn;
+    const ok = !bad && !warn;
+    return `<div class="alert ${ok ? 'ok' : bad ? 'danger' : 'warn'}" data-go="analysis" style="cursor:pointer"><div class="ico">${ic(ok ? 'check' : 'shield')}</div><div class="grow"><b>${ok ? 'Nazorat: hammasi joyida' : `Nazorat: ${bad ? bad + ' ta jiddiy' : ''}${bad && warn ? ', ' : ''}${warn ? warn + ' ta diqqat' : ''}`}</b>${ok ? "Hisobda noaniqlik topilmadi" : inView ? 'Batafsil pastda' : 'Noaniqliklarni ko\'rish uchun bosing'}</div>${inView ? '' : ic('right', 'chev')}</div>`;
+  }
+
+  // ---------- Kunlik tahlil ----------
+  VIEWS.analysis = async () => {
+    S.anDate = S.anDate || today();
+    const an = await api('/analysis?date=' + S.anDate);
+    const ch = (p) => (p === null || p === undefined ? '' : Math.abs(p) < 0.5 ? '<span class="tag tone-gray">≈</span>' : `<span class="tag tone-${p > 0 ? 'green' : 'red'}">${p > 0 ? '▲ +' : '▼ −'}${fmt(Math.abs(p))}%</span>`);
+    const lv = { danger: ['red', 'Jiddiy'], warn: ['amber', 'Diqqat'], info: ['blue', "Ma'lumot"] };
+    const days = [['Bugun', today()], ['Kecha', today(-1)], ['2 kun oldin', today(-2)]];
+    const t = an.totals;
+    return `<div class="page-title">Kunlik tahlil</div><div class="page-sub">${dmy(an.date)} · kecha va 7 kun bilan solishtirish</div>
+      <div class="chips">${days.map(([l, d]) => `<button data-a="anDate" data-d="${d}" class="${S.anDate === d ? 'on' : ''}">${l}</button>`).join('')}</div>
+      ${controlCard(an, true).replace('data-go="analysis"', '').replace('cursor:pointer', '')}
+      <div class="kpis">
+        <div class="kpi"><div class="k-top"><span class="k-label">Ombor qiymati</span><span class="k-ico tone-blue">${ic('layers')}</span></div><div class="k-val num">${short(t.stock_value)}</div><div class="k-foot">kecha ${short(t.prev_value)} ${ch(t.value_change)}</div></div>
+        <div class="kpi"><div class="k-top"><span class="k-label">Ishlab chiqarildi</span><span class="k-ico tone-violet">${ic('factory')}</span></div><div class="k-val num">${short(an.prod_total.value)}</div><div class="k-foot">kecha ${short(an.prod_total.yesterday)} ${ch(an.prod_total.yesterday ? (an.prod_total.value - an.prod_total.yesterday) / an.prod_total.yesterday * 100 : null)}</div></div>
+      </div>
+      ${section('Nazorat natijasi')}
+      ${an.issues.length ? an.issues.map((i) => `<div class="card issue ${i.level}"><div class="card-title"><span class="row"><span class="tag tone-${lv[i.level][0]}">${lv[i.level][1]}</span> ${esc(i.title)}</span><span class="small muted">${i.items.length}</span></div>${i.items.map((x) => `<div class="issue-line">${esc(x)}</div>`).join('')}</div>`).join('') : `<div class="card">${empty('check', 'Noaniqlik topilmadi', '<div class="small">Minus qoldiq, ikki marta yozish, g\'ayrioddiy miqdor, eski sanani o\'zgartirish — hech biri yo\'q</div>')}</div>`}
+      ${section('Ishlab chiqarish · bugun / kecha / 7 kun o\'rtacha')}
+      <div class="list">${an.production.length ? an.production.map((p) => `<div class="item">${avatar('', 'factory', p.qty ? 'blue' : 'gray')}<div class="grow"><div class="title">${esc(p.name)}</div><div class="meta">kecha ${q2(p.yesterday)} · o'rtacha ${q2(p.avg7)} ${u(p.unit)}</div></div><div class="end"><div class="qty num">${q2(p.qty)}</div>${ch(p.change) || `<div class="unit">${u(p.unit)}</div>`}</div></div>`).join('') : empty('factory', "Ishlab chiqarish yo'q")}</div>
+      ${section('Xomashyo sarfi va necha kunga yetadi')}
+      <div class="list">${an.cover.length ? an.cover.map((c) => `<div class="item">${avatar(c.name)}<div class="grow"><div class="title">${esc(c.name)}</div><div class="meta">bugun ${q2(c.qty)} · kuniga ~${q2(c.per_day)} ${u(c.unit)} · qoldiq ${q2(c.balance)}</div></div><div class="end"><div class="qty num ${c.days_left < 3 ? 'red' : c.days_left < 7 ? 'amber' : 'green'}">${c.days_left}</div><div class="unit">kun</div></div></div>`).join('') : empty('layers', "Sarf ma'lumoti hali yo'q", '<div class="small">Bir necha kun ishlatilgach hisoblanadi</div>')}</div>
+      <button class="btn lg" data-a="anSend">${ic('send')} Hisobot + Excel'ni Telegramga yuborish</button>
+      <p class="small muted" style="margin:12px 4px 0">Har kuni soat 18:00 da shu hisobot avtomatik yuboriladi.</p>`;
+  };
+  ACT.anDate = (d) => { S.anDate = d.d; tap(); render(true); };
+  ACT.anSend = async (d, el) => {
+    el.disabled = true;
+    try { await api('/analysis/send', { method: 'POST', body: { date: S.anDate } }); haptic(); toast('Hisobot va Excel bot chatiga yuborildi', 'ok', 'Yuborildi'); } catch (e) { fail(e); } finally { el.disabled = false; }
   };
 
   function moveRow(mv, withTime = false) {
@@ -609,6 +646,7 @@
         ${it('ai', 'spark', 'violet', 'AI yordamchi', "Savol bering yoki oddiy so'z bilan buyruq yozing")}
       </div>
       <div class="list">
+        ${it('analysis', 'shield', 'red', 'Kunlik tahlil va nazorat', "Kecha bilan solishtirish, noaniqliklarni topish")}
         ${it('production', 'factory', 'blue', 'Ishlab chiqarish', 'Tarix va retseptlar')}
         ${it('sales', 'receipt', 'green', 'Savdo va mijozlar', "Buyurtmalar, to'lovlar, qarzlar")}
         ${it('dashboard', 'trend', 'amber', 'Tahlil', "Ko'rsatkichlar va 14 kunlik grafik")}
@@ -833,7 +871,7 @@
       ${can('admin') ? `<form class="card" id="setForm"><div class="card-title">Korxona</div>
         <div class="field"><label>Korxona nomi</label><input name="company" value="${esc(s.company)}"></div>
         <div class="field"><label>Dollar kursi, so'm</label><input name="usd_rate" inputmode="decimal" value="${s.usd_rate}"></div>
-        <label class="check"><input type="checkbox" name="daily_report" ${s.daily_report !== '0' ? 'checked' : ''}> Har kuni 20:00 da hisobot yuborilsin</label>
+        <label class="check"><input type="checkbox" name="daily_report" ${s.daily_report !== '0' ? 'checked' : ''}> Har kuni 18:00 da hisobot va tahlil yuborilsin</label>
         <button class="btn" style="margin-top:10px">${ic('check')} Saqlash</button></form>
       ${section(`Xodimlar · ${users.length}`)}
       <div class="list">${users.map((x) => `<div class="item tap" data-a="userEdit" data-id="${x.id}">${avatar(x.name)}<div class="grow"><div class="title">${esc(x.name)}${x.id === S.me.id ? ' <span class="faint">(siz)</span>' : ''}</div><div class="meta">${x.username ? '@' + esc(x.username) + ' · ' : ''}${ROLE[x.role]}</div></div><span class="tag tone-${x.status === 'active' ? 'green' : x.status === 'pending' ? 'amber' : 'red'}">${x.status === 'active' ? 'faol' : x.status === 'pending' ? 'kutmoqda' : 'bloklangan'}</span></div>`).join('')}</div>

@@ -137,3 +137,9 @@ export async function getSettings(env) {
 export function toUZS(amount, currency, rate) {
   return currency === 'USD' ? amount * rate : amount;
 }
+
+/** Kasr sonlardagi suzuvchi nuqta xatolarini tozalash (0.1+0.2 → 0.3) */
+export function r6(x) {
+  const v = Math.round((Number(x) || 0) * 1e6) / 1e6;
+  return Object.is(v, -0) ? 0 : v;
+}

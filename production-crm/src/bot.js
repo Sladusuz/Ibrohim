@@ -3,7 +3,8 @@ import { askAI } from './ai.js';
 import { buildReport, createMovement, createProduction, getMaterial, listWithBalance } from './stock.js';
 import { appButton, notifyAdmins, send, sendDocument, tg } from './telegram.js';
 import { MOVE_LABEL, ROLE_LABEL, UNIT_LABEL, can, esc, fmt, fmtQty, getSettings, today } from './util.js';
-import { reportXlsx } from './xlsx.js';
+import { analysisXlsx } from './xlsx.js';
+import { analysisMessages, buildAnalysis, saveSnapshot } from './analysis.js';
 
 const HELP = `<b>Qanday ishlatiladi?</b>
 1️⃣ Pastdagi <b>«📊 CRM»</b> tugmasini bosing
@@ -14,7 +15,10 @@ Yoki shu yerga oddiy yozing, masalan:
 <i>"200 kg un keldi"</i> — men tayyorlab, tasdiqlash tugmasini chiqaraman.
 
 /qoldiq — omborda nima bor
-/hisobot — bugungi hisobot (Excel)`;
+/hisobot — bugungi hisobot va tahlil (Excel)
+/tahlil — noaniqliklarni tekshirish
+
+Har kuni 18:00 da kunlik hisobot avtomatik keladi.`;
 
 export async function handleUpdate(env, ctx, update) {
   if (update.callback_query) return handleCallback(env, ctx, update.callback_query);
@@ -46,11 +50,12 @@ export async function handleUpdate(env, ctx, update) {
   if (text === '/help' || text === '/yordam') return send(env, from.id, HELP, { reply_markup: appButton(env) });
   if (text === '/qoldiq') return send(env, from.id, await stockText(env), { reply_markup: appButton(env, '📦 Omborni ochish') });
   if (text === '/kam') return send(env, from.id, await lowText(env) || '✅ Barcha xomashyo yetarli.');
-  if (text === '/hisobot') {
-    const d = today();
-    const rep = await buildReport(env, d, d);
-    await send(env, from.id, reportText(rep));
-    return sendDocument(env, from.id, `Hisobot_${d}.xlsx`, reportXlsx(rep), `📊 Hisobot ${d}`);
+  if (text === '/hisobot') return sendDailyReport(env, { to: [from.id], force: true });
+  if (text === '/tahlil') {
+    const an = await buildAnalysis(env, today());
+    const msgs = analysisMessages(an);
+    for (const m of msgs.slice(1)) await send(env, from.id, m, { reply_markup: appButton(env, '🔎 Tahlilni ochish') });
+    return;
   }
   if (text === '/tozalash') {
     await env.DB.prepare('DELETE FROM ai_messages WHERE user_id=?').bind(user.id).run();
@@ -168,25 +173,29 @@ async function lowText(env) {
     low.map((m) => `🔴 ${esc(m.name)}: ${fmtQty(m.balance)} / min ${fmtQty(m.min_stock)} ${UNIT_LABEL[m.unit] || m.unit}`).join('\n');
 }
 
-function reportText(rep) {
-  const rows = (sec) => sec.rows.filter((r) => r.income || r.expense || r.ret)
-    .map((r) => `• ${esc(r.name)}: +${fmtQty(r.income)} / −${fmtQty(r.expense)}${r.ret ? ` / ↩${fmtQty(r.ret)}` : ''} → <b>${fmtQty(r.closing)}</b> ${UNIT_LABEL[r.unit] || r.unit}`)
-    .join('\n') || '— harakat yo\'q';
-  return `📊 <b>Kunlik hisobot — ${rep.from}</b>\nKurs: ${fmt(rep.rate)}\n\n<b>Xomashyo</b>\n${rows(rep.raw)}\nOmbor qiymati: <b>${fmt(rep.raw.total.sum)}</b> so'm\n\n` +
-    `<b>Tayyor mahsulot</b>\n${rows(rep.product)}\nOmbor qiymati: <b>${fmt(rep.product.total.sum)}</b> so'm\n\n` +
-    `💼 Jami: <b>${fmt(rep.raw.total.sum + rep.product.total.sum)}</b> so'm ($${fmt(rep.raw.total.sum_usd + rep.product.total.sum_usd)})`;
-}
-
-export async function sendDailyReport(env) {
+/**
+ * Kunlik hisobot (18:00): omborda nima qancha, bugun nima ishlab chiqarildi, kecha/7 kun bilan solishtirish,
+ * noaniqliklar va Excel fayl. Avtomatik ishga tushganda yakuniy qoldiqlar saqlanadi (ertangi nazorat uchun).
+ */
+export async function sendDailyReport(env, { date = today(), to = null, force = false } = {}) {
   const s = await getSettings(env);
-  if (s.daily_report === '0') return;
-  const d = today();
-  const rep = await buildReport(env, d, d);
-  const bytes = reportXlsx(rep);
-  const { results } = await env.DB.prepare("SELECT tg_id FROM users WHERE status='active' AND role IN ('owner','admin') AND notify!='off'").all();
-  for (const u of results) {
-    await send(env, u.tg_id, reportText(rep));
-    await sendDocument(env, u.tg_id, `Hisobot_${d}.xlsx`, bytes, `📊 Kunlik hisobot ${d}`);
+  if (s.daily_report === '0' && !force) return;
+  const an = await buildAnalysis(env, date);
+  if (!to) await saveSnapshot(env, an);
+  const msgs = analysisMessages(an);
+  const bytes = analysisXlsx(an, an.report);
+  let ids = to;
+  if (!ids) {
+    const { results } = await env.DB.prepare(
+      "SELECT tg_id FROM users WHERE status='active' AND role IN ('owner','admin','manager') AND notify!='off'",
+    ).all();
+    ids = results.map((u) => u.tg_id);
+  }
+  for (const id of ids) {
+    try {
+      for (const [k, m] of msgs.entries()) await send(env, id, m, k === msgs.length - 1 ? { reply_markup: appButton(env, '📊 Batafsil') } : {});
+      await sendDocument(env, id, `Hisobot_${date}.xlsx`, bytes, `📎 Hisobot va tahlil · ${date.split('-').reverse().join('.')}`);
+    } catch (e) { console.log('daily report send', id, e.message); }
   }
 }
 

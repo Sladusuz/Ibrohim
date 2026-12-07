@@ -161,3 +161,12 @@ CREATE TABLE IF NOT EXISTS pending_actions (
   done INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- Har kungi yuborilgan hisobotdagi yakuniy qoldiqlar (keyin eski ma'lumot o'zgartirilganini aniqlash uchun)
+CREATE TABLE IF NOT EXISTS daily_snapshots (
+  date TEXT NOT NULL,
+  material_id INTEGER NOT NULL,
+  qty REAL NOT NULL,
+  value REAL,
+  PRIMARY KEY (date, material_id)
+);

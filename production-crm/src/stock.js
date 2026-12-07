@@ -2,8 +2,16 @@
 import { audit, notifyAll } from './telegram.js';
 import {
   HttpError, MOVE_LABEL, MOVE_SIGN, UNIT_LABEL, can, esc, fmt, fmtQty, getSettings, isDate, num, requireRole, str,
-  toUZS, today,
+  r6, toUZS, today,
 } from './util.js';
+
+/** Sana tekshiruvi: kelajak sanaga yozib bo'lmaydi */
+export function entryDate(d) {
+  const t = today();
+  if (!isDate(d)) return t;
+  if (d > t) throw new HttpError(400, "Kelajak sanasiga yozib bo'lmaydi");
+  return d;
+}
 
 export async function getMaterial(env, id) {
   const m = await env.DB.prepare('SELECT * FROM materials WHERE id=?').bind(id).first();
@@ -26,14 +34,17 @@ export async function listWithBalance(env, { kind = null, upto = null, includeIn
   // upto bind subquery ichida birinchi keladi
   const all = upto ? [upto, ...binds] : binds;
   const { results } = await stmt.bind(...all).all();
+  for (const r of results) r.balance = r6(r.balance);
   return results;
 }
 
-export async function balanceOf(env, materialId) {
-  const r = await env.DB.prepare('SELECT COALESCE(SUM(delta),0) AS b FROM movements WHERE material_id=? AND deleted=0')
-    .bind(materialId)
+export async function balanceOf(env, materialId, upto = null) {
+  const r = await env.DB.prepare(
+    `SELECT COALESCE(SUM(delta),0) AS b FROM movements WHERE material_id=? AND deleted=0 ${upto ? 'AND date<=?' : ''}`,
+  )
+    .bind(...(upto ? [materialId, upto] : [materialId]))
     .first();
-  return r.b;
+  return r6(r.b);
 }
 
 /**
@@ -43,7 +54,7 @@ export async function balanceOf(env, materialId) {
 export async function buildReport(env, from, to) {
   const settings = await getSettings(env);
   const rate = Number(settings.usd_rate);
-  const { results: mats } = await env.DB.prepare('SELECT * FROM materials WHERE active=1 ORDER BY sort, name').all();
+  const { results: allMats } = await env.DB.prepare('SELECT * FROM materials ORDER BY sort, name').all();
   const { results: agg } = await env.DB.prepare(`
     SELECT material_id,
       SUM(CASE WHEN date<? OR (date>=? AND date<=? AND type='opening') THEN delta ELSE 0 END) AS opening,
@@ -54,27 +65,33 @@ export async function buildReport(env, from, to) {
     .bind(from, from, to, from, to, from, to, from, to, to)
     .all();
   const byId = Object.fromEntries(agg.map((a) => [a.material_id, a]));
+  // Arxivlangan bo'lsa ham qoldig'i yoki harakati bor narsa hisobotdan tushib qolmasin
+  const mats = allMats.filter((m) => {
+    if (m.active) return true;
+    const a = byId[m.id];
+    return a && (Math.abs(a.opening) > 1e-9 || a.income || a.expense || a.ret);
+  });
   const section = (kind) => {
     const rows = mats
       .filter((m) => m.kind === kind)
       .map((m, i) => {
         const a = byId[m.id] || {};
-        const opening = a.opening || 0;
-        const income = a.income || 0;
-        const expense = a.expense || 0;
-        const ret = a.ret || 0;
-        const closing = opening + income - expense + ret;
-        const sumUZS = toUZS(closing * m.price, m.currency, rate);
+        const opening = r6(a.opening);
+        const income = r6(a.income);
+        const expense = r6(a.expense);
+        const ret = r6(a.ret);
+        const closing = r6(opening + income - expense + ret);
+        const sumUZS = Math.round(toUZS(closing * m.price, m.currency, rate) * 100) / 100;
         return {
-          n: i + 1, id: m.id, name: m.name, unit: m.unit, price: m.price, currency: m.currency,
+          n: i + 1, id: m.id, name: m.name + (m.active ? '' : ' (arxiv)'), unit: m.unit, price: m.price, currency: m.currency,
           opening, income, expense, ret, closing, sum: sumUZS, sum_usd: sumUZS / rate,
           low: m.min_stock > 0 && closing < m.min_stock, min_stock: m.min_stock,
         };
       });
     const total = rows.reduce(
       (t, r) => ({
-        opening: t.opening + r.opening, income: t.income + r.income, expense: t.expense + r.expense,
-        ret: t.ret + r.ret, closing: t.closing + r.closing, sum: t.sum + r.sum,
+        opening: r6(t.opening + r.opening), income: r6(t.income + r.income), expense: r6(t.expense + r.expense),
+        ret: r6(t.ret + r.ret), closing: r6(t.closing + r.closing), sum: Math.round((t.sum + r.sum) * 100) / 100,
       }),
       { opening: 0, income: 0, expense: 0, ret: 0, closing: 0, sum: 0 },
     );
@@ -90,20 +107,22 @@ export async function createMovement(env, ctx, user, body) {
   const type = body.type;
   if (!['in', 'out', 'return', 'adjust'].includes(type)) throw new HttpError(400, 'Harakat turi noto\'g\'ri');
   const m = await getMaterial(env, body.material_id);
-  const date = isDate(body.date) ? body.date : today();
+  const date = entryDate(body.date);
   const note = str(body.note);
   const partnerId = body.partner_id ? Number(body.partner_id) : null;
   let qty, delta;
   const bal = await balanceOf(env, m.id);
+  let adjBefore = null;
   if (type === 'adjust') {
-    // inventarizatsiya: haqiqiy qoldiqni kiritadi
+    // inventarizatsiya: o'sha sanadagi hisobdagi qoldiq bilan haqiqiy sanalgan qoldiq farqi
     const actual = num(body.qty, 'Haqiqiy qoldiq', { min: 0 });
-    delta = actual - bal;
+    adjBefore = date === today() ? bal : await balanceOf(env, m.id, date);
+    delta = r6(actual - adjBefore);
     qty = Math.abs(delta);
-    if (delta === 0) throw new HttpError(400, 'Qoldiq o\'zgarmadi');
+    if (Math.abs(delta) < 1e-9) throw new HttpError(400, 'Qoldiq o\'zgarmadi — hisobdagi bilan bir xil');
   } else {
-    qty = num(body.qty, 'Miqdor', { min: 0, allowZero: false });
-    delta = qty * MOVE_SIGN[type];
+    qty = r6(num(body.qty, 'Miqdor', { min: 0, allowZero: false }));
+    delta = r6(qty * MOVE_SIGN[type]);
     if (delta < 0 && bal + delta < -1e-9 && !(body.force && can(user, 'admin'))) {
       throw new HttpError(409, `Omborda yetarli emas: ${m.name} qoldig'i ${fmtQty(bal)} ${UNIT_LABEL[m.unit] || m.unit}`, { balance: bal });
     }
@@ -122,7 +141,7 @@ export async function createMovement(env, ctx, user, body) {
       .bind(price, currency, m.id)
       .run();
   }
-  const newBal = bal + delta;
+  const newBal = r6(bal + delta);
   const u = UNIT_LABEL[m.unit] || m.unit;
   const kindLabel = m.kind === 'raw' ? 'Xomashyo' : 'Mahsulot';
   const sign = delta >= 0 ? '+' : '−';
@@ -130,6 +149,7 @@ export async function createMovement(env, ctx, user, body) {
     env, ctx, user, 'create', 'movement', r.id,
     `<b>${MOVE_LABEL[type]}</b>: ${esc(m.name)} ${sign}${fmtQty(qty)} ${u}` +
       (price !== null ? ` · ${fmt(price)} ${currency === 'USD' ? '$' : "so'm"}` : '') +
+      (adjBefore !== null ? `\nHisobda ${fmtQty(adjBefore)} edi, sanaldi ${fmtQty(r6(adjBefore + delta))} → ${delta < 0 ? 'kamomad' : 'ortiqcha'} ${fmtQty(qty)} ${u}` : '') +
       `\n${kindLabel} qoldig'i: ${fmtQty(newBal)} ${u}` + (date !== today() ? ` · sana ${date}` : '') +
       (note ? `\n📝 ${esc(note)}` : ''),
     { material_id: m.id, type, qty, delta, price, date },
@@ -166,10 +186,10 @@ export async function createProduction(env, ctx, user, body) {
   requireRole(user, 'worker');
   const p = await getMaterial(env, body.product_id);
   if (p.kind !== 'product') throw new HttpError(400, 'Faqat tayyor mahsulot ishlab chiqariladi');
-  const qty = num(body.qty, 'Miqdor', { min: 0, allowZero: false });
-  const date = isDate(body.date) ? body.date : today();
+  const qty = r6(num(body.qty, 'Miqdor', { min: 0, allowZero: false }));
+  const date = entryDate(body.date);
   const recipe = await getRecipe(env, p.id);
-  const needs = recipe.map((r) => ({ ...r, need: r.qty * qty }));
+  const needs = recipe.map((r) => ({ ...r, balance: r6(r.balance), need: r6(r.qty * qty) }));
   const short = needs.filter((n) => n.balance + 1e-9 < n.need);
   if (short.length && !(body.force && can(user, 'admin'))) {
     throw new HttpError(
@@ -202,7 +222,7 @@ export async function createProduction(env, ctx, user, body) {
       (used ? `\nSarflangan xomashyo:\n${used}` : '\n(retsept kiritilmagan — xomashyo yechilmadi)'),
     { product_id: p.id, qty, date },
   );
-  for (const n of needs) await checkLow(env, ctx, n, n.balance - n.need);
+  for (const n of needs) await checkLow(env, ctx, n, r6(n.balance - n.need));
   return { id: prod.id, used: needs };
 }
 

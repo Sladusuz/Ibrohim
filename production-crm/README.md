@@ -18,7 +18,8 @@ Telegram bot ichida ishlaydi, har bir o'zgarishni yozib boradi va darhol xabar b
 | ✨ **AI yordamchi** | Savollarga ombor ma'lumotlari asosida javob beradi; oddiy tilda yozilgan buyruqni (“bugun 200 kg un keldi, narxi 6500”) amalga aylantirib, **tasdiqlash tugmasini** chiqaradi. Mini app ichida ham, bot chatida ham ishlaydi |
 | 🔔 **Tarix va jonli rejim** | Har bir o'zgarish kim, qachon, nima qilgani bilan saqlanadi. Ilova har 5 soniyada yangilanadi; boshqa xodim o'zgartirsa — darhol bildirishnoma. Telegramga ham xabar keladi |
 | 👥 **Rollar** | Egasi, Administrator, Menejer, Omborchi, Kuzatuvchi. Yangi xodim /start bosadi → admin tugma bilan tasdiqlaydi |
-| ⏰ **Avtomatik** | Har kuni 20:00 da kunlik hisobot (matn + Excel) adminlarga; 08:00 da kam qolgan xomashyo eslatmasi; minimumdan tushganda darhol ogohlantirish |
+| 🔎 **Kunlik tahlil va nazorat** | Kecha va 7 kunlik o'rtacha bilan solishtirish; noaniqliklarni avtomatik topadi: minus qoldiq, inventarizatsiya kamomadi/ortiqchasi, ikki marta ayirish (retsept + qo'lda), retseptsiz ishlab chiqarish, g'ayrioddiy katta miqdor, o'tgan sanaga yozish, yuborilgan hisobotdan keyin eski ma'lumotni o'zgartirish, narxsiz mahsulot, necha kunga yetishi |
+| ⏰ **Avtomatik** | Har kuni 18:00 da kunlik hisobot (matn + Excel) adminlarga; 08:00 da kam qolgan xomashyo eslatmasi; minimumdan tushganda darhol ogohlantirish |
 
 ### Bot buyruqlari
 `/start` — ilovani ochish · `/qoldiq` — ombor · `/hisobot` — bugungi hisobot + Excel · `/kam` — kam qolganlar · `/tozalash` — AI tarixini tozalash.
