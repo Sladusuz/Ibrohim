@@ -682,13 +682,32 @@ async function syncChannel(env, pages = 2, { notify = true } = {}) {
   if (okPages && posts.length >= 5) {
     const ids = new Set(posts.map((p) => p.id));
     const lo = Math.min(...ids), hi = Math.max(...ids);
-    const { results } = await env.DB.prepare("SELECT id,name,src FROM products WHERE active=1 AND src LIKE ? AND mgid IS NULL").bind(`tg:${ch}:%`).all();
+    const { results } = await env.DB.prepare("SELECT id,name,src,mgid FROM products WHERE active=1 AND src LIKE ?").bind(`tg:${ch}:%`).all();
     for (const pr of results) {
       const pid = Number(pr.src.split(":")[2]);
-      if (pid >= lo && pid <= hi && !ids.has(pid)) {
+      if (!pr.mgid && pid >= lo && pid <= hi && !ids.has(pid)) {
         await env.DB.prepare("UPDATE products SET active=0, src_state=? WHERE id=?").bind(JSON.stringify(["deleted"]), pr.id).run();
         res.removed++;
         if (notify) await silentAdminNote(env, `🗑 Kanal: <b>${esc(pr.name)}</b> posti o‘chirildi — do‘kondan olindi.`);
+      }
+    }
+    // O'qilgan oraliqdan tashqaridagi (eski) postlar: har safar bir nechtasini alohida tekshiramiz
+    const lo2 = lo;
+    const old = results.filter((pr) => Number(pr.src.split(":")[2]) < lo2);
+    if (old.length) {
+      const cur = Number(await env.IMG.get("chk_cursor")) || 0;
+      const batch = Array.from({ length: Math.min(6, old.length) }, (_, i) => old[(cur + i) % old.length]);
+      await env.IMG.put("chk_cursor", String((cur + batch.length) % old.length));
+      for (const pr of batch) {
+        const mid = Number(pr.src.split(":")[2]);
+        const r = await fetch(`https://t.me/${ch}/${mid}?embed=1&mode=tme`, { headers: { "user-agent": "Mozilla/5.0 (compatible; ShopSync/1.0)" } }).catch(() => null);
+        if (!r || !r.ok) continue;
+        const h = await r.text();
+        if (/tgme_widget_message_error/.test(h) && !h.includes(`data-post="${ch}/${mid}"`)) {
+          await env.DB.prepare("UPDATE products SET active=0, src_state=? WHERE id=?").bind(JSON.stringify(["deleted"]), pr.id).run();
+          res.removed++;
+          if (notify) await silentAdminNote(env, `🗑 Kanal: <b>${esc(pr.name)}</b> posti o‘chirildi — do‘kondan olindi.`);
+        }
       }
     }
   }
