@@ -893,11 +893,13 @@ async function route(ctx: Ctx): Promise<Response> {
   }
   if (p === "/api/admin/tg-login" && m === "POST") {
     if (!env.TG_BOT_TOKEN || !env.ADMIN_KEY) throw new HttpError(503, "Admin yoki bot sozlanmagan");
-    const b = await body<{ initData: string }>(req, 10_000);
-    await rateLimit(env, `tgadm-login:${req.headers.get("cf-connecting-ip") || "x"}`, 20, 600_000);
+    // Two factors: a verified Telegram admin account AND the admin key, every time.
+    const b = await body<{ initData: string; key: string }>(req, 10_000);
     const tu = await verifyInitData(env.TG_BOT_TOKEN, str(b.initData, "initData", 10, 8000));
+    await rateLimit(env, `tgadm-login:${tu.id}`, 6, 900_000);
     await tables(env);
-    if (!(await env.DB.prepare("SELECT 1 FROM tg_admins WHERE tg_id = ?").bind(String(tu.id)).first())) throw new HttpError(403, "Siz admin emassiz — botda /admin KALIT yuboring");
+    if (!(await env.DB.prepare("SELECT 1 FROM tg_admins WHERE tg_id = ?").bind(String(tu.id)).first())) throw new HttpError(403, "Bu Telegram hisobi admin emas");
+    if (typeof b.key !== "string" || !safeEqual(await sha256(b.key.trim()), await sha256(env.ADMIN_KEY))) throw new HttpError(401, "Parol noto‘g‘ri");
     return json({ ok: true }, 200, { "set-cookie": await adminCookie(env.ADMIN_KEY, req) });
   }
   if (p === "/api/admin/bot/setup" && m === "POST") {

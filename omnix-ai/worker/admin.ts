@@ -47,10 +47,12 @@ function out(data: unknown, status = 200, headers: Record<string, string> = {}) 
 
 /** Signed admin cookie; inside the Telegram Mini App it must be SameSite=None (embedded webview). */
 export async function adminCookie(key: string, req: Request) {
-  const exp = Date.now() + TTL_MS;
+  // Inside Telegram the session is short (30 min) and the password is asked again after that.
+  const tgw = req.headers.get("x-tg-webapp") === "1";
+  const ttl = tgw ? 30 * 60_000 : TTL_MS;
+  const exp = Date.now() + ttl;
   const v = `${exp}.${await hmac(key, `admin:${exp}`)}`;
-  const site = req.headers.get("x-tg-webapp") === "1" ? "SameSite=None; Partitioned" : "SameSite=Strict";
-  return `${COOKIE}=${v}; HttpOnly; Secure; ${site}; Path=/api/admin; Max-Age=${TTL_MS / 1000}`;
+  return `${COOKIE}=${v}; HttpOnly; Secure; ${tgw ? "SameSite=None; Partitioned" : "SameSite=Strict"}; Path=/api/admin; Max-Age=${ttl / 1000}`;
 }
 
 export async function isAdmin(req: Request, key?: string) {
@@ -79,7 +81,7 @@ export async function adminRoute(
     if (typeof b.key !== "string" || !eq(await hmac(key, b.key), await hmac(key, key))) return out({ error: "Kalit noto‘g‘ri" }, 401);
     return out({ ok: true }, 200, { "set-cookie": await adminCookie(key, req) });
   }
-  if (p === "/api/admin/logout" && m === "POST") return out({ ok: true }, 200, { "set-cookie": `${COOKIE}=; HttpOnly; Secure; SameSite=Strict; Path=/api/admin; Max-Age=0` });
+  if (p === "/api/admin/logout" && m === "POST") return out({ ok: true }, 200, { "set-cookie": `${COOKIE}=; HttpOnly; Secure; ${req.headers.get("x-tg-webapp") === "1" ? "SameSite=None; Partitioned" : "SameSite=Strict"}; Path=/api/admin; Max-Age=0` });
 
   if (!(await isAdmin(req, key))) return out({ error: "Admin sifatida kiring" }, 401);
 
