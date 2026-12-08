@@ -11,6 +11,8 @@ import {
   num, r6, requireRole, str, today, verifyInitData,
 } from './util.js';
 import { buildAnalysis } from './analysis.js';
+import { createMaterial, executeAction, importMaterials, parseMaterials } from './actions.js';
+import { cleanName } from './parse.js';
 import { reportXlsx, tableXlsx } from './xlsx.js';
 import STATIC from './static.gen.js';
 
@@ -148,31 +150,17 @@ const ROUTES = [
     items: await listWithBalance(env, { kind: q.kind || null, includeInactive: q.all === '1' }),
   })],
 
-  [route('POST', '/materials'), async ({ env, ctx, user, body }) => {
+  [route('POST', '/materials'), async ({ env, ctx, user, body }) => createMaterial(env, ctx, user, body)],
+
+  // Erkin matndan ro'yxat: "shakar 1 tonna, un 500 kg" → oldindan ko'rish
+  [route('POST', '/materials/parse'), async ({ env, user, body }) => {
     requireRole(user, 'admin');
-    const name = str(body.name, 120);
-    if (!name) throw new HttpError(400, 'Nomini kiriting');
-    const kind = body.kind === 'product' ? 'product' : 'raw';
-    const exists = await env.DB.prepare('SELECT id FROM materials WHERE kind=? AND lower(name)=lower(?) AND active=1').bind(kind, name).first();
-    if (exists) throw new HttpError(409, 'Bu nom allaqachon mavjud');
-    const r = await env.DB.prepare(
-      'INSERT INTO materials(kind,name,unit,price,currency,min_stock,category,sku,note) VALUES (?,?,?,?,?,?,?,?,?) RETURNING *',
-    ).bind(
-      kind, name, UNIT_LABEL[body.unit] ? body.unit : 'kg', num(body.price || 0, 'Narx', { min: 0 }),
-      body.currency === 'USD' ? 'USD' : 'UZS', num(body.min_stock || 0, 'Minimum', { min: 0 }),
-      str(body.category, 60), str(body.sku, 40), str(body.note),
-    ).first();
-    const opening = Number(body.opening_qty || 0);
-    if (opening) {
-      await env.DB.prepare(
-        "INSERT INTO movements(material_id,type,qty,delta,date,user_id,note) VALUES (?,'opening',?,?,?,?,?)",
-      ).bind(r.id, Math.abs(opening), opening, isDate(body.date) ? body.date : today(), user.id, 'Boshlang\'ich qoldiq').run();
-    }
-    await audit(env, ctx, user, 'create', 'material', r.id,
-      `<b>Yangi ${kind === 'raw' ? 'xomashyo' : 'mahsulot'}</b>: ${esc(name)} (${UNIT_LABEL[r.unit]}, ${fmt(r.price)} ${r.currency === 'USD' ? '$' : "so'm"})` +
-        (opening ? `\nBoshlang'ich qoldiq: ${fmtQty(opening)}` : ''), r);
-    return r;
+    const text = str(body.text, 5000);
+    if (!text) throw new HttpError(400, 'Matn kiriting');
+    return { items: await parseMaterials(env, { text, kind: body.kind === 'product' ? 'product' : 'raw', unit: UNIT_LABEL[body.unit] ? body.unit : 'kg' }) };
   }],
+
+  [route('POST', '/materials/import'), async ({ env, ctx, user, body }) => importMaterials(env, ctx, user, body.items)],
 
   [route('GET', '/materials/:id'), async ({ env, p }) => {
     const mat = await getMaterial(env, p.id);
@@ -193,7 +181,7 @@ const ROUTES = [
     requireRole(user, 'admin');
     const old = await getMaterial(env, p.id);
     const next = {
-      name: str(body.name, 120) || old.name,
+      name: cleanName(str(body.name, 120)) || old.name,
       unit: UNIT_LABEL[body.unit] ? body.unit : old.unit,
       price: body.price !== undefined ? num(body.price, 'Narx', { min: 0 }) : old.price,
       currency: ['UZS', 'USD'].includes(body.currency) ? body.currency : old.currency,
@@ -443,6 +431,11 @@ const ROUTES = [
     const d = isDate(body.date) && body.date <= today() ? body.date : today();
     await sendDailyReport(env, { date: d, to: [user.tg_id], force: true });
     return { ok: true };
+  }],
+
+  [route('POST', '/ai/act'), async ({ env, ctx, user, body }) => {
+    requireRole(user, body.kind === 'new_material' ? 'admin' : 'worker');
+    return executeAction(env, ctx, user, body);
   }],
 
   [route('GET', '/report'), async ({ env, q }) => {

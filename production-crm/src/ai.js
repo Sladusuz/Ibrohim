@@ -1,7 +1,8 @@
 // AI yordamchi: ombor ma'lumotlari asosida javob beradi va amallarni taklif qiladi
 import Anthropic from '@anthropic-ai/sdk';
 import { buildReport, listWithBalance, partnerBalances } from './stock.js';
-import { addDays, fmtQty, getSettings, today } from './util.js';
+import { addDays, fmtQty, getSettings, r6, today } from './util.js';
+import { baseUnit, cleanName, convertQty, findMaterial } from './parse.js';
 
 const SCHEMA = {
   type: 'object',
@@ -15,12 +16,15 @@ const SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['kind', 'material_id', 'type', 'qty', 'price', 'note'],
+        required: ['kind', 'material_id', 'name', 'type', 'qty', 'unit_word', 'price', 'material_kind', 'note'],
         properties: {
-          kind: { type: 'string', enum: ['movement', 'production'] },
-          material_id: { type: 'integer', description: 'materials ro\'yxatidagi id' },
-          type: { type: 'string', enum: ['in', 'out', 'return', 'adjust', 'none'], description: 'movement uchun; production uchun none' },
-          qty: { type: 'number' },
+          kind: { type: 'string', enum: ['movement', 'production', 'new_material'] },
+          material_id: { type: 'integer', description: 'materials ro\'yxatidagi id; new_material uchun 0' },
+          name: { type: 'string', description: 'Narsa nomi (faqat nomi, miqdorsiz)' },
+          type: { type: 'string', enum: ['in', 'out', 'return', 'adjust', 'none'], description: 'movement uchun; production va new_material uchun none' },
+          qty: { type: 'number', description: 'Foydalanuvchi aytgan son, o\'zgartirmasdan (1 tonna → 1)' },
+          unit_word: { type: 'string', description: 'Foydalanuvchi aytgan birlik: tonna, kg, g, litr, ml, dona, qop yoki bo\'sh' },
+          material_kind: { type: 'string', enum: ['raw', 'product'], description: 'new_material uchun: xomashyo yoki tayyor mahsulot' },
           price: { type: ['number', 'null'] },
           note: { type: 'string' },
         },
@@ -90,9 +94,13 @@ Qoidalar:
 - MUHIM: sen amalni BAJARMAYSAN, faqat tayyorlaysan. Foydalanuvchi tugmani bosib tasdiqlaydi.
   Shuning uchun reply'da "bo'ldi", "qo'shildi", "qoldiq ... bo'ldi" dema — "tayyorladim, tasdiqlang" de.
   Misol: "50 kg shakar keldi, narxi 9000" =>
-  {"reply":"Shakar kirimi: 50 kg, 9 000 so'mdan. Tasdiqlang.","actions":[{"kind":"movement","material_id":<Shakar id>,"type":"in","qty":50,"price":9000,"note":""}]}
+  {"reply":"Shakar kirimi: 50 kg, 9 000 so'mdan. Tasdiqlang.","actions":[{"kind":"movement","material_id":<Shakar id>,"name":"Shakar","type":"in","qty":50,"unit_word":"kg","price":9000,"material_kind":"raw","note":""}]}
+  Misol: "2 tonna un keldi" =>
+  {"reply":"Un kirimi: 2 tonna (2 000 kg). Tasdiqlang.","actions":[{"kind":"movement","material_id":<Un id>,"name":"Un","type":"in","qty":2,"unit_word":"tonna","price":null,"material_kind":"raw","note":""}]}
+  Misol: "kakao qo'shamiz, 20 kg bor" (ro'yxatda yo'q) =>
+  {"reply":"Yangi xomashyo: Kakao, 20 kg. Tasdiqlang.","actions":[{"kind":"new_material","material_id":0,"name":"Kakao","type":"none","qty":20,"unit_word":"kg","price":null,"material_kind":"raw","note":""}]}
   Misol: "100 kg pechenye ishlab chiqardik" =>
-  {"reply":"Pechenye 100 kg ishlab chiqarish tayyor — retsept bo'yicha xomashyo yechiladi. Tasdiqlang.","actions":[{"kind":"production","material_id":<Pechenye id>,"type":"none","qty":100,"price":null,"note":""}]}
+  {"reply":"Pechenye 100 kg ishlab chiqarish tayyor — retsept bo'yicha xomashyo yechiladi. Tasdiqlang.","actions":[{"kind":"production","material_id":<Pechenye id>,"name":"Pechenye","type":"none","qty":100,"unit_word":"kg","price":null,"material_kind":"product","note":""}]}
 - Oddiy savolda actions bo'sh bo'lsin.`;
 
 function parseJson(text) {
@@ -140,10 +148,47 @@ export async function askAI(env, user, message) {
     out = parseJson(res.response);
   }
   const reply = String(out.reply || '').replace(/^[\s,.;:]+/, '').trim() || '...';
-  const actions = Array.isArray(out.actions) ? out.actions.filter((a) => a && a.material_id && Number(a.qty) > 0) : [];
+  const mats = await listWithBalance(env);
+  const actions = [];
+  const missing = [];
+  for (const a of Array.isArray(out.actions) ? out.actions : []) {
+    if (!a || !(Number(a.qty) >= 0)) continue;
+    let qty = Number(a.qty);
+    if (a.kind === 'new_material') {
+      const name = cleanName(a.name);
+      if (!name) continue;
+      const exists = findMaterial(name, mats);
+      if (exists) {
+        // aslida bor ekan — kirim sifatida
+        const c = convertQty(qty, a.unit_word, exists.unit);
+        if (c.qty > 0) actions.push({ kind: 'movement', material_id: exists.id, type: 'in', qty: r6(c.qty), price: a.price ?? null, note: a.note || '' });
+        continue;
+      }
+      const unit = baseUnit(a.unit_word, 'kg');
+      actions.push({ kind: 'new_material', name, mkind: a.material_kind === 'product' ? 'product' : 'raw', unit, qty: r6(convertQty(qty, a.unit_word, unit).qty), price: a.price ?? null, note: '' });
+      continue;
+    }
+    // id'ni tekshirish: noto'g'ri bo'lsa nom bo'yicha topish
+    let m = mats.find((x) => x.id === Number(a.material_id));
+    const byName = a.name ? findMaterial(a.name, mats) : null;
+    if (byName && (!m || !findMaterial(a.name, [m]))) m = byName;
+    if (a.name && m && !findMaterial(a.name, [m])) m = null; // AI noto'g'ri id bergan
+    if (!m) { if (a.name) missing.push(cleanName(a.name)); continue; }
+    if (a.kind === 'production' && m.kind !== 'product') continue;
+    const c = convertQty(qty, a.unit_word, m.unit);
+    qty = r6(c.qty);
+    if (!(qty > 0) && a.type !== 'adjust') continue;
+    actions.push({ kind: a.kind === 'production' ? 'production' : 'movement', material_id: m.id, type: a.kind === 'production' ? 'none' : a.type, qty, price: a.price ?? null, note: a.note || '' });
+  }
+  let finalReply = reply;
+  if (missing.length) {
+    finalReply = `«${missing.join('», «')}» ro'yxatda topilmadi. Avval qo'shing — masalan: «${missing[0].toLowerCase()} qo'shamiz, 10 kg bor».`;
+  } else if (!actions.length && /tasdiqla/i.test(reply)) {
+    finalReply = reply.replace(/\s*Tasdiqlang\.?/gi, '').trim() + "\n\nAmalni aniqlay olmadim — nomi va miqdorini aniqroq yozing (masalan: «Un 200 kg keldi»).";
+  }
   await env.DB.batch([
     env.DB.prepare('INSERT INTO ai_messages(user_id, role, content) VALUES (?,?,?)').bind(user.id, 'user', message.slice(0, 4000)),
-    env.DB.prepare('INSERT INTO ai_messages(user_id, role, content) VALUES (?,?,?)').bind(user.id, 'assistant', reply.slice(0, 4000)),
+    env.DB.prepare('INSERT INTO ai_messages(user_id, role, content) VALUES (?,?,?)').bind(user.id, 'assistant', finalReply.slice(0, 4000)),
   ]);
-  return { reply, actions };
+  return { reply: finalReply, actions };
 }

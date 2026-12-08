@@ -443,33 +443,64 @@
   ACT.openReportToday = () => { S.repFrom = today(); S.repTo = today(); S.repMode = 'journal'; go('report'); };
 
   // ---------- Birinchi sozlash ----------
-  ACT.setupList = () => {
-    openSheet(head('Ombordagi narsalar', 'Har qatorga: nomi va hozir qancha borligi', avatar('', 'list', 'blue')) + `
-      <div class="example">Un 500<br>Shakar 120<br>Yog' 40</div>
+  ACT.setupList = (d = {}) => {
+    const kind0 = d.kind || (S.view === 'stock' ? S.stockKind : 'raw');
+    openSheet(head("Ro'yxatni yozing", 'Oddiy yozing — AI o\'zi ajratadi', avatar('', 'spark', 'violet')) + `
+      <div class="example">shakar 1 tonna<br>un 500 kg, narxi 6500<br>yoğ 50 litr<br>tuxum 300 dona<br>yarim tonna kraxmal</div>
+      <p class="small muted" style="margin:-4px 2px 12px">Nom, miqdor va birlikni istalgan tartibda yozing. Tonna → kg, gramm → kg avtomatik o'giriladi. Ro'yxatda bor narsa takror qo'shilmaydi — unga «Keldi» yoziladi.</p>
       <form id="sf">
-        <div class="field"><label>Xomashyo — nimadan ishlab chiqarasiz</label><textarea name="raw" rows="6" placeholder="Un 500"></textarea></div>
-        <div class="field"><label>Tayyor mahsulot — nima ishlab chiqarasiz</label><textarea name="product" rows="3" placeholder="Pechenye 0"></textarea></div>
-        <div class="field"><label>O'lchov birligi</label><select name="unit"><option value="kg">kg</option><option value="sht">dona</option><option value="l">litr</option></select></div>
-        <button class="btn lg">${ic('check')} Saqlash</button>
-      </form>`, () => {
+        <div class="seg"><button type="button" data-k="raw" class="${kind0 === 'raw' ? 'on' : ''}">Xomashyo</button><button type="button" data-k="product" class="${kind0 === 'product' ? 'on' : ''}">Tayyor mahsulot</button></div>
+        <div class="field"><textarea name="text" rows="7" placeholder="shakar 1 tonna&#10;un 500 kg" autofocus></textarea></div>
+        <button class="btn lg" id="sfb">${ic('spark')} Tekshirish</button>
+      </form>`, (root) => {
+      let kind = kind0;
+      root.querySelectorAll('.seg button').forEach((b) => (b.onclick = () => { kind = b.dataset.k; root.querySelectorAll('.seg button').forEach((x) => x.classList.toggle('on', x === b)); }));
       $('#sf').onsubmit = async (e) => {
         e.preventDefault();
-        const f = formData(e.target);
-        const parse = (txt) => txt.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
-          const m = l.match(/^(.*?)[\s:=-]+([\d.,]+)\s*(kg|кг|dona|шт|l|litr)?$/i);
-          return m ? { name: m[1].trim(), qty: m[2].replace(',', '.') } : { name: l, qty: 0 };
-        });
-        const rows = [...parse(f.raw).map((x) => ({ ...x, kind: 'raw' })), ...parse(f.product).map((x) => ({ ...x, kind: 'product' }))];
-        if (!rows.length) return toast('Hech narsa yozilmadi', 'err');
-        e.target.querySelector('.btn').disabled = true;
-        let ok = 0;
-        for (const r of rows) {
-          try { await api('/materials', { method: 'POST', body: { kind: r.kind, name: r.name, unit: f.unit, opening_qty: r.qty } }); ok++; } catch (er) { toast(r.name + ': ' + er.message, 'err'); }
-        }
-        haptic(); toast(`${ok} ta qo'shildi`, 'ok', 'Tayyor'); S.dirty = true; closeSheet();
+        const text = e.target.text.value.trim();
+        if (!text) return toast('Hech narsa yozilmadi', 'err');
+        const btn = $('#sfb');
+        btn.disabled = true; btn.innerHTML = `${ic('spark')} AI tekshiryapti…`;
+        try {
+          const r = await api('/materials/parse', { method: 'POST', body: { text, kind } });
+          if (!r.items.length) { toast("Hech narsa topilmadi. Masalan: «shakar 1 tonna»", 'err'); btn.disabled = false; btn.innerHTML = `${ic('spark')} Tekshirish`; return; }
+          previewImport(r.items, text, kind);
+        } catch (er) { fail(er); btn.disabled = false; btn.innerHTML = `${ic('spark')} Tekshirish`; }
       };
     });
   };
+
+  function previewImport(items, text, kind) {
+    const unitSel = (x, i) => `<select data-f="unit" data-i="${i}" ${x.existing ? 'disabled' : ''}>${Object.entries(UNIT).map(([k, v]) => `<option value="${k}" ${x.unit === k ? 'selected' : ''}>${v}</option>`).join('')}</select>`;
+    const row = (x, i) => `<div class="imp ${x.warn ? 'warn' : ''}" data-i="${i}">
+      <div class="imp-head"><label class="imp-check"><input type="checkbox" data-f="on" data-i="${i}" checked></label>
+        <input class="imp-name" data-f="name" data-i="${i}" value="${esc(x.name)}" ${x.existing ? 'readonly' : ''}>
+        <span class="tag tone-${x.existing ? 'blue' : 'green'}">${x.existing ? 'bor → keldi' : 'yangi'}</span></div>
+      <div class="imp-row"><input data-f="qty" data-i="${i}" inputmode="decimal" value="${x.qty || ''}" placeholder="0">${unitSel(x, i)}<input data-f="price" data-i="${i}" inputmode="decimal" value="${x.price ?? ''}" placeholder="narx (1 birlik)"></div>
+      <div class="imp-note">${x.said && x.said.replace(/[\d.,\s]/g, '') !== (UNIT[x.unit] || x.unit) ? `Siz yozdingiz: <b>${esc(x.said)}</b> → <b>${q2(x.qty)} ${u(x.unit)}</b>. ` : ''}${x.existing ? `Hozir omborda ${q2(x.existing.balance)} ${u(x.existing.unit)} → bo'ladi <b>${q2(x.existing.balance + (x.qty || 0))}</b>` : x.qty ? "Boshlang'ich qoldiq sifatida yoziladi" : "Qoldiqsiz qo'shiladi"}${x.warn ? `<div class="red">${esc(x.warn)}</div>` : ''}</div>
+    </div>`;
+    openSheet(`<button class="back" id="ib">${ic('left')} Matnni o'zgartirish</button>` + head('Tekshiring', `${items.length} ta topildi · to'g'ri bo'lsa saqlang`, avatar('', 'check', 'green')) + `
+      <div id="imps">${items.map(row).join('')}</div>
+      <button class="btn lg" id="isave">${ic('check')} Saqlash</button>`, (root) => {
+      $('#ib').onclick = () => { ACT.setupList({ kind }); setTimeout(() => { const t = $('#sf textarea'); if (t) t.value = text; }, 0); };
+      $('#isave').onclick = async () => {
+        const val = (i, f) => root.querySelector(`[data-f="${f}"][data-i="${i}"]`);
+        const list = items.map((x, i) => ({ x, i })).filter(({ i }) => val(i, 'on').checked).map(({ x, i }) => ({
+          name: val(i, 'name').value.trim(), kind: x.kind, unit: val(i, 'unit').value,
+          qty: String(parseNum(val(i, 'qty').value)), price: val(i, 'price').value === '' ? null : String(parseNum(val(i, 'price').value)),
+          currency: x.currency, existing_id: x.existing?.id || null,
+        })).filter((x) => x.name);
+        if (!list.length) return toast('Hech narsa tanlanmadi', 'err');
+        $('#isave').disabled = true;
+        try {
+          const r = await api('/materials/import', { method: 'POST', body: { items: list } });
+          if (r.errors.length) toast(r.errors.map((e) => `${e.name}: ${e.error}`).join('\n'), 'err', `${r.done} ta saqlandi, ${r.errors.length} ta xato`);
+          else { haptic(); toast(`${r.created ? r.created + ' ta yangi qo\'shildi' : ''}${r.created && r.added ? ', ' : ''}${r.added ? r.added + ' tasiga kirim yozildi' : ''}`, 'ok', 'Saqlandi'); }
+          S.dirty = true; closeSheet();
+        } catch (er) { fail(er); $('#isave').disabled = false; }
+      };
+    });
+  }
 
   // ---------- Ombor ----------
   VIEWS.stock = async () => {
@@ -477,7 +508,7 @@
     return `<div class="page-title">Ombor</div><div class="page-sub">Hozir omborda nima qancha bor</div>
       <div class="seg"><button data-a="stockKind" data-k="raw" class="${S.stockKind === 'raw' ? 'on' : ''}">Xomashyo</button><button data-a="stockKind" data-k="product" class="${S.stockKind === 'product' ? 'on' : ''}">Tayyor mahsulot</button></div>
       <div class="search">${ic('search')}<input id="stockQ" placeholder="Qidirish…" value="${esc(S.stockQ)}" autocomplete="off"></div>
-      <div class="chips"><button data-a="stockFilter" data-f="all" class="${S.stockFilter === 'all' ? 'on' : ''}">Hammasi</button><button data-a="stockFilter" data-f="low" class="${S.stockFilter === 'low' ? 'on' : ''}">Kam qolgan</button><button data-a="stockFilter" data-f="value" class="${S.stockFilter === 'value' ? 'on' : ''}">Eng qimmat</button>${can('worker') ? `<button data-a="bulkMove" data-type="in">+ Bir nechtasi keldi</button><button data-a="bulkMove" data-type="out">− Bir nechtasi ishlatildi</button>` : ''}</div>
+      <div class="chips"><button data-a="stockFilter" data-f="all" class="${S.stockFilter === 'all' ? 'on' : ''}">Hammasi</button><button data-a="stockFilter" data-f="low" class="${S.stockFilter === 'low' ? 'on' : ''}">Kam qolgan</button><button data-a="stockFilter" data-f="value" class="${S.stockFilter === 'value' ? 'on' : ''}">Eng qimmat</button>${can('admin') ? `<button data-a="setupList">${ic('spark')} Matndan qo'shish</button>` : ''}${can('worker') ? `<button data-a="bulkMove" data-type="in">+ Bir nechtasi keldi</button><button data-a="bulkMove" data-type="out">− Bir nechtasi ishlatildi</button>` : ''}</div>
       <div id="stockList"></div>`;
   };
   AFTER.stock = () => {
@@ -941,7 +972,7 @@
     setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 30);
   };
   function chatHtml() {
-    const sugg = [["Bugun nima bo'ldi?", 'list'], ['Qaysi xomashyo tugayapti?', 'alert'], ['Bugun 100 kg un keldi, narxi 6500', 'in'], ['Bor xomashyodan qancha mahsulot chiqadi?', 'factory'], ['Qarzdor mijozlar kim?', 'wallet']];
+    const sugg = [["Bugun nima bo'ldi?", 'list'], ['Qaysi xomashyo tugayapti?', 'alert'], ['Bugun 1 tonna shakar keldi', 'in'], ['Kakao qo\'shamiz, 20 kg bor', 'plus'], ['Bor xomashyodan qancha mahsulot chiqadi?', 'factory'], ['Qarzdor mijozlar kim?', 'wallet']];
     return `<div class="chat" id="chat">
       ${S.ai.length ? `<div class="row between"><div class="page-title" style="font-size:20px;margin:0">AI yordamchi</div><button class="link" data-a="aiClear">Tozalash</button></div>` : `<div class="card ai-hero"><div class="orb">${ic('spark')}</div><div style="font-size:19px;font-weight:800">AI yordamchi</div>
         <p class="small muted" style="margin:6px 0 0">Ombor bo'yicha savol bering yoki oddiy so'z bilan yozing — men tayyorlayman, siz tasdiqlaysiz.</p>
@@ -954,6 +985,10 @@
   function msgHtml(m, idx) {
     if (m.role !== 'action') return `<div class="msg ${m.role}">${esc(m.text)}</div>`;
     const a = m.action;
+    if (a.kind === 'new_material') {
+      return `<div class="ai-action"><div class="row">${avatar('', 'plus', 'green')}<div>Yangi ${a.mkind === 'product' ? 'mahsulot' : 'xomashyo'}: <b>${esc(a.name)}</b>${a.qty ? ` · ${q2(a.qty)} ${u(a.unit)}` : ''}</div></div>
+      ${m.done ? `<div class="small ${m.done === 'ok' ? 'green' : 'muted'}" style="margin-top:8px;font-weight:600">${m.done === 'ok' ? '✓ Qo\'shildi' : 'Bekor qilindi'}</div>` : `<div class="row"><button class="btn sm" data-a="aiDo" data-i="${idx}">${ic('check')} Tasdiqlash</button><button class="btn sm ghost" data-a="aiSkip" data-i="${idx}">Bekor</button></div>`}</div>`;
+    }
     const mat = S.mats.find((x) => x.id === a.material_id);
     const name = mat ? mat.name : '#' + a.material_id;
     const isP = a.kind === 'production';
@@ -982,9 +1017,11 @@
     const m = S.ai[Number(d.i)];
     const a = m.action;
     try {
-      if (a.kind === 'production') await api('/productions', { method: 'POST', body: { product_id: a.material_id, qty: a.qty, note: a.note || 'AI orqali' } });
-      else await submitMove({ material_id: a.material_id, type: a.type, qty: a.qty, price: a.price ?? undefined, note: a.note || 'AI orqali' });
-      m.done = 'ok'; haptic(); toast('Bajarildi', 'ok'); loadMats();
+      await api('/ai/act', { method: 'POST', body: a }).catch(async (er) => {
+        if (er.status === 409 && can('admin') && a.kind !== 'new_material' && await ask(er.message + '\n\nBaribir saqlansinmi?')) return api('/ai/act', { method: 'POST', body: { ...a, force: true } });
+        throw er;
+      });
+      m.done = 'ok'; haptic(); toast('Bajarildi', 'ok'); await loadMats();
     } catch (e) { fail(e); }
     drawChat();
   };

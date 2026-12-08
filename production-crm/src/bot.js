@@ -5,6 +5,7 @@ import { appButton, notifyAdmins, send, sendDocument, tg } from './telegram.js';
 import { MOVE_LABEL, ROLE_LABEL, UNIT_LABEL, can, esc, fmt, fmtQty, getSettings, today } from './util.js';
 import { analysisXlsx } from './xlsx.js';
 import { analysisMessages, buildAnalysis, saveSnapshot } from './analysis.js';
+import { describeAction, executeAction } from './actions.js';
 
 const HELP = `<b>Qanday ishlatiladi?</b>
 1️⃣ Pastdagi <b>«📊 CRM»</b> tugmasini bosing
@@ -83,14 +84,7 @@ export async function handleUpdate(env, ctx, update) {
 }
 
 async function actionLabel(env, a) {
-  try {
-    const m = await getMaterial(env, a.material_id);
-    const u = UNIT_LABEL[m.unit] || m.unit;
-    if (a.kind === 'production') return `Ishlab chiqarish: ${m.name} ${fmtQty(a.qty)} ${u}`;
-    return `${MOVE_LABEL[a.type] || a.type}: ${m.name} ${fmtQty(a.qty)} ${u}${a.price ? ' · ' + fmt(a.price) : ''}`.slice(0, 60);
-  } catch {
-    return null;
-  }
+  try { return (await describeAction(env, a)).slice(0, 60); } catch { return null; }
 }
 
 export async function askApproval(env, user) {
@@ -140,14 +134,10 @@ async function handleCallback(env, ctx, cq) {
     if (!pa) return answer('Bu amal allaqachon bajarilgan yoki eskirgan');
     const act = JSON.parse(pa.data);
     try {
-      let res;
-      if (act.kind === 'production') {
-        res = await createProduction(env, ctx, user, { product_id: act.material_id, qty: act.qty, note: act.note || 'AI orqali' });
-      } else {
-        res = await createMovement(env, ctx, user, { material_id: act.material_id, type: act.type, qty: act.qty, price: act.price ?? undefined, note: act.note || 'AI orqali' });
-      }
+      const label0 = await actionLabel(env, act);
+      const res = await executeAction(env, ctx, user, act);
       await env.DB.prepare('UPDATE pending_actions SET done=1 WHERE id=?').bind(pa.id).run();
-      const label = await actionLabel(env, act);
+      const label = label0 || (await actionLabel(env, act));
       await send(env, cq.from.id, `✅ Bajarildi: ${esc(label)}${res.balance !== undefined ? `\nYangi qoldiq: ${fmtQty(res.balance)}` : ''}`);
       return answer('Bajarildi ✅');
     } catch (e) {
