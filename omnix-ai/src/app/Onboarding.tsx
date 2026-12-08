@@ -18,7 +18,6 @@ const CH_HINT: Partial<Record<ChannelId, string>> = {
   yandex: "Katalog, narx, qoldiq",
   olx: "E’lon va xaridor xabarlari",
   telegram: "Kanal post + buyurtma boti",
-  facebook: "Sahifa postlari",
   website: "Webhook orqali sayt",
 };
 const STEPS = ["Biznes", "Kanallar", "Sozlamalar", "Tayyor"];

@@ -8,7 +8,7 @@ import { download } from "../lib/download";
 import type { ChannelId, OrderStatus } from "../lib/types";
 import { formatDate, formatNum, formatShort, formatSum, timeAgo } from "../lib/utils";
 
-const CH_NAME: Record<string, string> = { telegram: "Telegram", website: "Veb-sayt", facebook: "Facebook", uzum: "Uzum", wildberries: "Wildberries", yandex: "Yandex", olx: "OLX" };
+const CH_NAME: Record<string, string> = { telegram: "Telegram", website: "Veb-sayt", uzum: "Uzum", wildberries: "Wildberries", yandex: "Yandex", olx: "OLX" };
 
 interface UserRow { id: string; email: string; name: string; createdAt: string; lastLogin: string | null; workspaceId: string | null; workspace: string; role: string }
 interface WsRow {

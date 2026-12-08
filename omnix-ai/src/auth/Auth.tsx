@@ -8,7 +8,7 @@ import { SAMPLE_PHOTOS } from "../lib/seed";
 import type { ChannelId } from "../lib/types";
 
 const PERKS: [string, string, string][] = [
-  ["share", "7 ta kanal — bitta katalog", "Uzum, Wildberries, Yandex, OLX, Telegram, Facebook va veb-sayt"],
+  ["share", "6 ta kanal — bitta katalog", "Uzum, Wildberries, Yandex, OLX, Telegram va veb-sayt"],
   ["sparkles", "AI kontent 3 tilda", "Tavsif, post va SEO matni — UZ · RU · EN"],
   ["cart", "Buyurtmalar avtomatik", "Bot, OLX va marketpleys buyurtmalari bitta panelda"],
 ];

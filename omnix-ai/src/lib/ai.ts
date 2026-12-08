@@ -7,12 +7,11 @@ import type { Lang, Product } from "./types";
  * hech qanday yangi fakt (tarkib, sertifikat, natija) qo‘shilmaydi.
  */
 
-export type ContentKind = "marketplace" | "social" | "telegram" | "seo";
+export type ContentKind = "marketplace" | "telegram" | "seo";
 export type Tone = "neutral" | "friendly" | "premium";
 
 export const KIND_LABEL: Record<ContentKind, string> = {
   marketplace: "Marketpleys tavsifi",
-  social: "Facebook post",
   telegram: "Telegram post",
   seo: "SEO kontent",
 };
@@ -136,22 +135,6 @@ export function generate(kind: ContentKind, p: Product, o: GenOptions): GenResul
       ];
       return { text: tidy(lines), warnings };
     }
-    case "social": {
-      const tags = [
-        "#" + p.brand.replace(/\s+/g, "").toLowerCase(),
-        "#" + cat.replace(/\s+/g, "").toLowerCase(),
-        ...L.tags,
-      ];
-      const lines = [
-        `${hello || L.igHook} ${name}`,
-        desc ? desc : "",
-        o.includePrice ? `${L.price}: ${price(p.price)} ${L.sum}` : "",
-        L.igCta,
-        ``,
-        tags.filter((t, i, arr) => arr.indexOf(t) === i).join(" "),
-      ];
-      return { text: tidy(lines), warnings };
-    }
     case "telegram": {
       const lines = [
         `🆕 ${name}`,
@@ -197,22 +180,22 @@ function tidy(lines: string[]) {
 
 const LOCALE: Record<Lang, {
   specs: string; brand: string; category: string; barcode: string; price: string; sum: string; original: string;
-  friendly: string; premium: string; igHook: string; igCta: string; tgCta: string; tags: string[]; keywords: string;
+  friendly: string; premium: string; tgCta: string; tags: string[]; keywords: string;
   attr: (k: string) => string; metaTail: (b: string) => string;
 }> = {
   uz: {
     specs: "Xususiyatlari", brand: "Brend", category: "Kategoriya", barcode: "Shtrix-kod", price: "Narxi", sum: "so‘m",
     original: "Rasm va qadoq ishlab chiqaruvchining asl ko‘rinishida taqdim etilgan.",
-    friendly: "Sizning kundalik parvarishingiz uchun!", premium: "Har kuni sifatni his qiling.", igHook: "Yangi:",
-    igCta: "Buyurtma uchun sahifamizga xabar yozing.", tgCta: "Buyurtma berish:",
+    friendly: "Sizning kundalik parvarishingiz uchun!", premium: "Har kuni sifatni his qiling.",
+    tgCta: "Buyurtma berish:",
     tags: ["#gozallik", "#parvarish", "#uzbekistan"], keywords: "Kalit so‘zlar",
     attr: (k) => k, metaTail: (b) => `${b} brendining asl mahsuloti. O‘zbekiston bo‘ylab yetkazib berish shartlari do‘konda ko‘rsatilgan.`,
   },
   ru: {
     specs: "Характеристики", brand: "Бренд", category: "Категория", barcode: "Штрихкод", price: "Цена", sum: "сум",
     original: "Фото и упаковка представлены в оригинальном виде производителя.",
-    friendly: "Для вашего ежедневного ухода!", premium: "Почувствуйте качество каждый день.", igHook: "Новинка:",
-    igCta: "Для заказа напишите нам сообщением на странице.", tgCta: "Заказать:",
+    friendly: "Для вашего ежедневного ухода!", premium: "Почувствуйте качество каждый день.",
+    tgCta: "Заказать:",
     tags: ["#красота", "#уход", "#ташкент"], keywords: "Ключевые слова",
     attr: (k) => ({ "Hajm": "Объём", "Rang": "Цвет", "Ishlab chiqaruvchi mamlakat": "Страна производства" } as Record<string, string>)[k] ?? k,
     metaTail: (b) => `Оригинальная продукция бренда ${b}. Условия доставки по Узбекистану указаны в магазине.`,
@@ -220,8 +203,8 @@ const LOCALE: Record<Lang, {
   en: {
     specs: "Specifications", brand: "Brand", category: "Category", barcode: "Barcode", price: "Price", sum: "UZS",
     original: "Photos and packaging are shown exactly as provided by the manufacturer.",
-    friendly: "Made for your everyday routine!", premium: "Feel the quality every day.", igHook: "New:",
-    igCta: "Message our page to order.", tgCta: "Order here:",
+    friendly: "Made for your everyday routine!", premium: "Feel the quality every day.",
+    tgCta: "Order here:",
     tags: ["#beauty", "#skincare", "#uzbekistan"], keywords: "Keywords",
     attr: (k) => ({ "Hajm": "Volume", "Rang": "Color", "Ishlab chiqaruvchi mamlakat": "Country of origin" } as Record<string, string>)[k] ?? k,
     metaTail: (b) => `Original ${b} product. Delivery terms across Uzbekistan are listed in the store.`,

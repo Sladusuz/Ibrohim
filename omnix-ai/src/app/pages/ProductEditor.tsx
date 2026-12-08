@@ -15,7 +15,6 @@ const CHANNEL_ATTR_HINTS: Partial<Record<ChannelId, string[]>> = {
   website: ["URL slug", "Meta sarlavha"],
   olx: ["category_id", "state"],
   yandex: ["category", "marketCategoryId"],
-  facebook: ["Katalog ID"],
 };
 
 export function emptyProduct(lang: Lang): Product {

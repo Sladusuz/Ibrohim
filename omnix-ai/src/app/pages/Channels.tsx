@@ -232,7 +232,6 @@ export function Channels() {
 
 const HUB_HINT: Partial<Record<ChannelId, string>> = {
   telegram: "Kanal + buyurtma boti",
-  facebook: "Sahifa postlari",
   website: "Webhook orqali",
   uzum: "Narx, qoldiq, buyurtmalar",
   wildberries: "Kartochka, narx, qoldiq",
@@ -269,10 +268,6 @@ const FIELDS: Record<string, { key: string; label: string; hint?: string; secret
   website: [
     { key: "url", label: "Webhook URL (HTTPS)", placeholder: "https://do‘koningiz.uz/api/impro", hint: "Saytingiz shu manzilga JSON (product.upsert) qabul qiladi." },
     { key: "secret", label: "Imzo kaliti (secret)", secret: true, placeholder: "kamida 16 belgi", hint: "Har bir so‘rov x-impro-signature: sha256=HMAC sarlavhasi bilan imzolanadi." },
-  ],
-  facebook: [
-    { key: "pageId", label: "Facebook sahifa ID", placeholder: "1234567890" },
-    { key: "token", label: "Sahifa kirish tokeni (Page access token)", secret: true, hint: "pages_manage_posts ruxsati bilan Meta for Developers’dan oling." },
   ],
 };
 

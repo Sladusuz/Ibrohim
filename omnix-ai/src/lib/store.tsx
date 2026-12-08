@@ -246,7 +246,7 @@ function load(): State {
 export type Mode = "demo" | "cloud";
 
 /** Channels that have a real server-side integration in cloud mode. */
-export const REAL_API: ChannelId[] = ["telegram", "website", "facebook", "uzum", "wildberries", "yandex", "olx"];
+export const REAL_API: ChannelId[] = ["telegram", "website", "uzum", "wildberries", "yandex", "olx"];
 /** Marketplaces: listings, price/stock sync and order import through seller APIs. */
 export const MARKETPLACE: ChannelId[] = ["uzum", "wildberries", "yandex", "olx"];
 

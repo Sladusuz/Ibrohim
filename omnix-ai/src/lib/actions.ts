@@ -99,7 +99,7 @@ export function useMarketplace() {
   return { sync, importOrders };
 }
 
-const CAPTION_KIND: Record<string, ContentKind> = { telegram: "telegram", facebook: "social", website: "marketplace" };
+const CAPTION_KIND: Record<string, ContentKind> = { telegram: "telegram", website: "marketplace" };
 
 function captionFor(p: Product, channel: ChannelId, lang: State["settings"]["defaultLang"], price: number) {
   const kind = CAPTION_KIND[channel] ?? "marketplace";
@@ -108,7 +108,7 @@ function captionFor(p: Product, channel: ChannelId, lang: State["settings"]["def
 
 /**
  * Publishing flow.
- * Demo: API channels are simulated. Cloud: telegram/website/facebook go through the server;
+ * Demo: API channels are simulated. Cloud: telegram/website go through the server;
  * assisted channels produce a manual package; planned channels only export.
  */
 export function usePublish() {
@@ -208,7 +208,7 @@ export function usePublishTargets() {
   return state.channels.filter((c) => c.mode !== "planned" && isConnected(c));
 }
 
-/** One click → every connected channel (Telegram, Facebook, Uzum, Wildberries, Yandex, OLX…), in parallel. */
+/** One click → every connected channel (Telegram, Uzum, Wildberries, Yandex, OLX…), in parallel. */
 export function usePublishAll() {
   const targets = usePublishTargets();
   const publish = usePublish();

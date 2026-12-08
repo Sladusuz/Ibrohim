@@ -28,7 +28,6 @@ const CHANNELS: { id: ChannelId; name: string; how: string }[] = [
   { id: "wildberries", name: "Wildberries", how: "Karta · narx · qoldiq · statistika" },
   { id: "yandex", name: "Yandex Market", how: "Katalog · narx · qoldiq · buyurtmalar" },
   { id: "telegram", name: "Telegram", how: "Kanalga post" },
-  { id: "facebook", name: "Facebook", how: "Sahifaga post" },
   { id: "website", name: "Veb-sayt", how: "Imzolangan webhook" },
   { id: "olx", name: "OLX", how: "Tayyor e’lon paketi" },
 ];
@@ -175,7 +174,7 @@ export function Landing() {
             </a>
             <a className="x-card reveal" href="#/demo/studio">
               <h3>AI kontent studiyasi</h3>
-              <p>Tavsif, Telegram va Facebook post va SEO — UZ · RU · EN.</p>
+              <p>Tavsif, Telegram post va SEO — UZ · RU · EN.</p>
               <div className="x-ai">
                 <img src={SAMPLE_PHOTOS[3]} alt="" loading="lazy" />
                 <div><b>Tonik niacinamid bilan</b><span>Teri rangini tekislashga yordam beruvchi yengil tonik…</span></div>

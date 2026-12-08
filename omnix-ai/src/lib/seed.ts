@@ -4,7 +4,6 @@ import { ean13CheckDigit, seeded } from "./utils";
 export const CHANNEL_META: Record<ChannelId, { short: string; color: string }> = {
   website: { short: "WEB", color: "#3478F6" },
   telegram: { short: "TG", color: "#229ED9" },
-  facebook: { short: "FB", color: "#4F6BED" },
   uzum: { short: "UZ", color: "#7000FF" },
   olx: { short: "OLX", color: "#0EA5A4" },
   yandex: { short: "YM", color: "#FC3F1D" },
@@ -14,7 +13,6 @@ export const CHANNEL_META: Record<ChannelId, { short: string; color: string }> =
 export const seedChannels = (): Channel[] => [
   { id: "website", name: "Veb-sayt", mode: "api", connected: true, markup: 0, note: "O‘z internet-do‘koningiz: REST API / webhook orqali." },
   { id: "telegram", name: "Telegram", mode: "api", connected: true, markup: 0, note: "Kanalga post joylash + do‘kon boti: mijozlar botda buyurtma beradi, buyurtma avtomatik panelga tushadi." },
-  { id: "facebook", name: "Facebook", mode: "api", connected: false, markup: 0, note: "Meta Graph API — Facebook sahifa ulanishi talab etiladi." },
   { id: "uzum", name: "Uzum Market", mode: "api", connected: true, markup: 12, note: "Seller OpenAPI: narx, FBS qoldiq va buyurtmalar. Kartochka Uzum kabinetida yaratiladi va shtrix-kod orqali bog‘lanadi." },
   { id: "wildberries", name: "Wildberries", mode: "api", connected: true, markup: 15, note: "Seller API: kartochka yaratish, rasm, narx, FBS qoldiq va buyurtmalar statistikasi." },
   { id: "yandex", name: "Yandex Market", mode: "api", connected: false, markup: 10, note: "Partner API: katalogga qo‘shish, narx, qoldiq va buyurtmalar statistikasi." },
@@ -47,7 +45,7 @@ const RAW: Raw[] = [
   { name: "Ko‘z atrofi uchun krem", brand: "Lumina Skin", category: "Yuz parvarishi", price: 98000, cost: 57000, stock: 28, volume: "15 ml", desc: "Kofeinli krem ko‘z atrofidagi shishlarni kamaytirishga yordam beradi." },
 ];
 
-const ALL_CH: ChannelId[] = ["website", "telegram", "facebook", "uzum", "wildberries", "yandex", "olx"];
+const ALL_CH: ChannelId[] = ["website", "telegram", "uzum", "wildberries", "yandex", "olx"];
 
 /** Sample product photos: Unsplash (Unsplash License, free for commercial use), no third-party brands visible. */
 export const SAMPLE_PHOTOS = ["https://images.unsplash.com/photo-1763503839418-2b45c3d7a3c3?w=800&h=800&fit=crop&q=80&auto=format", "https://images.unsplash.com/photo-1616750819456-5cdee9b85d22?w=800&h=800&fit=crop&q=80&auto=format", "https://images.unsplash.com/photo-1623143445418-40c192fa3d11?w=800&h=800&fit=crop&q=80&auto=format", "https://images.unsplash.com/photo-1781344116880-029945a42b75?w=800&h=800&fit=crop&q=80&auto=format", "https://images.unsplash.com/photo-1626783416763-67a92e5e7266?w=800&h=800&fit=crop&q=80&auto=format", "https://images.unsplash.com/photo-1597931752949-98c74b5b159f?w=800&h=800&fit=crop&q=80&auto=format", "https://images.unsplash.com/photo-1597317628840-d3472f7aa7fc?w=800&h=800&fit=crop&q=80&auto=format", "https://images.unsplash.com/photo-1611080541599-8c6dbde6ed28?w=800&h=800&fit=crop&q=80&auto=format", "https://images.unsplash.com/photo-1737007516314-27508948ab4e?w=800&h=800&fit=crop&q=80&auto=format", "https://images.unsplash.com/photo-1718210719980-1f159546aeb2?w=800&h=800&fit=crop&q=80&auto=format", "https://images.unsplash.com/photo-1724085339140-531fe39625f7?w=800&h=800&fit=crop&q=80&auto=format", "https://images.unsplash.com/photo-1768235146463-328c98e7234d?w=800&h=800&fit=crop&q=80&auto=format"];
@@ -138,7 +136,7 @@ function seedOrders(products: Product[]): Order[] {
   return orders.sort((a, b) => b.date.localeCompare(a.date));
 }
 
-export const STATE_VERSION = 8;
+export const STATE_VERSION = 9;
 
 export function createSeedState(): State {
   const products = seedProducts();

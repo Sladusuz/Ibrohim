@@ -1,7 +1,6 @@
 export type ChannelId =
   | "website"
   | "telegram"
-  | "facebook"
   | "uzum"
   | "olx"
   | "yandex"

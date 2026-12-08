@@ -196,8 +196,8 @@ async function readState(env: Env, workspaceId: string) {
   const row = await env.DB.prepare("SELECT state, version, name FROM workspaces WHERE id = ?").bind(workspaceId).first<{ state: string; version: number; name: string }>();
   if (!row) throw new HttpError(404, "Ish maydoni topilmadi");
   const state = JSON.parse(row.state) as State;
-  // Instagram was removed as a channel: hide it from older workspaces.
-  if (Array.isArray(state.channels)) state.channels = state.channels.filter((c) => (c.id as string) !== "instagram");
+  // Instagram and Facebook were removed as channels: hide them from older workspaces.
+  if (Array.isArray(state.channels)) state.channels = state.channels.filter((c) => !["instagram", "facebook"].includes(c.id as string));
   return { state, version: row.version, name: row.name };
 }
 
@@ -260,17 +260,6 @@ async function tg(token: string, method: string, payload: Record<string, unknown
   const d = (await r.json().catch(() => ({}))) as { ok?: boolean; description?: string; result?: Record<string, unknown> };
   if (!d.ok) throw new Error(`Telegram: ${d.description || r.status}`);
   return d.result!;
-}
-
-async function graph(path: string, params: Record<string, string>, method: "GET" | "POST" = "GET") {
-  const u = new URL(`https://graph.facebook.com/v19.0/${path}`);
-  const init: RequestInit = { method };
-  if (method === "GET") Object.entries(params).forEach(([k, v]) => u.searchParams.set(k, v));
-  else init.body = new URLSearchParams(params);
-  const r = await fetch(u, init);
-  const d = (await r.json().catch(() => ({}))) as { error?: { message: string }; id?: string; name?: string; username?: string };
-  if (!r.ok || d.error) throw new Error(`Meta: ${d.error?.message || r.status}`);
-  return d;
 }
 
 async function hmac(secret: string, data: string) {
@@ -418,10 +407,6 @@ async function verifyChannel(channel: string, c: Creds): Promise<Record<string, 
       await postWebhook(c.url, c.secret, { event: "ping", at: now() });
       return { account: new URL(c.url).hostname, target: "webhook" };
     }
-    case "facebook": {
-      const d = await graph(c.pageId, { fields: "name", access_token: c.token });
-      return { account: d.name || c.pageId, target: "Facebook sahifa" };
-    }
     default:
       throw new HttpError(400, "Bu kanal uchun API ulanish hali mavjud emas");
   }
@@ -460,13 +445,6 @@ async function publishOne(env: Env, origin: string, channel: string, c: Creds, i
       });
       return "webhook 2xx";
     }
-    case "facebook": {
-      const pub = it.image?.startsWith("/api/images/") ? origin + it.image : null;
-      const d = pub
-        ? await graph(`${c.pageId}/photos`, { url: pub, caption: it.caption, access_token: c.token }, "POST")
-        : await graph(`${c.pageId}/feed`, { message: it.caption, access_token: c.token }, "POST");
-      return `post ${d.id}`;
-    }
   }
   throw new Error("Kanal qo‘llab-quvvatlanmaydi");
 }
@@ -476,7 +454,6 @@ async function publishOne(env: Env, origin: string, channel: string, c: Creds, i
 const LANG_NAME: Record<string, string> = { uz: "Uzbek (Latin script, use the ‘ character in o‘ and g‘)", ru: "Russian", en: "English" };
 const KIND_PROMPT: Record<string, string> = {
   marketplace: "a marketplace product card description: a title line, 2–3 short sentences, then a bullet list of specifications",
-  social: "a Facebook page post: a short hook, 2–3 short lines, a call to action, then 4–6 hashtags built ONLY from the brand, category and product-name words (no unrelated or medical words)",
   telegram: "a Telegram channel post: product name on the first line, short description, key specs as lines, price line if provided, ordering line with the shop handle",
   seo: "SEO content with exactly these labelled lines: Title (max 60 chars), Meta description (max 155 chars), H1, URL slug, Keywords (comma-separated)",
 };
@@ -509,7 +486,7 @@ async function publishTo(env: Env, origin: string, ws: string, channel: string, 
       throw e;
     }
   }
-  if (!["telegram", "website", "facebook"].includes(channel)) throw new HttpError(400, "Noma’lum kanal");
+  if (!["telegram", "website"].includes(channel)) throw new HttpError(400, "Noma’lum kanal");
   const results: PubRes[] = [];
   for (const it of items) {
     try {
@@ -523,7 +500,7 @@ async function publishTo(env: Env, origin: string, ws: string, channel: string, 
   return results;
 }
 
-const CAPTION_KIND: Record<string, ContentKind> = { telegram: "telegram", facebook: "social", website: "marketplace" };
+const CAPTION_KIND: Record<string, ContentKind> = { telegram: "telegram", website: "marketplace" };
 
 /** What a channel still needs before a product can go there (empty = ready). */
 function missingFor(p: Product, ch: string) {
@@ -622,7 +599,7 @@ async function publishEverywhere(env: Env, origin: string, ws: string, productId
 async function aiGenerate(env: Env, input: { kind: string; lang: string; tone: string; includePrice: boolean; shop: string; product: Record<string, unknown> }) {
   const p = input.product;
   const fallback = () => {
-    const kind = (["marketplace", "social", "telegram", "seo"].includes(input.kind) ? input.kind : "marketplace") as ContentKind;
+    const kind = (["marketplace", "telegram", "seo"].includes(input.kind) ? input.kind : "marketplace") as ContentKind;
     const prod = { name: "", brand: "", category: "", description: "", attributes: {}, ...p, price: Number(p.price) || 0 } as unknown as Product;
     const lang = (["uz", "ru", "en"].includes(input.lang) ? input.lang : "uz") as "uz" | "ru" | "en";
     const tone = (["neutral", "friendly", "premium"].includes(input.tone) ? input.tone : "neutral") as "neutral" | "friendly" | "premium";
@@ -1243,12 +1220,12 @@ async function route(ctx: Ctx): Promise<Response> {
     throw new HttpError(404, "Topilmadi");
   }
 
-  const chc = p.match(/^\/api\/channels\/(telegram|website|facebook)$/);
+  const chc = p.match(/^\/api\/channels\/(telegram|website)$/);
   if (chc && m === "POST") {
     const u = need(ctx, ROLE_CHANNELS);
     const b = await body<{ credentials: Creds }>(req, 10_000);
     const c = b.credentials || {};
-    const required: Record<string, string[]> = { telegram: ["botToken", "chatId"], website: ["url", "secret"], facebook: ["pageId", "token"] };
+    const required: Record<string, string[]> = { telegram: ["botToken", "chatId"], website: ["url", "secret"] };
     for (const f of required[chc[1]]) if (!c[f] || typeof c[f] !== "string" || c[f].length > 1000) throw new HttpError(400, `${f} kiritilmagan`);
     let meta: Record<string, string>;
     try {
