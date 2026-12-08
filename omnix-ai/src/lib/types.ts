@@ -102,6 +102,14 @@ export interface Settings {
   defaultLang: Lang;
   currency: "UZS";
   erpWebhook: string;
+  /** Set once the owner has finished the first-run setup of a real account. */
+  onboarded?: boolean;
+  businessType?: string;
+  city?: string;
+  phone?: string;
+  /** Channels the business sells on (chosen during setup); shown first. */
+  focusChannels?: ChannelId[];
+  checklistHidden?: boolean;
 }
 
 export interface State {

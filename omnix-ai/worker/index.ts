@@ -160,23 +160,6 @@ async function rateLimit(env: Env, key: string, limit: number, windowMs: number)
 
 /* ---------------- state ---------------- */
 
-/** Sample workspace for a real account: nothing is marked as published, since nothing was really sent. */
-function sampleCloudState(userId: string): State {
-  const s = createSeedState();
-  const REAL = ["telegram", "website", "facebook", "instagram", "uzum", "wildberries", "yandex", "olx"];
-  return {
-    ...s,
-    members: [],
-    currentUserId: userId,
-    channels: s.channels.map((c) => (REAL.includes(c.id) ? { ...c, connected: false, lastSync: undefined } : c)),
-    products: s.products.map((p) => ({
-      ...p,
-      listings: Object.fromEntries(Object.entries(p.listings).map(([k, l]) => [k, { ...l!, status: "draft" as const, updatedAt: undefined }])),
-    })),
-    activity: [{ id: "a_1", at: new Date().toISOString(), text: "Ish maydoni namuna ma’lumotlar bilan yaratildi. Namuna buyurtmalar va tahlil — illustrativ; ularni istalgan vaqtda o‘chirishingiz mumkin.", kind: "info" }],
-  };
-}
-
 function emptyState(company: string): State {
   const s = createSeedState();
   return {
@@ -186,7 +169,7 @@ function emptyState(company: string): State {
     members: [],
     activity: [{ id: "a_start", at: now(), text: "Ish maydoni yaratildi", kind: "info" }],
     channels: seedChannels().map((c) => ({ ...c, connected: false })),
-    settings: { ...s.settings, company },
+    settings: { ...s.settings, company, onboarded: false },
   };
 }
 
@@ -547,7 +530,7 @@ async function route(ctx: Ctx): Promise<Response> {
     } else {
       wsId = `w_${rid(8)}`;
       const company = (typeof b.company === "string" && b.company.trim().slice(0, 100)) || `${name} kompaniyasi`;
-      const state = b.demo ? sampleCloudState(userId) : emptyState(company);
+      const state = emptyState(company);
       state.settings.company = company;
       stmts.push(env.DB.prepare("INSERT INTO workspaces (id, name, owner_id, state, version, updated_at) VALUES (?, ?, ?, ?, 1, ?)").bind(wsId, company, userId, JSON.stringify(state), t));
       stmts.push(env.DB.prepare("INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'owner')").bind(wsId, userId));

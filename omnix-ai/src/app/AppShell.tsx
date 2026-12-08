@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Icon } from "../components/Icon";
 import { Logo, go } from "../components/ui";
 import { ROLE_LABEL, useStore } from "../lib/store";
+import { Onboarding } from "./Onboarding";
 
 export const NAV = [
   { path: "dashboard", label: "Bosh sahifa", sub: "Dashboard", icon: "home" },
@@ -14,12 +15,47 @@ export const NAV = [
   { path: "settings", label: "Sozlamalar", sub: "Settings", icon: "settings" },
 ];
 
+/** Mobile bottom bar: the four daily screens + profile menu. */
+const TABS = [
+  { path: "dashboard", label: "Asosiy", icon: "home" },
+  { path: "orders", label: "Buyurtma", icon: "cart" },
+  { path: "products", label: "Mahsulot", icon: "box" },
+  { path: "inventory", label: "Ombor", icon: "warehouse" },
+];
+const MORE = [
+  { path: "channels", label: "Kanallar", sub: "Ulash va joylash", icon: "link" },
+  { path: "studio", label: "AI Studio", sub: "Tavsif va postlar", icon: "sparkles" },
+  { path: "analytics", label: "Tahlil", sub: "Savdo hisobotlari", icon: "chart" },
+  { path: "settings", label: "Sozlamalar", sub: "Profil va jamoa", icon: "settings" },
+];
+
 export function AppShell({ page, children }: { page: string; children: ReactNode }) {
-  const { state, me, base, mode, cloud } = useStore();
+  const { state, me, base, mode, cloud, can } = useStore();
   const [open, setOpen] = useState(false);
+  const [sheet, setSheet] = useState(false);
   const [q, setQ] = useState("");
   const low = state.products.filter((p) => p.stock <= state.settings.lowStock).length;
   const newOrders = state.orders.filter((o) => o.status === "new").length;
+  const title = NAV.find((n) => n.path === page)?.label ?? "";
+  const onboarding = mode === "cloud" && !state.settings.onboarded && can("settings.manage");
+
+  const [obShow, setObShow] = useState(false);
+  useEffect(() => {
+    if (onboarding) setObShow(true);
+  }, [onboarding]);
+  useEffect(() => {
+    setSheet(false);
+    setOpen(false);
+  }, [page]);
+  useEffect(() => {
+    if (!sheet) return;
+    const k = (e: KeyboardEvent) => e.key === "Escape" && setSheet(false);
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [sheet]);
+
+  const badge = (path: string) =>
+    path === "inventory" && low > 0 ? <span className="cnt">{low}</span> : path === "orders" && newOrders > 0 ? <span className="cnt cnt-blue">{newOrders}</span> : null;
 
   return (
     <div className="app">
@@ -29,8 +65,7 @@ export function AppShell({ page, children }: { page: string; children: ReactNode
           <a key={n.path} href={`#${base}/${n.path}`} className={`nav-item ${page === n.path ? "on" : ""}`} onClick={() => setOpen(false)} title={n.sub}>
             <Icon name={n.icon} />
             {n.label}
-            {n.path === "inventory" && low > 0 && <span className="cnt">{low}</span>}
-            {n.path === "orders" && newOrders > 0 && <span className="cnt" style={{ background: "rgba(52,120,246,0.25)", color: "#bfdbfe" }}>{newOrders}</span>}
+            {badge(n.path)}
           </a>
         ))}
         {mode === "demo" ? (
@@ -50,9 +85,9 @@ export function AppShell({ page, children }: { page: string; children: ReactNode
       </aside>
       <div className="main">
         <div className="topbar">
-          <button className="btn btn-ghost btn-sm only-sm" onClick={() => setOpen(true)} aria-label="Menyu"><Icon name="menu" /></button>
+          <span className="tb-title only-sm">{title}</span>
           <form
-            className="search"
+            className="search hide-sm"
             style={{ flex: 1, position: "relative" }}
             onSubmit={(e) => {
               e.preventDefault();
@@ -64,22 +99,72 @@ export function AppShell({ page, children }: { page: string; children: ReactNode
           </form>
           <div className="spacer" />
           {mode === "demo" ? (
-            <span className="demo-pill">Demo · namuna ma’lumotlar</span>
+            <span className="demo-pill">Demo<span className="hide-sm"> · namuna ma’lumotlar</span></span>
           ) : (
-            <span className="demo-pill" style={cloud?.saving === "error" ? { background: "var(--amber-bg)", color: "var(--amber)" } : cloud?.saving === "saving" ? { background: "#dbeafe", color: "var(--blue-d)" } : undefined}>
-              {me.role === "viewer" ? "Faqat ko‘rish" : cloud?.saving === "saving" ? "Saqlanmoqda…" : cloud?.saving === "error" ? "Saqlashda muammo" : "Bulutda saqlangan"}
+            <span className={`save-pill ${cloud?.saving ?? ""}`} title={cloud?.saving === "error" ? "Saqlashda muammo" : "Bulutda saqlangan"}>
+              <i />
+              <span className="hide-sm">{me.role === "viewer" ? "Faqat ko‘rish" : cloud?.saving === "saving" ? "Saqlanmoqda…" : cloud?.saving === "error" ? "Saqlashda muammo" : "Bulutda saqlangan"}</span>
             </span>
           )}
-          <a href={`#${base}/settings`} className="row hide-xs" style={{ gap: 10, flexWrap: "nowrap" }} title="Sozlamalar">
+          <a href={`#${base}/settings`} className="row hide-sm" style={{ gap: 10, flexWrap: "nowrap" }} title="Sozlamalar">
             <span className="avatar">{me.name.slice(0, 1)}</span>
             <span className="small" style={{ lineHeight: 1.2 }}>
               <b style={{ display: "block" }}>{me.name}</b>
               <span className="muted">{ROLE_LABEL[me.role]}</span>
             </span>
           </a>
+          <button className="avatar only-sm" onClick={() => setSheet(true)} aria-label="Profil menyusi">{me.name.slice(0, 1)}</button>
         </div>
         <div className="content">{children}</div>
       </div>
+
+      <nav className="bnav" aria-label="Asosiy menyu">
+        {TABS.map((t) => (
+          <a key={t.path} href={`#${base}/${t.path}`} className={page === t.path && !sheet ? "on" : ""}>
+            <span className="bn-ic"><Icon name={t.icon} size={22} />{badge(t.path)}</span>
+            <em>{t.label}</em>
+          </a>
+        ))}
+        <button type="button" className={sheet || MORE.some((m) => m.path === page) ? "on" : ""} onClick={() => setSheet((v) => !v)} aria-expanded={sheet}>
+          <span className="bn-ic"><Icon name="user" size={22} /></span>
+          <em>Profil</em>
+        </button>
+      </nav>
+
+      {sheet && (
+        <div className="bsheet-bg" onClick={() => setSheet(false)}>
+          <div className="bsheet" role="dialog" aria-label="Profil" onClick={(e) => e.stopPropagation()}>
+            <i className="bs-grab" />
+            <div className="bs-prof">
+              <span className="avatar avatar-lg">{me.name.slice(0, 1)}</span>
+              <div className="grow">
+                <b>{me.name}</b>
+                <small>{mode === "cloud" ? cloud?.user.email : "Demo foydalanuvchi"}</small>
+                <small>{state.settings.company} · {ROLE_LABEL[me.role]}</small>
+              </div>
+            </div>
+            <div className="bs-grid">
+              {MORE.map((m) => (
+                <a key={m.path} href={`#${base}/${m.path}`} className={page === m.path ? "on" : ""} onClick={() => setSheet(false)}>
+                  <span><Icon name={m.icon} size={20} /></span>
+                  <b>{m.label}</b>
+                  <small>{m.sub}</small>
+                </a>
+              ))}
+            </div>
+            {mode === "cloud" ? (
+              <button className="bs-out" onClick={() => cloud?.logout()}><Icon name="arrow" size={16} /> Hisobdan chiqish</button>
+            ) : (
+              <div className="bs-demo">
+                <a href="#/signup" className="btn btn-primary">Haqiqiy hisob ochish</a>
+                <a href="#/" className="btn btn-ghost">Bosh sahifa</a>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {obShow && <Onboarding onClose={() => setObShow(false)} />}
     </div>
   );
 }

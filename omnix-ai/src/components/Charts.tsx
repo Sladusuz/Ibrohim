@@ -20,7 +20,7 @@ export function AreaChart({ labels, series, height = 240, format = formatShort }
     return () => ro.disconnect();
   }, []);
   const H = height, padL = 68, padB = 28, padT = 12, padR = 12;
-  const max = Math.max(1, ...series.flatMap((s) => s.values)) * 1.1;
+  const max = niceMax(Math.max(0, ...series.flatMap((s) => s.values)));
   const n = labels.length;
   const x = (i: number) => padL + (i * (W - padL - padR)) / Math.max(1, n - 1);
   const y = (v: number) => padT + (1 - v / max) * (H - padT - padB);
@@ -113,4 +113,12 @@ export function Donut({ parts, size = 160 }: { parts: { label: string; value: nu
       })}
     </svg>
   );
+}
+
+/** Round the axis top so the 4 tick steps are distinct, readable numbers. */
+function niceMax(raw: number) {
+  const x = Math.max(raw * 1.1, 4) / 4;
+  const p = 10 ** Math.floor(Math.log10(x));
+  const f = x / p;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p * 4;
 }

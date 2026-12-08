@@ -39,7 +39,7 @@ function Field({ icon, label, hint, children, extra }: { icon: string; label: st
 }
 
 export function Auth({ kind }: { kind: "login" | "signup" }) {
-  const [f, setF] = useState({ name: "", company: "", email: "", password: "", demo: true });
+  const [f, setF] = useState({ name: "", company: "", email: "", password: "" });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState(false);
@@ -54,7 +54,7 @@ export function Auth({ kind }: { kind: "login" | "signup" }) {
     if (signup && f.password.length < 8) return setErr("Parol kamida 8 belgidan iborat bo‘lsin");
     setBusy(true);
     try {
-      if (signup) await api("/api/auth/signup", { body: { name: f.name, company: f.company, email: f.email.trim(), password: f.password, demo: f.demo } });
+      if (signup) await api("/api/auth/signup", { body: { name: f.name, company: f.company, email: f.email.trim(), password: f.password } });
       else await api("/api/auth/login", { body: { email: f.email.trim(), password: f.password } });
       go("/app/dashboard");
     } catch (e) {
@@ -103,7 +103,7 @@ export function Auth({ kind }: { kind: "login" | "signup" }) {
             </div>
             <div>
               <h2>{signup ? "Hisob yarating" : "Xush kelibsiz"}</h2>
-              <p className="au-sub">{signup ? "1 daqiqada. O‘z ish maydoningiz, o‘z kanallaringiz." : "Ish maydoningizga kiring."}</p>
+              <p className="au-sub">{signup ? "Shaxsiy ish maydoningiz bo‘sh holda ochiladi — keyin biznesingizga moslab sozlaysiz." : "Ish maydoningizga kiring."}</p>
             </div>
             {err && <div className="au-err" role="alert"><Icon name="alert" size={16} />{err}</div>}
             {signup && (
@@ -126,13 +126,6 @@ export function Auth({ kind }: { kind: "login" | "signup" }) {
             >
               <input type={show ? "text" : "password"} autoComplete={signup ? "new-password" : "current-password"} placeholder="••••••••" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
             </Field>
-            {signup && (
-              <label className="au-switch">
-                <input type="checkbox" checked={f.demo} onChange={(e) => setF({ ...f, demo: e.target.checked })} />
-                <span className="au-tg" />
-                <span><b>Namuna ma’lumotlar bilan boshlash</b><small>12 ta mahsulot va buyurtmalar — keyin bir bosishda o‘chiriladi</small></span>
-              </label>
-            )}
             <button className="au-btn" disabled={busy} type="submit">
               {busy ? <span className="au-spin" /> : <>{signup ? "Hisob yaratish" : "Kirish"} <Icon name="arrow" size={16} /></>}
             </button>

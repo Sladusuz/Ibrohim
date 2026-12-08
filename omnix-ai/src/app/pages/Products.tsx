@@ -92,7 +92,7 @@ export function Products({ query }: { query: URLSearchParams }) {
 
       <div className="card">
         <div className="card-h" style={{ flexWrap: "wrap" }}>
-          <div className="row" style={{ flex: 1 }}>
+          <div className="row m-filters" style={{ flex: 1 }}>
             <div style={{ position: "relative", minWidth: 240, flex: 1, maxWidth: 360 }}>
               <span style={{ position: "absolute", left: 12, top: 11, color: "#94a3b8" }}><Icon name="search" size={18} /></span>
               <input className="input" style={{ paddingLeft: 38 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nomi, SKU, shtrix-kod, brend" aria-label="Mahsulot qidirish" />
@@ -116,7 +116,7 @@ export function Products({ query }: { query: URLSearchParams }) {
         )}
 
         <div className="table-wrap">
-          <table className="table">
+          <table className="table m-prods">
             <thead>
               <tr>
                 <th style={{ width: 40 }}><input type="checkbox" aria-label="Hammasini tanlash" checked={allOn} onChange={() => setSel(allOn ? new Set() : new Set(list.map((p) => p.id)))} /></th>
@@ -162,7 +162,8 @@ export function Products({ query }: { query: URLSearchParams }) {
               ))}
             </tbody>
           </table>
-          {!list.length && <Empty text="Mos mahsulot topilmadi" action={<button className="btn btn-ghost" onClick={() => { setQ(""); setCat(""); setBrand(""); setStockF(""); }}>Filtrlarni tozalash</button>} />}
+          {!state.products.length && <Empty text="Hali mahsulot yo‘q. Birinchi mahsulotni qo‘shing yoki Excel/CSV’dan import qiling." action={can("products.edit") ? <div className="row" style={{ justifyContent: "center" }}><button className="btn btn-primary" onClick={() => setEditing(emptyProduct(state.settings.defaultLang))}><Icon name="plus" size={16} /> Mahsulot qo‘shish</button><button className="btn btn-ghost" onClick={() => setImporting(true)}><Icon name="upload" size={16} /> Import</button></div> : undefined} />}
+          {!!state.products.length && !list.length && <Empty text="Mos mahsulot topilmadi" action={<button className="btn btn-ghost" onClick={() => { setQ(""); setCat(""); setBrand(""); setStockF(""); }}>Filtrlarni tozalash</button>} />}
         </div>
         {list.length > PAGE && (
           <div className="row small" style={{ padding: "10px 20px", borderTop: "1px solid var(--line)", justifyContent: "space-between" }}>

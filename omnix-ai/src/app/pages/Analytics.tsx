@@ -10,7 +10,7 @@ import { download } from "../../lib/download";
 import { productThumb } from "./Products";
 
 export function Analytics() {
-  const { state } = useStore();
+  const { state, mode } = useStore();
   const [days, setDays] = useState(30);
   const d = useMemo(() => {
     const cur = ordersInRange(state.orders, days);
@@ -47,7 +47,7 @@ export function Analytics() {
   return (
     <>
       <div className="page-head">
-        <div><h1>Biznes tahlili</h1><p>Barcha kanallar bo‘yicha yagona hisobot · namuna ma’lumotlar</p></div>
+        <div><h1>Biznes tahlili</h1><p>Barcha kanallar bo‘yicha yagona hisobot{mode === "demo" ? " · namuna ma’lumotlar" : ""}</p></div>
         <div className="actions">
           <div className="seg">{[7, 30, 90].map((n) => <button key={n} className={days === n ? "on" : ""} onClick={() => setDays(n)}>{n} kun</button>)}</div>
           <button className="btn btn-ghost" onClick={exportReport}><Icon name="download" size={16} /> Hisobot (CSV)</button>
@@ -113,7 +113,7 @@ export function Analytics() {
           </table>
         </div>
       </div>
-      <p className="muted small">Barcha ko‘rsatkichlar demo namuna ma’lumotlari asosida hisoblangan (illustrativ). Foyda taxmini = (sotuv narxi − tannarx) × soni; reklama va yetkazib berish xarajatlari hisobga olinmagan.</p>
+      <p className="muted small">{mode === "demo" ? "Barcha ko‘rsatkichlar demo namuna ma’lumotlari asosida hisoblangan (illustrativ). " : "Ko‘rsatkichlar ish maydoningizdagi buyurtmalar asosida hisoblanadi. "}Foyda taxmini = (sotuv narxi − tannarx) × soni; reklama va yetkazib berish xarajatlari hisobga olinmagan.</p>
     </>
   );
 }

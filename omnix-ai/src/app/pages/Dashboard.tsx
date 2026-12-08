@@ -5,11 +5,12 @@ import { Badge, ChannelDot, LISTING_LABEL, ORDER_LABEL, go, useToast } from "../
 import { makeRandomOrder, useIsConnected } from "../../lib/actions";
 import { dailySeries, ordersInRange, pctChange, revenue } from "../../lib/metrics";
 import { orderTotal, useStore } from "../../lib/store";
+import { GettingStarted } from "../Onboarding";
 import type { ListingStatus } from "../../lib/types";
 import { formatNum, formatShort, formatSum, timeAgo } from "../../lib/utils";
 
 export function Dashboard() {
-  const { state, dispatch, can, base } = useStore();
+  const { state, dispatch, can, base, mode } = useStore();
   const isConnected = useIsConnected();
   const toast = useToast();
   const m = useMemo(() => {
@@ -55,10 +56,12 @@ export function Dashboard() {
           <p>{state.settings.company} · so‘nggi 30 kun</p>
         </div>
         <div className="actions">
-          <button className="btn btn-ghost" onClick={simulate} disabled={!can("orders.manage")}><Icon name="zap" size={16} /> Buyurtmani simulyatsiya qilish</button>
+          {mode === "demo" && <button className="btn btn-ghost" onClick={simulate} disabled={!can("orders.manage")}><Icon name="zap" size={16} /> Buyurtmani simulyatsiya qilish</button>}
           <button className="btn btn-primary" onClick={() => go(`${base}/products?new=1`)} disabled={!can("products.edit")}><Icon name="plus" size={16} /> Mahsulot qo‘shish</button>
         </div>
       </div>
+
+      {mode === "cloud" && <GettingStarted />}
 
       <div className="kpis">
         <div className="card kpi">
@@ -86,7 +89,7 @@ export function Dashboard() {
       <div className="split">
         <div className="card">
           <div className="card-h"><h3>Savdo dinamikasi</h3><small>kunlik daromad, so‘m</small></div>
-          <div className="card-pad"><AreaChart labels={m.series.labels} series={[{ name: "Daromad", color: "#3478F6", values: m.series.rev }]} /></div>
+          <div className="card-pad" style={{ position: "relative" }}>{state.orders.length === 0 && <div className="chart-empty">Buyurtmalar kelgach savdo grafigi shu yerda ko‘rinadi</div>}<AreaChart labels={m.series.labels} series={[{ name: "Daromad", color: "#3478F6", values: m.series.rev }]} /></div>
         </div>
         <div className="card">
           <div className="card-h"><h3>Ulangan kanallar</h3><a className="small" style={{ color: "var(--blue-d)", fontWeight: 600 }} href={`#${base}/channels`}>Boshqarish →</a></div>
@@ -110,6 +113,7 @@ export function Dashboard() {
         <div className="card">
           <div className="card-h"><h3>So‘nggi buyurtmalar</h3><a className="small" style={{ color: "var(--blue-d)", fontWeight: 600 }} href={`#${base}/orders`}>Barchasi →</a></div>
           <div className="list">
+            {state.orders.length === 0 && <div className="li muted">Hali buyurtma yo‘q — bot, OLX va marketpleyslardan avtomatik keladi</div>}
             {state.orders.slice(0, 5).map((o) => {
               const ch = state.channels.find((c) => c.id === o.channel)!;
               return (
@@ -128,6 +132,7 @@ export function Dashboard() {
         <div className="card">
           <div className="card-h"><h3>Joylashtirish holati</h3><small>{m.listings} ta e’lon</small></div>
           <div className="card-pad col">
+            {m.listings === 0 && <span className="muted small">Hali e’lon joylanmagan. Mahsulot qo‘shing va kanallarga joylang.</span>}
             {(Object.keys(LISTING_LABEL) as ListingStatus[]).filter((s) => m.statusCount[s]).map((s) => (
               <div key={s}>
                 <div className="row" style={{ justifyContent: "space-between" }}><Badge cls={LISTING_LABEL[s].cls}>{LISTING_LABEL[s].text}</Badge><b>{m.statusCount[s]}</b></div>
@@ -154,6 +159,7 @@ export function Dashboard() {
       <div className="card">
         <div className="card-h"><h3>Faollik jurnali</h3><small>so‘nggi hodisalar</small></div>
         <div className="list">
+          {state.activity.length === 0 && <div className="li muted">Hali hodisa yo‘q</div>}
           {state.activity.slice(0, 5).map((a) => (
             <div className="li" key={a.id}>
               <span style={{ color: a.kind === "warning" ? "var(--amber)" : a.kind === "success" ? "var(--green-d)" : "var(--blue-d)" }}><Icon name={a.kind === "warning" ? "alert" : a.kind === "success" ? "check" : "bell"} /></span>

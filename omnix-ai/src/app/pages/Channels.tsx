@@ -18,7 +18,9 @@ export function Channels() {
   const isConnected = useIsConnected();
   const mp = useMarketplace();
   const [busy, setBusy] = useState(false);
-  const [active, setActive] = useState<ChannelId>("telegram");
+  const focus = state.settings.focusChannels ?? [];
+  const [active, setActive] = useState<ChannelId>(focus[0] ?? "telegram");
+  const ordered = [...state.channels].sort((a, b) => Number(focus.includes(b.id)) - Number(focus.includes(a.id)));
   const [connecting, setConnecting] = useState<Channel | null>(null);
   const ch = state.channels.find((c) => c.id === active)!;
   const items = state.products.filter((p) => p.listings[active]);
@@ -118,7 +120,7 @@ export function Channels() {
       )}
 
       <div className="ch-grid ch-grid-4">
-        {state.channels.map((c) => {
+        {ordered.map((c) => {
           const n = state.products.filter((p) => p.listings[c.id]?.status === "published").length;
           const on = c.mode !== "planned" && isConnected(c);
           return (

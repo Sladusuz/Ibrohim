@@ -11,7 +11,7 @@ import { download } from "../../lib/download";
 const PAGE = 12;
 
 export function Orders() {
-  const { state, dispatch, can } = useStore();
+  const { state, dispatch, can, mode } = useStore();
   const toast = useToast();
   const [ch, setCh] = useState<"" | ChannelId>("");
   const [st, setSt] = useState<"" | OrderStatus>("");
@@ -42,7 +42,7 @@ export function Orders() {
         <div><h1>Buyurtmalar</h1><p>Barcha kanallardan kelgan buyurtmalar — yagona ro‘yxatda</p></div>
         <div className="actions">
           <button className="btn btn-ghost" onClick={exportCsv}><Icon name="download" size={16} /> Eksport</button>
-          <button className="btn btn-ghost" disabled={!can("orders.manage")} onClick={() => { const o = makeRandomOrder(state); if (o) { dispatch({ type: "order/create", order: o }); toast(`Buyurtma #${o.number} keldi — qoldiq yangilandi`); } }}><Icon name="zap" size={16} /> Simulyatsiya</button>
+          {mode === "demo" && <button className="btn btn-ghost" disabled={!can("orders.manage")} onClick={() => { const o = makeRandomOrder(state); if (o) { dispatch({ type: "order/create", order: o }); toast(`Buyurtma #${o.number} keldi — qoldiq yangilandi`); } }}><Icon name="zap" size={16} /> Simulyatsiya</button>}
           <button className="btn btn-primary" disabled={!can("orders.manage")} onClick={() => setCreating(true)}><Icon name="plus" size={16} /> Buyurtma qo‘shish</button>
         </div>
       </div>
@@ -54,15 +54,15 @@ export function Orders() {
       </div>
 
       <div className="card">
-        <div className="card-h">
-          <div className="row" style={{ flex: 1 }}>
+        <div className="card-h" style={{ flexWrap: "wrap" }}>
+          <div className="row m-filters" style={{ flex: 1 }}>
             <input className="input" style={{ maxWidth: 300 }} placeholder="Buyurtma raqami yoki mijoz" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} aria-label="Qidirish" />
             <select className="select" style={{ width: 200 }} value={ch} onChange={(e) => { setCh(e.target.value as ChannelId); setPage(0); }} aria-label="Kanal"><option value="">Barcha kanallar</option>{state.channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
           </div>
           <small>{list.length} ta buyurtma</small>
         </div>
         <div className="table-wrap">
-          <table className="table">
+          <table className="table m-orders">
             <thead><tr><th>Raqam</th><th>Sana</th><th>Kanal</th><th>Mijoz</th><th>Mahsulotlar</th><th className="num">Summa</th><th>Holat</th></tr></thead>
             <tbody>
               {rows.map((o) => {
@@ -85,7 +85,7 @@ export function Orders() {
               })}
             </tbody>
           </table>
-          {!rows.length && <Empty text="Buyurtma topilmadi" />}
+          {!rows.length && <Empty text={state.orders.length ? "Buyurtma topilmadi" : "Hali buyurtma yo‘q. Telegram bot, OLX va marketpleyslardagi buyurtmalar shu yerga avtomatik tushadi."} />}
         </div>
         <div className="row" style={{ padding: "12px 20px", borderTop: "1px solid var(--line)", justifyContent: "space-between" }}>
           <small className="muted">Sahifa {page + 1} / {pages}</small>

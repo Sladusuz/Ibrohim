@@ -40,7 +40,17 @@ export function Settings() {
               </select>
             </label>
             <label className="field"><span>Kam qoldiq chegarasi (dona)</span><input className="input" type="number" min={0} value={state.settings.lowStock} disabled={!manage} onChange={(e) => dispatch({ type: "settings/update", patch: { lowStock: Math.max(0, Number(e.target.value)) } })} /></label>
+            {mode === "cloud" && (
+              <>
+                <div className="ob-two">
+                  <label className="field"><span>Shahar</span><input className="input" value={state.settings.city ?? ""} disabled={!manage} placeholder="Toshkent" onChange={(e) => dispatch({ type: "settings/update", patch: { city: e.target.value } })} /></label>
+                  <label className="field"><span>Telefon</span><input className="input" type="tel" value={state.settings.phone ?? ""} disabled={!manage} placeholder="+998 90 123 45 67" onChange={(e) => dispatch({ type: "settings/update", patch: { phone: e.target.value } })} /></label>
+                </div>
+                <label className="field"><span>Faoliyat turi</span><input className="input" value={state.settings.businessType ?? "—"} disabled /></label>
+              </>
+            )}
             <label className="field"><span>Valyuta</span><input className="input" value="UZS — so‘m" disabled /></label>
+            {mode === "cloud" && manage && <button className="btn btn-ghost" style={{ alignSelf: "flex-start" }} onClick={() => dispatch({ type: "settings/update", patch: { onboarded: false } })}><Icon name="refresh" size={16} /> Profilni qayta sozlash</button>}
           </div>
         </div>
         <div className="card">
@@ -140,7 +150,7 @@ export function Settings() {
 
       {reset && mode === "cloud" && (
         <Modal title="Ma’lumotlarni tozalash" size="sm" onClose={() => setReset(false)} footer={<><button className="btn btn-ghost" onClick={() => setReset(false)}>Bekor qilish</button><button className="btn btn-danger" onClick={() => { dispatch({ type: "replace", state: { ...state, products: [], orders: [], activity: [{ id: uid("a"), at: new Date().toISOString(), text: "Barcha mahsulot va buyurtmalar o‘chirildi", kind: "warning" }] } }); setReset(false); toast("Ish maydoni tozalandi", "info"); }}>O‘chirish</button></>}>
-          <p>Barcha mahsulotlar (namuna ma’lumotlar bilan birga) va buyurtmalar o‘chiriladi. Kanal ulanishlari, jamoa va sozlamalar saqlanib qoladi. Avval JSON zaxira olishni tavsiya qilamiz.</p>
+          <p>Barcha mahsulotlar va buyurtmalar o‘chiriladi. Kanal ulanishlari, jamoa va sozlamalar saqlanib qoladi. Avval JSON zaxira olishni tavsiya qilamiz.</p>
         </Modal>
       )}
       {reset && mode === "demo" && (
