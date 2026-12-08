@@ -47,7 +47,7 @@ const PLANS = [
 ];
 
 const FAQ = [
-  ["Uzum, Wildberries va Yandex Market’ga qanday ulanadi?", "Sotuvchi kabinetingizdan API kalitni olib, “Kanallar” bo‘limiga kiritasiz. Kalit tekshiriladi va serverda shifrlangan holda saqlanadi. Wildberries va Yandex Market’da kartani OMNIX’dan yaratish mumkin; Uzum Open API karta yaratmaydi — kartani Uzum kabinetida yaratasiz, OMNIX uni shtrix-kod orqali topib, narx, qoldiq va buyurtmalarni boshqaradi."],
+  ["Uzum, Wildberries va Yandex Market’ga qanday ulanadi?", "Sotuvchi kabinetingizdan API kalitni olib, “Kanallar” bo‘limiga kiritasiz. Kalit tekshiriladi va serverda shifrlangan holda saqlanadi. Wildberries va Yandex Market’da kartani Impro’dan yaratish mumkin; Uzum Open API karta yaratmaydi — kartani Uzum kabinetida yaratasiz, Impro uni shtrix-kod orqali topib, narx, qoldiq va buyurtmalarni boshqaradi."],
   ["Analitika qayerdan olinadi?", "Marketpleyslardagi buyurtmalar ularning rasmiy API’si orqali import qilinadi va katalogdagi mahsulotlarga SKU yoki shtrix-kod bo‘yicha bog‘lanadi. Har bir sotuv markaziy qoldiqni kamaytiradi va boshqa kanallarga sinxronlanadi."],
   ["AI mahsulot ma’lumotini o‘zgartirib yubormaydimi?", "Yo‘q. AI faqat kartadagi tasdiqlangan faktlardan foydalanadi, yangi xususiyat o‘ylab topmaydi. Har bir matnni joylashdan oldin ko‘rib chiqasiz."],
   ["Narxlar yakuniymi?", "Yo‘q — bular taklif etilayotgan beta narxlari. Hozir ro‘yxatdan o‘tish bepul."],
@@ -110,7 +110,7 @@ export function Landing() {
               Bir marta yuklang.<br />
               <span className="grad-text">Hamma joyda soting.</span>
             </h1>
-            <p className="lead">OMNIX AI — mahsulotlaringizni bitta katalogdan barcha marketpleys va ijtimoiy tarmoqlarga joylaydi, AI bilan kontent yozadi, qoldiq va buyurtmalarni bir joyda boshqaradi.</p>
+            <p className="lead">Impro AI — mahsulotlaringizni bitta katalogdan barcha marketpleys va ijtimoiy tarmoqlarga joylaydi, AI bilan kontent yozadi, qoldiq va buyurtmalarni bir joyda boshqaradi.</p>
             <div className="hero-cta">
               <a className="btn btn-primary btn-lg" href="#/signup">Bepul boshlash <Icon name="arrow" size={16} /></a>
               <a className="btn btn-dark-ghost btn-lg" href="#/demo/dashboard"><Icon name="play" size={16} /> Demoni ko‘rish</a>
@@ -295,7 +295,7 @@ export function Landing() {
             </div>
           </div>
           <div className="xf-bot">
-            <span>© 2026 OMNIX AI</span>
+            <span>© 2026 Impro AI</span>
             <span>Namuna mahsulot suratlari: Unsplash · Marketpleys nomlari va belgilari tegishli egalariga tegishli</span>
           </div>
         </div>

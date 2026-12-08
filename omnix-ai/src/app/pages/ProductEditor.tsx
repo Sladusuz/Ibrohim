@@ -187,7 +187,7 @@ export function ProductEditor({ initial, onClose }: { initial: Product; onClose:
             {attrCh === "wildberries" && <WbSubjectPicker value={p.channelAttributes.wildberries?.subjectID ?? ""} onPick={(id) => set("channelAttributes", { ...p.channelAttributes, wildberries: { ...(p.channelAttributes.wildberries ?? {}), subjectID: id } })} />}
             {attrCh === "yandex" && <p className="muted small" style={{ marginBottom: 10 }}><b>category</b> — kategoriya nomi (masalan, “Кремы для лица”); Yandex uni o‘zi aniqlaydi. Aniq ID ma’lum bo‘lsa — <b>marketCategoryId</b>.</p>}
             {attrCh === "olx" && <p className="muted small" style={{ marginBottom: 10 }}><b>category_id</b> — OLX rubrikasining raqami (majburiy). Qolgan maydonlar OLX atribut kodi bo‘yicha yuboriladi (masalan <b>state</b> = new). OLX talabi: sarlavha 16+, tavsif 80+ belgi.</p>}
-            {attrCh === "uzum" && <p className="muted small" style={{ marginBottom: 10 }}>Uzum’da karta kabinetda yaratiladi; OMNIX uni <b>shtrix-kod</b> orqali topadi va narx/qoldiqni boshqaradi.</p>}
+            {attrCh === "uzum" && <p className="muted small" style={{ marginBottom: 10 }}>Uzum’da karta kabinetda yaratiladi; Impro uni <b>shtrix-kod</b> orqali topadi va narx/qoldiqni boshqaradi.</p>}
             {kv(p.channelAttributes[attrCh] ?? {}, (o) => set("channelAttributes", { ...p.channelAttributes, [attrCh]: o }), CHANNEL_ATTR_HINTS[attrCh])}
           </div>
         </div>

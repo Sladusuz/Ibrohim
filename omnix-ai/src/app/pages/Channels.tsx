@@ -238,8 +238,8 @@ const FIELDS: Record<string, { key: string; label: string; hint?: string; secret
     { key: "phone", label: "Telefon (ixtiyoriy)", placeholder: "+998 90 123 45 67" },
   ],
   website: [
-    { key: "url", label: "Webhook URL (HTTPS)", placeholder: "https://do‘koningiz.uz/api/omnix", hint: "Saytingiz shu manzilga JSON (product.upsert) qabul qiladi." },
-    { key: "secret", label: "Imzo kaliti (secret)", secret: true, placeholder: "kamida 16 belgi", hint: "Har bir so‘rov x-omnix-signature: sha256=HMAC sarlavhasi bilan imzolanadi." },
+    { key: "url", label: "Webhook URL (HTTPS)", placeholder: "https://do‘koningiz.uz/api/impro", hint: "Saytingiz shu manzilga JSON (product.upsert) qabul qiladi." },
+    { key: "secret", label: "Imzo kaliti (secret)", secret: true, placeholder: "kamida 16 belgi", hint: "Har bir so‘rov x-impro-signature: sha256=HMAC sarlavhasi bilan imzolanadi." },
   ],
   facebook: [
     { key: "pageId", label: "Facebook sahifa ID", placeholder: "1234567890" },

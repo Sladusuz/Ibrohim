@@ -53,7 +53,7 @@ export function ImportWizard({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       footer={
         <>
-          <button className="btn btn-ghost" onClick={() => download("omnix-import-shablon.csv", TEMPLATE_CSV)}><Icon name="download" size={16} /> Shablonni yuklab olish</button>
+          <button className="btn btn-ghost" onClick={() => download("impro-import-shablon.csv", TEMPLATE_CSV)}><Icon name="download" size={16} /> Shablonni yuklab olish</button>
           <span style={{ flex: 1 }} />
           <button className="btn btn-ghost" onClick={onClose}>Bekor qilish</button>
           <button className="btn btn-primary" disabled={!ok.length} onClick={doImport}><Icon name="upload" size={16} /> {ok.length ? `${formatNum(ok.length)} ta mahsulotni import qilish` : "Import"}</button>

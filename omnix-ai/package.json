@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "OMNIX AI \u2014 AI-powered omnichannel commerce platform (website + interactive product demo)",
+  "description": "Impro AI \u2014 AI-powered omnichannel commerce platform (website + interactive product demo)",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && tsc -p worker/tsconfig.json && vite build && node scripts-embed.mjs",

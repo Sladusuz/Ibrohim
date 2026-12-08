@@ -136,7 +136,7 @@ export function Logo() {
   return (
     <span className="logo">
       <span className="logo-mark"><span /></span>
-      OMNIX AI
+      Impro AI
     </span>
   );
 }

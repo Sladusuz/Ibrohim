@@ -273,7 +273,7 @@ async function postWebhook(url: string, secret: string, payload: unknown) {
   const text = JSON.stringify(payload);
   const r = await fetch(assertPublicHttps(url), {
     method: "POST",
-    headers: { "content-type": "application/json", "x-omnix-signature": `sha256=${await hmac(secret, text)}`, "user-agent": "OMNIX-AI-Webhook/1.0" },
+    headers: { "content-type": "application/json", "x-impro-signature": `sha256=${await hmac(secret, text)}`, "x-omnix-signature": `sha256=${await hmac(secret, text)}`, "user-agent": "Impro-AI-Webhook/1.0" },
     body: text,
   });
   if (!r.ok) throw new Error(`Webhook javobi: HTTP ${r.status}`);
@@ -671,7 +671,7 @@ async function route(ctx: Ctx): Promise<Response> {
     const row = st ? await env.DB.prepare("SELECT workspace_id, data, expires_at FROM oauth_states WHERE state = ?").bind(st).first<{ workspace_id: string; data: string; expires_at: number }>() : null;
     if (st) await env.DB.prepare("DELETE FROM oauth_states WHERE state = ?").bind(st).run();
     if (!row || row.expires_at < Date.now()) return back("olx=err&msg=" + encodeURIComponent("Ulanish muddati o‘tgan, qaytadan urinib ko‘ring"));
-    if (!ctx.user || ctx.user.workspaceId !== row.workspace_id) return back("olx=err&msg=" + encodeURIComponent("Avval OMNIX hisobingizga kiring"));
+    if (!ctx.user || ctx.user.workspaceId !== row.workspace_id) return back("olx=err&msg=" + encodeURIComponent("Avval Impro hisobingizga kiring"));
     const code = url.searchParams.get("code");
     if (!code) return back("olx=err&msg=" + encodeURIComponent(url.searchParams.get("error_description") || url.searchParams.get("error") || "OLX ruxsat bermadi"));
     try {
@@ -908,8 +908,8 @@ async function route(ctx: Ctx): Promise<Response> {
     const b = await body<{ url: string }>(req, 2_000);
     const r = await fetch(assertPublicHttps(str(b.url, "URL", 10, 500)), {
       method: "POST",
-      headers: { "content-type": "application/json", "user-agent": "OMNIX-AI-Webhook/1.0" },
-      body: JSON.stringify({ event: "test", at: now(), source: "omnix-ai" }),
+      headers: { "content-type": "application/json", "user-agent": "Impro-AI-Webhook/1.0" },
+      body: JSON.stringify({ event: "test", at: now(), source: "impro-ai" }),
     }).catch((e) => {
       throw new HttpError(502, `Manzilga ulanib bo‘lmadi: ${e instanceof Error ? e.message : e}`);
     });

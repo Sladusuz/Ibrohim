@@ -67,7 +67,7 @@ export function Products({ query }: { query: URLSearchParams }) {
       ["Nomi", "SKU", "Shtrix-kod", "Brend", "Kategoriya", "Narx", "Tannarx", "Qoldiq", "Tavsif", "Til", ...state.channels.map((c) => `${c.name} holati`)],
       items.map((p) => [p.name, p.sku, p.barcode, p.brand, p.category, p.price, p.cost, p.stock, p.description, p.language, ...state.channels.map((c) => (p.listings[c.id] ? LISTING_LABEL[p.listings[c.id]!.status].text : "—"))]),
     );
-    download(`omnix-mahsulotlar-${new Date().toISOString().slice(0, 10)}.csv`, csv);
+    download(`impro-mahsulotlar-${new Date().toISOString().slice(0, 10)}.csv`, csv);
     toast(`${items.length} ta mahsulot eksport qilindi`);
   };
 

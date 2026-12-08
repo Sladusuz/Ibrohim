@@ -58,7 +58,7 @@ export function AdminPanel() {
     }
   }, []);
   useEffect(() => {
-    document.title = "Admin panel · OMNIX AI";
+    document.title = "Admin panel · Impro AI";
     load();
   }, [load]);
 
@@ -149,9 +149,9 @@ export function AdminPanel() {
                 <input className="input" style={{ maxWidth: 340 }} placeholder={tab === "users" ? "Ism, e-pochta, kompaniya" : tab === "shops" ? "Do‘kon, shahar, telefon" : "Ism, kompaniya, telefon"} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Qidirish" />
               </div>
               <button className="btn btn-ghost btn-sm" onClick={() => {
-                if (tab === "users") download("omnix-foydalanuvchilar.csv", csv([["Ism", "E-pochta", "Do‘kon", "Rol", "Ro‘yxatdan o‘tgan", "So‘nggi kirish"], ...users.map((u) => [u.name, u.email, u.workspace, ROLE[u.role] ?? u.role, u.createdAt, u.lastLogin])]));
-                if (tab === "shops") download("omnix-dokonlar.csv", csv([["Do‘kon", "Faoliyat", "Shahar", "Telefon", "Jamoa", "Mahsulot", "Buyurtma", "Savdo (so‘m)", "Kanallar", "Oxirgi o‘zgarish"], ...shops.map((w) => [w.name, w.businessType, w.city, w.phone, w.team, w.products, w.orders, w.revenue, w.connections.map((c) => CH_NAME[c] ?? c).join(" "), w.updatedAt])]));
-                if (tab === "leads") download("omnix-arizalar.csv", csv([["Ism", "Kompaniya", "Telefon", "Yo‘nalish", "Sana"], ...leads.map((l) => [l.name, l.company, l.phone, l.segment, l.created_at])]));
+                if (tab === "users") download("impro-foydalanuvchilar.csv", csv([["Ism", "E-pochta", "Do‘kon", "Rol", "Ro‘yxatdan o‘tgan", "So‘nggi kirish"], ...users.map((u) => [u.name, u.email, u.workspace, ROLE[u.role] ?? u.role, u.createdAt, u.lastLogin])]));
+                if (tab === "shops") download("impro-dokonlar.csv", csv([["Do‘kon", "Faoliyat", "Shahar", "Telefon", "Jamoa", "Mahsulot", "Buyurtma", "Savdo (so‘m)", "Kanallar", "Oxirgi o‘zgarish"], ...shops.map((w) => [w.name, w.businessType, w.city, w.phone, w.team, w.products, w.orders, w.revenue, w.connections.map((c) => CH_NAME[c] ?? c).join(" "), w.updatedAt])]));
+                if (tab === "leads") download("impro-arizalar.csv", csv([["Ism", "Kompaniya", "Telefon", "Yo‘nalish", "Sana"], ...leads.map((l) => [l.name, l.company, l.phone, l.segment, l.created_at])]));
               }}><Icon name="download" size={15} /> CSV</button>
             </div>
 

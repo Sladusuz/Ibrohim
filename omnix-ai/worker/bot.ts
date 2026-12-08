@@ -184,7 +184,7 @@ export async function handleUpdate(d: BotDeps, u: any) {
   if (!msg?.chat) return;
   const chat = String(msg.chat.id);
   const text = String(msg.text || "").trim();
-  if (text === "/id" || text.startsWith("/id@")) return d.tg("sendMessage", { chat_id: chat, text: `Bu chat ID: ${chat}\nBuyurtma xabarlari shu yerga kelishi uchun uni OMNIX → Kanallar → Telegram → “Admin chat ID” maydoniga kiriting.` });
+  if (text === "/id" || text.startsWith("/id@")) return d.tg("sendMessage", { chat_id: chat, text: `Bu chat ID: ${chat}\nBuyurtma xabarlari shu yerga kelishi uchun uni Impro → Kanallar → Telegram → “Admin chat ID” maydoniga kiriting.` });
   if (msg.chat.type !== "private") return;
 
   const sess = await getSess(d, chat);

@@ -57,7 +57,7 @@ export function Settings() {
           <div className="card-h"><h3>ERP ulanishi</h3><Badge cls={mode === "cloud" ? "b-blue" : "b-gray"}>{mode === "cloud" ? "Webhook" : "Demo"}</Badge></div>
           <div className="card-pad col">
             <p className="muted small">ERP yoki buxgalteriya tizimi (masalan, 1C) bilan qoldiq va narxlarni almashish uchun webhook manzili. {mode === "cloud" ? "“Test hodisasi” shu manzilga haqiqiy POST so‘rov yuboradi." : "Demo rejimida so‘rov yuborilmaydi."}</p>
-            <label className="field"><span>Webhook URL</span><input className="input" placeholder="https://erp.example.uz/omnix/webhook" value={state.settings.erpWebhook} disabled={!manage} onChange={(e) => dispatch({ type: "settings/update", patch: { erpWebhook: e.target.value } })} /></label>
+            <label className="field"><span>Webhook URL</span><input className="input" placeholder="https://erp.example.uz/impro/webhook" value={state.settings.erpWebhook} disabled={!manage} onChange={(e) => dispatch({ type: "settings/update", patch: { erpWebhook: e.target.value } })} /></label>
             <button className="btn btn-ghost" style={{ alignSelf: "flex-start" }} disabled={!manage || testing || !/^https:\/\/.+\..+/.test(state.settings.erpWebhook)} onClick={async () => {
               if (mode !== "cloud") return toast("Test hodisasi tayyorlandi (demo — tarmoqqa yuborilmadi)", "info");
               setTesting(true);
@@ -134,7 +134,7 @@ export function Settings() {
         <div className="card card-pad row" style={{ justifyContent: "space-between" }}>
           <div><b>Ma’lumotlar zaxirasi</b><p className="muted small">Ish maydoni Cloudflare D1 bazasida saqlanadi. Istalgan vaqtda to‘liq JSON nusxasini yuklab olishingiz mumkin.</p></div>
           <div className="row">
-            <button className="btn btn-ghost" onClick={() => download("omnix-zaxira.json", JSON.stringify(state, null, 2), "application/json")}><Icon name="download" size={16} /> JSON zaxira</button>
+            <button className="btn btn-ghost" onClick={() => download("impro-zaxira.json", JSON.stringify(state, null, 2), "application/json")}><Icon name="download" size={16} /> JSON zaxira</button>
             {me.role === "owner" && <button className="btn btn-danger" onClick={() => setReset(true)}><Icon name="trash" size={16} /> Barcha mahsulot va buyurtmalarni o‘chirish</button>}
           </div>
         </div>
@@ -142,7 +142,7 @@ export function Settings() {
       <div className="card card-pad row" style={{ justifyContent: "space-between" }}>
         <div><b>Demo ma’lumotlar</b><p className="muted small">Barcha o‘zgarishlar faqat shu brauzerda (localStorage) saqlanadi.</p></div>
         <div className="row">
-          <button className="btn btn-ghost" onClick={() => download("omnix-demo-zaxira.json", JSON.stringify(state, null, 2), "application/json")}><Icon name="download" size={16} /> JSON zaxira</button>
+          <button className="btn btn-ghost" onClick={() => download("impro-demo-zaxira.json", JSON.stringify(state, null, 2), "application/json")}><Icon name="download" size={16} /> JSON zaxira</button>
           <button className="btn btn-danger" onClick={() => setReset(true)}><Icon name="refresh" size={16} /> Demoni qayta tiklash</button>
         </div>
       </div>

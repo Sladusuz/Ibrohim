@@ -76,7 +76,7 @@ function Router() {
 
   useEffect(() => {
     const nav = NAV.find((n) => n.path === (m?.[2] || "dashboard"));
-    document.title = m ? `${nav?.label ?? "Dashboard"} · OMNIX AI` : path === "/login" ? "Kirish · OMNIX AI" : path === "/signup" ? "Ro‘yxatdan o‘tish · OMNIX AI" : "OMNIX AI — Bir marta yuklang, barcha savdo kanallarini boshqaring";
+    document.title = m ? `${nav?.label ?? "Dashboard"} · Impro AI` : path === "/login" ? "Kirish · Impro AI" : path === "/signup" ? "Ro‘yxatdan o‘tish · Impro AI" : "Impro AI — Bir marta yuklang, barcha savdo kanallarini boshqaring";
     window.scrollTo(0, 0);
   }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
 

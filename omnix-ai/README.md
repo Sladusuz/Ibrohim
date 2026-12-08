@@ -1,4 +1,4 @@
-# OMNIX AI
+# Impro AI
 
 **One Upload. Every Marketplace.** · *Bir marta yuklang — barcha savdo kanallarini boshqaring.*
 
@@ -24,7 +24,7 @@ AI kontent, kanallarga joylash, ombor, buyurtmalar va tahlil.
 | Rasmlar | D1’ga yuklanadi, ochiq URL orqali beriladi (Instagram uchun kerak) |
 | Telegram | Bot API: kanalga rasm + matn joylanadi, post ostida “🛒 Buyurtma berish” tugmasi |
 | Telegram do‘kon boti | Har bir ish maydonining o‘z boti (webhook + secret token): katalog, savat, telefon, manzil → buyurtma panelga tushadi, admin chatga xabar |
-| Veb-sayt | `product.upsert` JSON webhook, `x-omnix-signature: sha256=<HMAC>` imzo bilan |
+| Veb-sayt | `product.upsert` JSON webhook, `x-impro-signature: sha256=<HMAC>` (eski `x-omnix-signature` ham yuboriladi) imzo bilan |
 | Facebook sahifa | Graph API: `/photos` yoki `/feed` (Page access token kerak) |
 | Instagram Business | Graph API: `/media` → `/media_publish` (rasm majburiy) |
 | Wildberries | Seller API: token tekshiruvi, kartochka yaratish (`content/v2/cards/upload`, `subjectID` kerak), rasm, narx, qoldiq (`chrtId`), buyurtmalar importi |

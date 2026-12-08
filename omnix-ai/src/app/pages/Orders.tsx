@@ -30,7 +30,7 @@ export function Orders() {
   const iname = (i: { productId: string; title?: string }) => i.title ?? pname(i.productId);
 
   const exportCsv = () => {
-    download("omnix-buyurtmalar.csv", toCsv(["Raqam", "Sana", "Kanal", "Mijoz", "Mahsulotlar", "Summa", "Holat"], list.map((o) => [o.number, formatDate(o.date, true), state.channels.find((c) => c.id === o.channel)?.name ?? o.channel, o.customer, o.items.map((i) => `${iname(i)} ×${i.qty}`).join(", "), orderTotal(o), ORDER_LABEL[o.status].text])));
+    download("impro-buyurtmalar.csv", toCsv(["Raqam", "Sana", "Kanal", "Mijoz", "Mahsulotlar", "Summa", "Holat"], list.map((o) => [o.number, formatDate(o.date, true), state.channels.find((c) => c.id === o.channel)?.name ?? o.channel, o.customer, o.items.map((i) => `${iname(i)} ×${i.qty}`).join(", "), orderTotal(o), ORDER_LABEL[o.status].text])));
     toast(`${list.length} ta buyurtma eksport qilindi`);
   };
 

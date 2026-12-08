@@ -32,7 +32,7 @@ export function Analytics() {
   const chMax = Math.max(1, ...d.ch.map((x) => x.value));
 
   const exportReport = () => {
-    download(`omnix-hisobot-${days}kun.csv`, toCsv(["Ko‘rsatkich", "Qiymat"], [
+    download(`impro-hisobot-${days}kun.csv`, toCsv(["Ko‘rsatkich", "Qiymat"], [
       ["Davr (kun)", days], ["Daromad, so‘m", Math.round(d.rev)], ["Buyurtmalar", d.cnt], ["O‘rtacha chek", Math.round(d.aov)], ["Taxminiy foyda", Math.round(d.prof)], ["Zaxira aylanmasi (yillik)", d.turnover.toFixed(2)],
       ...d.ch.map((c) => [`Daromad: ${c.name}`, Math.round(c.value)]),
       ...d.top.map((t) => [`Top: ${t.p.name}`, `${t.qty} dona / ${Math.round(t.rev)} so‘m`]),

@@ -153,9 +153,9 @@ export function createSeedState(): State {
     channels: seedChannels(),
     orders: seedOrders(products),
     members: [
-      { id: "u_1", name: "Siz (egasi)", email: "owner@demo.omnix", role: "owner" },
-      { id: "u_2", name: "Kontent menejer", email: "content@demo.omnix", role: "content" },
-      { id: "u_3", name: "Ombor menejeri", email: "stock@demo.omnix", role: "manager" },
+      { id: "u_1", name: "Siz (egasi)", email: "owner@demo.impro", role: "owner" },
+      { id: "u_2", name: "Kontent menejer", email: "content@demo.impro", role: "content" },
+      { id: "u_3", name: "Ombor menejeri", email: "stock@demo.impro", role: "manager" },
     ],
     activity: [
       { id: "a_1", at: now, text: "Demo ish maydoni yaratildi. Barcha ma’lumotlar namuna (illustrativ).", kind: "info" },
