@@ -1,3 +1,4 @@
+import { tgApp } from "../lib/telegram";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { AreaChart } from "../components/Charts";
 import { Icon } from "../components/Icon";
@@ -48,6 +49,8 @@ export function AdminPanel() {
     setLoading(true);
     setErr("");
     try {
+      const tg = tgApp();
+      if (tg) await api("/api/admin/tg-login", { body: { initData: tg.initData } }).catch(() => undefined);
       setData(await api<Overview>("/api/admin/overview"));
       setNeed(false);
     } catch (e) {

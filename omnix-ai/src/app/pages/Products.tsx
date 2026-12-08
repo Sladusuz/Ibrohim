@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../../components/Icon";
-import { Badge, Empty, LISTING_LABEL, Modal, go, useToast } from "../../components/ui";
-import { usePublish } from "../../lib/actions";
+import { Badge, ChannelDot, Empty, LISTING_LABEL, Modal, go, useToast } from "../../components/ui";
+import { usePublish, usePublishAll, usePublishTargets } from "../../lib/actions";
 import { placeholderSvg } from "../../lib/image";
 import { toCsv } from "../../lib/importer";
 import { CHANNEL_META } from "../../lib/seed";
@@ -20,6 +20,7 @@ export function Products({ query }: { query: URLSearchParams }) {
   const { state, dispatch, can, base } = useStore();
   const toast = useToast();
   const publish = usePublish();
+  const publishAll = usePublishAll();
   const [q, setQ] = useState(query.get("q") ?? "");
   const [cat, setCat] = useState("");
   const [brand, setBrand] = useState("");
@@ -186,7 +187,7 @@ export function Products({ query }: { query: URLSearchParams }) {
 
       {editing && <ProductEditor initial={editing} onClose={closeEditor} />}
       {importing && <ImportWizard onClose={() => setImporting(false)} />}
-      {pubOpen && <PublishDialog products={selected} onClose={() => setPubOpen(false)} onDone={(ch, approve) => { publish(selected, ch, { approve }); setPubOpen(false); setSel(new Set()); }} />}
+      {pubOpen && <PublishDialog products={selected} onClose={() => setPubOpen(false)} onDone={(ch, approve) => { if (ch === "all") publishAll(selected, { approve }); else publish(selected, ch, { approve }); setPubOpen(false); setSel(new Set()); }} />}
       {confirmDel && (
         <Modal title="Mahsulotlarni o‘chirish" size="sm" onClose={() => setConfirmDel(false)} footer={<><button className="btn btn-ghost" onClick={() => setConfirmDel(false)}>Bekor qilish</button><button className="btn btn-danger" onClick={() => { dispatch({ type: "product/delete", ids: [...sel] }); setSel(new Set()); setConfirmDel(false); toast(`${sel.size} ta mahsulot o‘chirildi`, "warning"); }}>O‘chirish</button></>}>
           <p>{sel.size} ta mahsulot katalogdan o‘chiriladi. Bu amalni qaytarib bo‘lmaydi.</p>
@@ -196,22 +197,37 @@ export function Products({ query }: { query: URLSearchParams }) {
   );
 }
 
-function PublishDialog({ products, onClose, onDone }: { products: Product[]; onClose: () => void; onDone: (ch: ChannelId, approve: boolean) => void }) {
+function PublishDialog({ products, onClose, onDone }: { products: Product[]; onClose: () => void; onDone: (ch: ChannelId | "all", approve: boolean) => void }) {
   const { state, can } = useStore();
-  const [ch, setCh] = useState<ChannelId>("telegram");
+  const targets = usePublishTargets();
+  const [ch, setCh] = useState<ChannelId | "all">(targets.length ? "all" : "telegram");
   const [approve, setApprove] = useState(false);
-  const c = state.channels.find((x) => x.id === ch)!;
+  const all = ch === "all";
+  const c = all ? null : state.channels.find((x) => x.id === ch)!;
+  const ready = all ? targets.length > 0 : !!c && c.mode !== "planned" && targets.some((t) => t.id === c.id);
+  const anyApi = all ? targets.some((t) => t.mode === "api") : c?.mode === "api";
   return (
-    <Modal title={`${products.length} ta mahsulotni joylash`} size="sm" onClose={onClose} footer={<><button className="btn btn-ghost" onClick={onClose}>Bekor qilish</button><button className="btn btn-primary" disabled={c.mode === "planned" || !c.connected || !can("channels.manage")} onClick={() => onDone(ch, approve)}><Icon name="send" size={16} /> {c.mode === "assisted" ? "Paket tayyorlash" : approve ? "Tasdiqlashga yuborish" : "Joylash"}</button></>}>
+    <Modal title={`${products.length} ta mahsulotni joylash`} size="sm" onClose={onClose} footer={<><button className="btn btn-ghost" onClick={onClose}>Bekor qilish</button><button className="btn btn-primary" disabled={!ready || !can("channels.manage")} onClick={() => onDone(ch, approve)}><Icon name="send" size={16} /> {all ? `${targets.length} ta kanalga joylash` : c?.mode === "assisted" ? "Paket tayyorlash" : approve ? "Tasdiqlashga yuborish" : "Joylash"}</button></>}>
       <div className="col">
-        <label className="field"><span>Kanal</span>
-          <select className="select" value={ch} onChange={(e) => setCh(e.target.value as ChannelId)}>
-            {state.channels.map((x) => <option key={x.id} value={x.id}>{x.name} — {x.mode === "api" ? "API" : x.mode === "assisted" ? "yordamchi" : "rejada"}{!x.connected ? " (ulanmagan)" : ""}</option>)}
+        <label className="field"><span>Qayerga</span>
+          <select className="select" value={ch} onChange={(e) => setCh(e.target.value as ChannelId | "all")}>
+            <option value="all">🚀 Barcha ulangan kanallar ({targets.length})</option>
+            {state.channels.map((x) => <option key={x.id} value={x.id}>{x.name}{x.mode === "planned" ? " — rejada" : !targets.some((t) => t.id === x.id) ? " — ulanmagan" : ""}</option>)}
           </select>
         </label>
-        <div className="notice info"><Icon name="link" /><span>{c.note}</span></div>
-        {c.mode === "api" && <label className="checkbox"><input type="checkbox" checked={approve} onChange={(e) => setApprove(e.target.checked)} /> Avval tasdiqlash uchun tayyorlash (avtomatik yubormaslik)</label>}
-        {!c.connected && c.mode !== "planned" && <div className="notice light"><Icon name="alert" /><span>Kanal ulanmagan — “Kanallar” bo‘limida ulang.</span></div>}
+        {all ? (
+          targets.length ? (
+            <div className="pub-targets">{targets.map((t) => <span key={t.id} className="pub-target"><ChannelDot ch={t} size={18} />{t.name}</span>)}</div>
+          ) : (
+            <div className="notice light"><Icon name="alert" /><span>Hali birorta kanal ulanmagan. <a href="#/app/channels" onClick={onClose}>Kanallar</a> bo‘limida Telegram, Uzum, Wildberries, Yandex Market, OLX va boshqalarni bir joyda ulang.</span></div>
+          )
+        ) : (
+          <>
+            <div className="notice info"><Icon name="link" /><span>{c!.note}</span></div>
+            {!ready && c!.mode !== "planned" && <div className="notice light"><Icon name="alert" /><span>Kanal ulanmagan — <a href="#/app/channels" onClick={onClose}>Kanallar</a> bo‘limida ulang.</span></div>}
+          </>
+        )}
+        {anyApi && <label className="checkbox"><input type="checkbox" checked={approve} onChange={(e) => setApprove(e.target.checked)} /> Avval tasdiqlash uchun tayyorlash (avtomatik yubormaslik)</label>}
         {!can("channels.manage") && <div className="notice light"><Icon name="lock" /><span>Rolingizda joylashtirish ruxsati yo‘q.</span></div>}
       </div>
     </Modal>

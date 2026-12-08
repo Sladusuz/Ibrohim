@@ -1,3 +1,5 @@
 node_modules
 dist
 worker/assets.generated.ts
+.dev.vars
+.wrangler/

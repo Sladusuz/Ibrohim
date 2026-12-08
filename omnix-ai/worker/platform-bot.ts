@@ -21,6 +21,18 @@ export interface Link {
   name: string;
   email: string;
   notify: boolean;
+  admin: boolean;
+}
+
+export interface EverywhereResult {
+  channels: { channel: string; name: string; ok: number; failed: number; detail: string }[];
+  products: number;
+}
+
+export interface AdminStats {
+  users: number; users1: number; users7: number; wss: number; tgUsers: number; conns: number; leads: number; pubs: number;
+  recent: { name: string; email: string; created_at: string; company: string | null }[];
+  recentLeads: { name: string; company: string; phone: string; created_at: string }[];
 }
 
 export interface PDeps {
@@ -33,6 +45,12 @@ export interface PDeps {
   writeState: (ws: string, state: State, base: number) => Promise<number | null>;
   ai: (input: { kind: string; lang: string; tone: string; includePrice: boolean; shop: string; product: Record<string, unknown> }) => Promise<{ text: string }>;
   publishTelegram: (ws: string, p: Product, caption: string) => Promise<string>;
+  publishAll: (ws: string, productIds: string[]) => Promise<EverywhereResult>;
+  /** Creates a Telegram-only account (user + workspace + link). Returns true when it was new. */
+  register: (from: { id: number; first_name?: string; last_name?: string; username?: string }, company: string, phone: string) => Promise<boolean>;
+  isAdmin: (tgId: string) => Promise<boolean>;
+  claimAdmin: (tgId: string, key: string) => Promise<boolean>;
+  adminStats: () => Promise<AdminStats>;
   connections: (ws: string) => Promise<{ channel: string; account?: string; target?: string; updatedAt?: string }[]>;
   pendingInbox: (ws: string) => Promise<InboxOrder[]>;
   takeInbox: (ws: string, ids: string[]) => Promise<void>;
@@ -44,6 +62,7 @@ interface Sess {
   pid?: string;
   draft?: { name?: string; price?: number; stock?: number };
   ai?: { pid: string; kind: string; text: string };
+  reg?: { company?: string };
 }
 
 class BotErr extends Error {}
@@ -71,6 +90,9 @@ const B = {
   about: "ℹ️ Imkoniyatlar",
   help: "❓ Yordam",
   cancel: "✖️ Bekor qilish",
+  admin: "🛡 Admin",
+  register: "✅ Ro‘yxatdan o‘tish",
+  skip: "⏭ O‘tkazib yuborish",
 };
 
 const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -94,12 +116,13 @@ const parseNum = (t: string) => {
 const appUrl = (d: PDeps, page = "") => `${d.origin}/?tg=1${page ? `&page=${encodeURIComponent(page)}` : ""}`;
 const webBtn = (d: PDeps, text: string, page = "") => ({ text, web_app: { url: appUrl(d, page) } });
 
-const mainKb = (d: PDeps) => ({
+const mainKb = (d: PDeps, l?: { admin?: boolean }) => ({
   keyboard: [
     [{ text: B.report }, { text: B.orders }],
     [{ text: B.products }, { text: B.low }],
     [{ text: B.add }, { text: B.ai }],
     [{ text: B.channels }, { text: B.settings }],
+    ...(l?.admin ? [[{ text: B.admin }]] : []),
     [webBtn(d, "🚀 Impro AI ilovasini ochish")],
   ],
   resize_keyboard: true,
@@ -107,7 +130,7 @@ const mainKb = (d: PDeps) => ({
   input_field_placeholder: "Mahsulot nomi yoki SKU bilan qidiring…",
 });
 const guestKb = (d: PDeps) => ({
-  keyboard: [[webBtn(d, "🚀 Impro AI ilovasini ochish")], [{ text: B.link }, { text: B.about }], [{ text: B.help }]],
+  keyboard: [[{ text: B.register }], [{ text: B.link }, { text: B.about }], [webBtn(d, "🚀 Impro AI ilovasini ochish")]],
   resize_keyboard: true,
   is_persistent: true,
 });
@@ -119,6 +142,7 @@ export async function ensureTables(db: D1Database) {
   await db.batch([
     db.prepare("CREATE TABLE IF NOT EXISTS tg_links (tg_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, workspace_id TEXT NOT NULL, notify INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL)"),
     db.prepare("CREATE INDEX IF NOT EXISTS idx_tg_links_ws ON tg_links(workspace_id)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS tg_admins (tg_id TEXT PRIMARY KEY, created_at TEXT NOT NULL)"),
     db.prepare("CREATE TABLE IF NOT EXISTS tg_link_codes (code TEXT PRIMARY KEY, user_id TEXT NOT NULL, workspace_id TEXT NOT NULL, expires_at INTEGER NOT NULL)"),
   ]);
 }
@@ -126,14 +150,14 @@ export async function ensureTables(db: D1Database) {
 export async function getLink(db: D1Database, tgId: string): Promise<Link | null> {
   const r = await db
     .prepare(
-      `SELECT l.tg_id, l.user_id, l.workspace_id, l.notify, m.role, u.name, u.email FROM tg_links l
+      `SELECT l.tg_id, l.user_id, l.workspace_id, l.notify, m.role, u.name, u.email, (SELECT COUNT(*) FROM tg_admins a WHERE a.tg_id = l.tg_id) AS adm FROM tg_links l
        JOIN memberships m ON m.user_id = l.user_id AND m.workspace_id = l.workspace_id
        JOIN users u ON u.id = l.user_id WHERE l.tg_id = ?`,
     )
     .bind(tgId)
-    .first<{ tg_id: string; user_id: string; workspace_id: string; notify: number; role: Role; name: string; email: string }>();
+    .first<{ tg_id: string; user_id: string; workspace_id: string; notify: number; role: Role; name: string; email: string; adm: number }>();
   if (!r) return null;
-  return { tgId: r.tg_id, userId: r.user_id, workspaceId: r.workspace_id, role: r.role, name: r.name, email: r.email, notify: !!r.notify };
+  return { tgId: r.tg_id, userId: r.user_id, workspaceId: r.workspace_id, role: r.role, name: r.name, email: r.email.endsWith("@telegram.impro") ? "Telegram hisobi" : r.email, notify: !!r.notify, admin: !!r.adm };
 }
 
 export const saveLink = (db: D1Database, tgId: string, userId: string, workspaceId: string) =>
@@ -233,14 +257,61 @@ async function welcomeGuest(d: PDeps, chat: string, from: Record<string, any>) {
   const text = [
     `Assalomu alaykum, <b>${esc(from.first_name || "do‘st")}</b>! 👋`,
     "",
-    "<b>Impro AI</b> — bir marta yuklang, barcha savdo kanallarini boshqaring.",
-    "Katalog, AI kontent, Telegram/Instagram/marketpleyslarga joylash, ombor, buyurtmalar va tahlil — bitta joyda.",
+    "<b>Impro AI</b> — mahsulotni bir marta kiriting, hamma joyda soting:",
+    "Telegram · Instagram · Uzum · Wildberries · Yandex Market · OLX",
     "",
-    "🚀 <b>Ilovani ochish</b> — to‘liq platforma shu yerning o‘zida (Mini App).",
-    "🔗 <b>Hisobni ulash</b> — ulangach, buyurtmalar, mahsulotlar, hisobot va AI kontent bot orqali ham ishlaydi, yangi buyurtmalar haqida darhol xabar olasiz.",
+    "✅ <b>Ro‘yxatdan o‘tish 20 soniya</b> — parol va e-pochta shart emas.",
+    "Do‘koningiz (kompaniyangiz) nomini yozing 👇",
   ].join("\n");
-  await send(d, chat, text, guestKb(d));
-  return d.tg("sendMessage", { chat_id: chat, text: "Boshlash uchun:", reply_markup: { inline_keyboard: [[webBtn(d, "🚀 Ilovani ochish / Ro‘yxatdan o‘tish")], [{ text: "🔗 Hisobni ulash", callback_data: "lk" }]] } });
+  await saveSess(d, chat, { step: "reg_company", reg: {} });
+  return send(d, chat, text, { keyboard: [[{ text: from.first_name ? `${String(from.first_name).slice(0, 40)} do‘koni` : "Mening do‘konim" }], [{ text: B.link }, { text: B.about }]], resize_keyboard: true, one_time_keyboard: true, input_field_placeholder: "Masalan: Ziyo Textile" });
+}
+
+/** Guest flow: company → phone (optional) → account. */
+async function guestStep(d: PDeps, chat: string, msg: any, sess: Sess): Promise<unknown> {
+  const from = msg.from ?? {};
+  const text = String(msg.text || "").trim();
+  if (sess.step === "reg_company") {
+    if (text.length < 2 || text.length > 100 || text.startsWith("/")) return send(d, chat, "Do‘kon nomi 2–100 belgi bo‘lsin. Masalan: <b>Ziyo Textile</b>");
+    await saveSess(d, chat, { step: "reg_phone", reg: { company: text } });
+    return send(d, chat, `🏪 <b>${esc(text)}</b>\n\n📱 Telefon raqamingizni yuboring — mijozlar va buyurtmalar uchun. Pastdagi tugmani bosing yoki o‘tkazib yuboring.`, {
+      keyboard: [[{ text: "📱 Raqamni yuborish", request_contact: true }], [{ text: B.skip }]],
+      resize_keyboard: true,
+      one_time_keyboard: true,
+    });
+  }
+  if (sess.step === "reg_phone") {
+    let phone = "";
+    if (msg.contact) {
+      if (msg.contact.user_id && String(msg.contact.user_id) !== String(from.id)) return send(d, chat, "Iltimos, o‘zingizning raqamingizni yuboring.");
+      phone = String(msg.contact.phone_number || "").replace(/[^\d+]/g, "");
+      if (phone && !phone.startsWith("+")) phone = `+${phone}`;
+    } else if (text !== B.skip) {
+      const t = text.replace(/[\s()-]/g, "");
+      if (!/^\+?\d{9,15}$/.test(t)) return send(d, chat, "Raqamni tugma orqali yuboring yoki “⏭ O‘tkazib yuborish” ni bosing.");
+      phone = t.startsWith("+") ? t : `+${t}`;
+    }
+    await d.tg("sendChatAction", { chat_id: chat, action: "typing" }).catch(() => undefined);
+    await d.register(from, sess.reg?.company || "", phone);
+    await saveSess(d, chat, {});
+    const l = await getLink(d.db, String(from.id));
+    if (!l) throw new BotErr("Ro‘yxatdan o‘tib bo‘lmadi, qayta urinib ko‘ring.");
+    await send(
+      d,
+      chat,
+      [
+        "🎉 <b>Tayyor! Hisobingiz ochildi.</b>",
+        "",
+        "Keyingi qadamlar:",
+        "1️⃣ ➕ <b>Yangi mahsulot</b> — nomi, narxi, rasmi (30 soniya)",
+        "2️⃣ 📢 <b>Kanallar</b> — Telegram, Uzum, WB, Yandex, OLX ni bir joyda ulang",
+        "3️⃣ 🚀 <b>Hamma kanallarga joylash</b> — bitta tugma bilan",
+      ].join("\n"),
+      { inline_keyboard: [[{ text: "➕ Birinchi mahsulotni qo‘shish", callback_data: "np" }], [webBtn(d, "📢 Kanallarni ulash", "channels")]] },
+    );
+    return home(d, chat, l);
+  }
+  return welcomeGuest(d, chat, from);
 }
 
 function linkHelp(d: PDeps, chat: string) {
@@ -273,7 +344,8 @@ function about(d: PDeps, chat: string) {
       "➕ Yangi mahsulot — nomi, narxi, soni va rasmi bilan 30 soniyada",
       "⚠️ Kam qolgan — tugayotgan mahsulotlar va tez to‘ldirish",
       "✨ AI kontent — marketpleys, Instagram, Telegram, SEO matnlar",
-      "📢 Kanallar — ulangan kanallar, Telegram kanalga bir tugma bilan joylash",
+      "📢 Kanallar — Telegram, Instagram, Uzum, Wildberries, Yandex Market, OLX bir joyda",
+      "🚀 Hamma kanallarga joylash — bitta mahsulot, bitta tugma, barcha platformalar",
       "🔔 Yangi buyurtmalar haqida darhol xabar",
       "🚀 Mini App — to‘liq platforma (import, kanallarni ulash, jamoa, tahlil)",
     ].join("\n"),
@@ -296,7 +368,7 @@ async function home(d: PDeps, chat: string, l: Link) {
     "",
     "Pastdagi menyudan bo‘limni tanlang yoki mahsulot nomini yozib qidiring.",
   ].join("\n");
-  return send(d, chat, text, mainKb(d));
+  return send(d, chat, text, mainKb(d, l));
 }
 
 async function report(d: PDeps, chat: string, msgId: number | undefined, l: Link, days: number) {
@@ -505,7 +577,8 @@ async function productView(d: PDeps, chat: string, msgId: number | undefined, l:
   if (WRITE.includes(l.role)) {
     rows.push([{ text: "−1", callback_data: `sa:${p.id}:-1` }, { text: "+1", callback_data: `sa:${p.id}:1` }, { text: "+5", callback_data: `sa:${p.id}:5` }, { text: "+10", callback_data: `sa:${p.id}:10` }]);
     rows.push([{ text: "💰 Narx", callback_data: `pp:${p.id}` }, { text: "📦 Qoldiq", callback_data: `ps:${p.id}` }, { text: "🖼 Rasm", callback_data: `pi:${p.id}` }]);
-    rows.push([{ text: "✨ AI matn", callback_data: `ai:${p.id}` }, ...(CHANNELS.includes(l.role) ? [{ text: "✈️ Telegramga joylash", callback_data: `pt:${p.id}` }] : [])]);
+    if (CHANNELS.includes(l.role)) rows.push([{ text: "🚀 Hamma kanallarga joylash", callback_data: `pa:${p.id}` }]);
+    rows.push([{ text: "✨ AI matn", callback_data: `ai:${p.id}` }, ...(CHANNELS.includes(l.role) ? [{ text: "✈️ Faqat Telegram", callback_data: `pt:${p.id}` }] : [])]);
     rows.push([{ text: "🗑 O‘chirish", callback_data: `pd:${p.id}` }, webBtn(d, "✏️ Ilovada tahrirlash", "products")]);
   }
   rows.push([{ text: "⬅️ Mahsulotlar", callback_data: "pl:0" }]);
@@ -570,6 +643,29 @@ async function publishTg(d: PDeps, chat: string, l: Link, id: string) {
     if (/ulanmagan/i.test(m)) return send(d, chat, "Telegram kanal hali ulanmagan. Ilovada <b>Kanallar → Telegram</b> bo‘limida bot tokeni va kanalni ulang.", { inline_keyboard: [[webBtn(d, "📢 Kanallarni ulash", "channels")]] });
     throw new BotErr(`Joylab bo‘lmadi: ${m}`);
   }
+}
+
+async function publishAll(d: PDeps, chat: string, l: Link, id: string) {
+  need(l, CHANNELS);
+  const conns = await d.connections(l.workspaceId);
+  if (!conns.length)
+    return send(d, chat, "📢 Hali birorta kanal ulanmagan.\nUzum, Wildberries, Yandex Market, OLX, Telegram, Instagram — barchasini ilovadagi <b>Kanallar</b> bo‘limida bir joyda ulang.", { inline_keyboard: [[webBtn(d, "📢 Kanallarni ulash", "channels")]] });
+  const wait = await send(d, chat, `⏳ ${conns.length} ta kanalga joylanmoqda: ${conns.map((c) => CH_UZ[c.channel] ?? c.channel).join(", ")}…`);
+  let r: EverywhereResult;
+  try {
+    r = await d.publishAll(l.workspaceId, [id]);
+  } catch (e) {
+    throw new BotErr(`Joylab bo‘lmadi: ${e instanceof Error ? e.message : e}`);
+  }
+  const okN = r.channels.filter((c) => c.ok > 0).length;
+  const text = [
+    okN === r.channels.length ? "✅ <b>Hamma kanallarga joylandi</b>" : okN ? `⚠️ <b>${okN}/${r.channels.length} kanalga joylandi</b>` : "❌ <b>Joylanmadi</b>",
+    "",
+    ...r.channels.map((c) => (c.ok ? `🟢 ${esc(c.name)}` : `🔴 ${esc(c.name)} — ${esc(c.detail || "xato")}`)),
+  ].join("\n");
+  const rows: unknown[][] = [[{ text: "⬅️ Mahsulot", callback_data: `pv:${id}` }]];
+  if (okN < r.channels.length) rows.unshift([webBtn(d, "✏️ Ilovada to‘ldirish", "products")]);
+  return show(d, chat, wait?.message_id, text, rows);
 }
 
 /* ---- AI ---- */
@@ -677,7 +773,7 @@ async function newProductFinish(d: PDeps, chat: string, l: Link, sess: Sess, ima
     return { state: log({ ...s, products: [product, ...s.products] }, `Qo‘shildi: ${product.name} (${product.sku})`, "success"), result: product };
   });
   await saveSess(d, chat, {});
-  await send(d, chat, `✅ <b>${esc(p.name)}</b> katalogga qo‘shildi.\nSKU: <code>${esc(p.sku)}</code>`, mainKb(d));
+  await send(d, chat, `✅ <b>${esc(p.name)}</b> katalogga qo‘shildi.\nSKU: <code>${esc(p.sku)}</code>`, mainKb(d, l));
   return productView(d, chat, undefined, l, p.id, true);
 }
 
@@ -697,7 +793,7 @@ async function channelsView(d: PDeps, chat: string, msgId: number | undefined, l
     const k = conns.find((x) => x.channel === c);
     return k ? `🟢 <b>${CH_UZ[c]}</b> — ${esc(k.account || "ulangan")}${k.target ? ` → ${esc(k.target)}` : ""} · ${published(c)} ta joylangan` : `⚪️ ${CH_UZ[c]} — ulanmagan`;
   });
-  return show(d, chat, msgId, `📢 <b>Savdo kanallari</b>\n\n${lines.join("\n")}\n\nKanal ulash, ommaviy joylash va narx/qoldiq sinxronlash — ilovada.`, [[webBtn(d, "📢 Kanallarni boshqarish", "channels")]]);
+  return show(d, chat, msgId, `📢 <b>Savdo kanallari</b>\n\n${lines.join("\n")}\n\n🚀 Mahsulotni ochib <b>“Hamma kanallarga joylash”</b> ni bosing — barcha ulangan kanallarga birdan chiqadi.\nKanal ulash — ilovada, bitta sahifada.`, [[webBtn(d, conns.length ? "📢 Kanallarni boshqarish" : "🔌 Kanallarni ulash", "channels")], [{ text: "📦 Mahsulotni tanlash", callback_data: "pl:0" }]]);
 }
 
 async function settingsView(d: PDeps, chat: string, msgId: number | undefined, l: Link) {
@@ -719,6 +815,40 @@ async function settingsView(d: PDeps, chat: string, msgId: number | undefined, l
   return show(d, chat, msgId, text, rows);
 }
 
+/* ---------------- platform admin ---------------- */
+
+async function adminView(d: PDeps, chat: string, msgId: number | undefined) {
+  const a = await d.adminStats();
+  const text = [
+    "🛡 <b>Platforma admin paneli</b>",
+    "",
+    `👥 Foydalanuvchilar: <b>${num(a.users)}</b> · bugun +${a.users1} · 7 kun +${a.users7}`,
+    `🏪 Ish maydonlari: <b>${num(a.wss)}</b>`,
+    `✈️ Bot orqali ulangan: <b>${num(a.tgUsers)}</b>`,
+    `🔌 Ulangan kanallar: <b>${num(a.conns)}</b>`,
+    `🚀 Muvaffaqiyatli joylashlar: <b>${num(a.pubs)}</b>`,
+    `📝 Arizalar (lead): <b>${num(a.leads)}</b>`,
+    "",
+    "<b>So‘nggi ro‘yxatdan o‘tganlar</b>",
+    ...(a.recent.length ? a.recent.map((u) => `• ${fmtDate(u.created_at)} — ${esc(u.name)}${u.company ? ` · ${esc(u.company)}` : ""}${u.email.endsWith("@telegram.impro") ? " ✈️" : ""}`) : ["—"]),
+    ...(a.recentLeads.length ? ["", "<b>So‘nggi arizalar</b>", ...a.recentLeads.map((x) => `• ${fmtDate(x.created_at)} — ${esc(x.name)} · ${esc(x.company)} · ${esc(x.phone)}`)] : []),
+  ].join("\n");
+  return show(d, chat, msgId, text, [[{ text: "🔄 Yangilash", callback_data: "ad:r" }], [webBtn(d, "🛡 To‘liq admin panel", "admin")]]);
+}
+
+async function adminCommand(d: PDeps, chat: string, from: Record<string, any>, text: string) {
+  const key = text.split(/\s+/)[1] || "";
+  const tgId = String(from.id);
+  if (key) {
+    if (!(await d.claimAdmin(tgId, key))) return send(d, chat, "⛔️ Kalit noto‘g‘ri.");
+    const l = await getLink(d.db, tgId);
+    await send(d, chat, "✅ Siz platforma adminisiz. “🛡 Admin” tugmasi menyuga qo‘shildi.", l ? mainKb(d, l) : undefined);
+    return adminView(d, chat, undefined);
+  }
+  if (!(await d.isAdmin(tgId))) return send(d, chat, "Admin bo‘lish uchun: <code>/admin KALIT</code> (ADMIN_KEY) yuboring.");
+  return adminView(d, chat, undefined);
+}
+
 /* ---------------- entry ---------------- */
 
 async function startLink(d: PDeps, chat: string, from: Record<string, any>, code: string) {
@@ -737,6 +867,15 @@ async function onCallback(d: PDeps, q: any) {
   const msgId = q.message?.message_id as number | undefined;
   const data = String(q.data || "");
   const l = await getLink(d.db, String(q.from.id));
+  if (data === "ad:r") {
+    await d.tg("answerCallbackQuery", { callback_query_id: q.id }).catch(() => undefined);
+    if (!(await d.isAdmin(String(q.from.id)))) return;
+    return adminView(d, chat, msgId);
+  }
+  if (data === "rg" && !l) {
+    await d.tg("answerCallbackQuery", { callback_query_id: q.id }).catch(() => undefined);
+    return welcomeGuest(d, chat, q.from);
+  }
   if (data === "lk" || !l) {
     await d.tg("answerCallbackQuery", { callback_query_id: q.id }).catch(() => undefined);
     return linkHelp(d, chat);
@@ -747,6 +886,8 @@ async function onCallback(d: PDeps, q: any) {
     switch (cmd) {
       case "m":
         return await home(d, chat, l);
+      case "pa":
+        return await publishAll(d, chat, l, a);
       case "rp":
         return await report(d, chat, msgId, l, Number(a) || 1);
       case "ol":
@@ -859,18 +1000,29 @@ async function onMessage(d: PDeps, msg: any) {
     const param = text.split(/\s+/)[1] || "";
     if (param.startsWith("link_")) return startLink(d, chat, from, param.slice(5));
   }
+  if (/^\/admin(@\w+)?(\s|$)/.test(text) || text === B.admin) {
+    if (/^\/admin\s+\S/.test(text)) await d.tg("deleteMessage", { chat_id: chat, message_id: msg.message_id }).catch(() => undefined);
+    return adminCommand(d, chat, from, text === B.admin ? "/admin" : text);
+  }
   const l = await getLink(d.db, String(from.id));
   if (!l) {
     if (text === B.link || text === "/link") return linkHelp(d, chat);
     if (text === B.about || text === "/about") return about(d, chat);
     if (text === B.help || text === "/help") return about(d, chat);
-    return welcomeGuest(d, chat, from);
+    if (text.startsWith("/start") || text === B.register) return welcomeGuest(d, chat, from);
+    const gs = await getSess(d, chat);
+    try {
+      return await guestStep(d, chat, msg, gs);
+    } catch (e) {
+      if (e instanceof BotErr) return send(d, chat, `⚠️ ${esc(e.message)}`);
+      throw e;
+    }
   }
 
   let sess = await getSess(d, chat);
   if (text === B.cancel || text === "/cancel") {
     await saveSess(d, chat, {});
-    return send(d, chat, "Bekor qilindi.", mainKb(d));
+    return send(d, chat, "Bekor qilindi.", mainKb(d, l));
   }
   // Menu buttons and commands always win over an unfinished step.
   const menu: Record<string, () => Promise<unknown>> = {
@@ -915,14 +1067,14 @@ async function onMessage(d: PDeps, msg: any) {
     switch (sess.step) {
       case "search":
         await saveSess(d, chat, { pid: text.slice(0, 60) });
-        await send(d, chat, "🔍", mainKb(d));
+        await send(d, chat, "🔍", mainKb(d, l));
         return await productsView(d, chat, undefined, l, 0, text.slice(0, 60));
       case "price": {
         const n = parseNum(text);
         if (!(n > 0)) return await send(d, chat, "Narxni raqam bilan yozing, masalan: 125000", cancelKb);
         const name = await setPrice(d, l, sess.pid!, n);
         await saveSess(d, chat, {});
-        await send(d, chat, `✅ ${esc(name)}: yangi narx <b>${sum(n)}</b>`, mainKb(d));
+        await send(d, chat, `✅ ${esc(name)}: yangi narx <b>${sum(n)}</b>`, mainKb(d, l));
         return await productView(d, chat, undefined, l, sess.pid!, true);
       }
       case "stock": {
@@ -930,7 +1082,7 @@ async function onMessage(d: PDeps, msg: any) {
         if (!(n >= 0)) return await send(d, chat, "Qoldiqni raqam bilan yozing, masalan: 25", cancelKb);
         const v = await stockAdjust(d, l, sess.pid!, 0, n);
         await saveSess(d, chat, {});
-        await send(d, chat, `✅ Qoldiq: <b>${v} dona</b>`, mainKb(d));
+        await send(d, chat, `✅ Qoldiq: <b>${v} dona</b>`, mainKb(d, l));
         return await productView(d, chat, undefined, l, sess.pid!, true);
       }
       case "photo": {
@@ -941,7 +1093,7 @@ async function onMessage(d: PDeps, msg: any) {
         const url = await d.saveImage(l.workspaceId, f.bytes, f.mime);
         await mutate(d, l.workspaceId, (s) => ({ state: log(mapProduct(s, sess.pid!, (p) => ({ ...p, images: [url, ...p.images.filter((x) => x !== url)].slice(0, 10) })), "Mahsulot rasmi yangilandi", "success"), result: null }));
         await saveSess(d, chat, {});
-        await send(d, chat, "✅ Rasm yangilandi.", mainKb(d));
+        await send(d, chat, "✅ Rasm yangilandi.", mainKb(d, l));
         return await productView(d, chat, undefined, l, sess.pid!, true);
       }
       case "new_name":
@@ -974,7 +1126,7 @@ async function onMessage(d: PDeps, msg: any) {
         if (text.length < 2 || text.length > 100) return await send(d, chat, "Nom 2–100 belgi bo‘lsin.", cancelKb);
         await mutate(d, l.workspaceId, (s) => ({ state: log({ ...s, settings: { ...s.settings, company: text } }, `Kompaniya nomi: ${text}`), result: null }));
         await saveSess(d, chat, {});
-        await send(d, chat, "✅ Saqlandi.", mainKb(d));
+        await send(d, chat, "✅ Saqlandi.", mainKb(d, l));
         return await settingsView(d, chat, undefined, l);
       }
       case "lowstock": {
@@ -983,19 +1135,19 @@ async function onMessage(d: PDeps, msg: any) {
         if (!(n >= 0 && n <= 100000)) return await send(d, chat, "Raqam yozing, masalan: 5", cancelKb);
         await mutate(d, l.workspaceId, (s) => ({ state: { ...s, settings: { ...s.settings, lowStock: n } }, result: null }));
         await saveSess(d, chat, {});
-        await send(d, chat, "✅ Saqlandi.", mainKb(d));
+        await send(d, chat, "✅ Saqlandi.", mainKb(d, l));
         return await settingsView(d, chat, undefined, l);
       }
     }
 
-    if (msg.photo?.length) return await send(d, chat, "Rasmni mahsulotga qo‘shish uchun mahsulotni oching → “🖼 Rasm”, yoki “➕ Yangi mahsulot”.", mainKb(d));
+    if (msg.photo?.length) return await send(d, chat, "Rasmni mahsulotga qo‘shish uchun mahsulotni oching → “🖼 Rasm”, yoki “➕ Yangi mahsulot”.", mainKb(d, l));
     if (text && !text.startsWith("/")) {
       await saveSess(d, chat, { pid: text.slice(0, 60) });
       return await productsView(d, chat, undefined, l, 0, text.slice(0, 60));
     }
     return await home(d, chat, l);
   } catch (e) {
-    if (e instanceof BotErr) return send(d, chat, `⚠️ ${esc(e.message)}`, mainKb(d));
+    if (e instanceof BotErr) return send(d, chat, `⚠️ ${esc(e.message)}`, mainKb(d, l));
     throw e;
   }
 }
@@ -1044,6 +1196,7 @@ export const BOT_COMMANDS = [
   { command: "channels", description: "📢 Kanallar" },
   { command: "settings", description: "⚙️ Sozlamalar" },
   { command: "help", description: "❓ Yordam" },
+  { command: "admin", description: "🛡 Platforma admini" },
   { command: "cancel", description: "✖️ Bekor qilish" },
 ];
 

@@ -45,6 +45,14 @@ function out(data: unknown, status = 200, headers: Record<string, string> = {}) 
   return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers } });
 }
 
+/** Signed admin cookie; inside the Telegram Mini App it must be SameSite=None (embedded webview). */
+export async function adminCookie(key: string, req: Request) {
+  const exp = Date.now() + TTL_MS;
+  const v = `${exp}.${await hmac(key, `admin:${exp}`)}`;
+  const site = req.headers.get("x-tg-webapp") === "1" ? "SameSite=None; Partitioned" : "SameSite=Strict";
+  return `${COOKIE}=${v}; HttpOnly; Secure; ${site}; Path=/api/admin; Max-Age=${TTL_MS / 1000}`;
+}
+
 export async function isAdmin(req: Request, key?: string) {
   if (!key) return false;
   const [exp, sig] = readCookie(req).split(".");
@@ -69,9 +77,7 @@ export async function adminRoute(
     await limit(`admin:${req.headers.get("cf-connecting-ip") || "x"}`, 6, 900_000);
     const b = (await req.json().catch(() => ({}))) as { key?: string };
     if (typeof b.key !== "string" || !eq(await hmac(key, b.key), await hmac(key, key))) return out({ error: "Kalit noto‘g‘ri" }, 401);
-    const exp = Date.now() + TTL_MS;
-    const v = `${exp}.${await hmac(key, `admin:${exp}`)}`;
-    return out({ ok: true }, 200, { "set-cookie": `${COOKIE}=${v}; HttpOnly; Secure; SameSite=Strict; Path=/api/admin; Max-Age=${TTL_MS / 1000}` });
+    return out({ ok: true }, 200, { "set-cookie": await adminCookie(key, req) });
   }
   if (p === "/api/admin/logout" && m === "POST") return out({ ok: true }, 200, { "set-cookie": `${COOKIE}=; HttpOnly; Secure; SameSite=Strict; Path=/api/admin; Max-Age=0` });
 

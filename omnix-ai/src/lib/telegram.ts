@@ -32,10 +32,10 @@ export function initTelegram() {
   const qs = new URLSearchParams(window.location.search);
   const page = (qs.get("page") || "").replace(/[^a-z]/g, "");
   // Telegram puts its launch parameters in the hash; replace them with an app route.
-  if (!window.location.hash.startsWith("#/")) window.location.replace(`${window.location.pathname}${window.location.search}#/app${page ? `/${page}` : ""}`);
+  if (!window.location.hash.startsWith("#/")) window.location.replace(`${window.location.pathname}${window.location.search}#${page === "admin" ? "/admin" : `/app${page ? `/${page}` : ""}`}`);
   const back = app.BackButton;
   if (back) {
-    const sync = () => (/^#\/app\/?(dashboard)?$/.test(window.location.hash) ? back.hide() : back.show());
+    const sync = () => (/^#\/(app\/?(dashboard)?|admin)$/.test(window.location.hash) ? back.hide() : back.show());
     back.onClick(() => window.history.back());
     window.addEventListener("hashchange", sync);
     sync();

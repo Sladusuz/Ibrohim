@@ -37,6 +37,7 @@ export interface MeUser {
 export const getMe = () => api<{ user: MeUser | null; workspace?: { id: string; name: string } }>("/api/me");
 /** Mini App: signs in with the linked Telegram account, or links it to the signed-in user. */
 export const tgWebAppAuth = (initData: string) => api<{ linked: boolean; loggedIn: boolean; name?: string }>("/api/tg/webapp", { body: { initData } });
+export const tgRegister = (initData: string, company: string) => api<{ ok: boolean; created: boolean }>("/api/tg/register", { body: { initData, company } });
 export const getState = () => api<{ state: State; version: number }>("/api/state");
 export const putState = (state: State, baseVersion: number) => api<{ version: number }>("/api/state", { method: "PUT", body: { state, baseVersion } });
 

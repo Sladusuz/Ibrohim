@@ -1,0 +1,26 @@
+# Deployment to the Impro Cloudflare account (database on a SQLite Durable Object instead of D1).
+name = "impro-ai"
+main = "worker/index.ts"
+compatibility_date = "2025-01-15"
+compatibility_flags = ["nodejs_compat"]
+account_id = "1837eeaad7ccdff38059ead28213c04f"
+workers_dev = true
+
+rules = [{ type = "Text", globs = ["**/*.sql"], fallthrough = true }]
+
+[[durable_objects.bindings]]
+name = "STORE"
+class_name = "Store"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Store"]
+
+[ai]
+binding = "AI"
+
+[observability]
+enabled = true
+
+[triggers]
+crons = ["*/15 * * * *"]

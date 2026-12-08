@@ -159,11 +159,11 @@ export function generate(kind: ContentKind, p: Product, o: GenOptions): GenResul
         ``,
         desc,
         ``,
-        `▫️ ${L.brand}: ${p.brand}`,
+        p.brand ? `▫️ ${L.brand}: ${p.brand}` : "",
         ...a.map(([k, v]) => `▫️ ${o.lang === "uz" ? k : L.attr(k)}: ${v}`),
         o.includePrice ? `💳 ${L.price}: ${price(p.price)} ${L.sum}` : "",
         ``,
-        `${L.tgCta} ${o.shopHandle || "@[kanal]"}`,
+        o.shopHandle ? `${L.tgCta} ${o.shopHandle}` : "",
       ];
       return { text: tidy(lines), warnings };
     }

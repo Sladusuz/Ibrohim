@@ -201,3 +201,28 @@ export function usePublish() {
     [state.channels, state.settings.defaultLang, dispatch, toast, mode, isConnected],
   );
 }
+
+/** Connected channels a product can be published to right now. */
+export function usePublishTargets() {
+  const { state } = useStore();
+  const isConnected = useIsConnected();
+  return state.channels.filter((c) => c.mode !== "planned" && isConnected(c));
+}
+
+/** One click → every connected channel (Telegram, Instagram, Uzum, Wildberries, Yandex, OLX…), in parallel. */
+export function usePublishAll() {
+  const targets = usePublishTargets();
+  const publish = usePublish();
+  const toast = useToast();
+  return useCallback(
+    async (products: Product[], opts: { approve?: boolean } = {}) => {
+      if (!targets.length) {
+        toast("Hech qaysi kanal ulanmagan — avval “Kanallar” bo‘limida ulang", "warning");
+        return;
+      }
+      toast(`${products.length} ta mahsulot ${targets.length} ta kanalga joylanmoqda: ${targets.map((c) => c.name).join(", ")}`, "info");
+      await Promise.all(targets.map((c) => publish(products, c.id, opts)));
+    },
+    [targets, publish, toast],
+  );
+}
