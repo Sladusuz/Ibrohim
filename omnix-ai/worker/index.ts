@@ -1,6 +1,7 @@
 /// <reference types="@cloudflare/workers-types" />
 import { createSeedState, seedChannels } from "../src/lib/seed";
 import type { Role, State } from "../src/lib/types";
+import { adminRoute } from "./admin";
 import { ASSETS } from "./assets.generated";
 import { handleUpdate } from "./bot";
 import { MARKETPLACES, MpError, fetchOrders, mpToInbox, publishMarketplace, syncMarketplace, verifyMarketplace, wbSubjects, type InboxOrder, type MpId, type MpItem } from "./marketplaces";
@@ -9,6 +10,7 @@ import { OlxError, olxAccount, olxAuthorizeUrl, olxExchange, olxFresh, olxPublis
 export interface Env {
   DB: D1Database;
   AI?: Ai;
+  ADMIN_KEY?: string; // platform owner panel (wrangler secret put ADMIN_KEY)
   ENC_KEY: string; // base64, 32 bayt — kanal kalitlarini shifrlash uchun
 }
 
@@ -505,6 +507,10 @@ async function route(ctx: Ctx): Promise<Response> {
   }
 
   if (p === "/api/health") return json({ ok: true, ai: !!env.AI, time: now() });
+
+  /* ---- platform owner panel ---- */
+  const adm = await adminRoute(req, env.DB, env.ADMIN_KEY, url, (k, n, ms) => rateLimit(env, k, n, ms));
+  if (adm) return adm;
 
   /* ---- auth ---- */
   if (p === "/api/auth/signup" && m === "POST") {

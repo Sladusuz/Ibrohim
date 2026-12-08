@@ -1,3 +1,4 @@
+import { AdminPanel } from "./admin/AdminPanel";
 import { useEffect, useState, type ReactNode } from "react";
 import { AppShell, NAV } from "./app/AppShell";
 import { Analytics } from "./app/pages/Analytics";
@@ -81,6 +82,7 @@ function Router() {
 
   if (path === "/login") return <Auth kind="login" />;
   if (path === "/signup") return <Auth kind="signup" />;
+  if (path === "/admin") return <AdminPanel />;
   if (!m) return <Landing />;
   const page = m[2] || "dashboard";
   const shell = <AppShell page={page}>{pageFor(page, query)}</AppShell>;
