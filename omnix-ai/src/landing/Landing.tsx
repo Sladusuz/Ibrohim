@@ -3,6 +3,7 @@ import { Icon } from "../components/Icon";
 import { ChannelDot, Logo, useToast } from "../components/ui";
 import { api } from "../lib/api";
 import { SAMPLE_PHOTOS } from "../lib/seed";
+import { HeroBackdrop } from "./HeroBackdrop";
 import type { ChannelId } from "../lib/types";
 
 function useReveal() {
@@ -101,6 +102,7 @@ export function Landing() {
 
       {/* 1 · HERO */}
       <header className="hero x-hero">
+        <HeroBackdrop />
         <div className="container">
           <div>
             <p className="x-pill"><span className="x-live" /> Uzum · WB · Yandex · OLX · Telegram</p>

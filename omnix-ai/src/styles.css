@@ -562,3 +562,29 @@ button.ch-tile { cursor: pointer; font: inherit; color: inherit; }
 /* Solid header: stays dark and readable over light sections */
 .x-lp .lp-nav { background: rgba(8, 13, 28, 0.94) !important; backdrop-filter: saturate(160%) blur(14px); -webkit-backdrop-filter: saturate(160%) blur(14px); border-bottom: 1px solid rgba(255,255,255,0.06); }
 .x-pill { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+/* Animated hero backdrop */
+.x-backdrop { position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,0.28) 0%, rgba(0,0,0,0.55) 35%, #000 60%);
+          mask-image: linear-gradient(90deg, rgba(0,0,0,0.28) 0%, rgba(0,0,0,0.55) 35%, #000 60%); }
+.x-hero .container { z-index: 1; }
+.x-hero { background: radial-gradient(120% 80% at 70% 40%, #0d1a3a 0%, #080d1c 60%), #080d1c; }
+.x-hero::before { animation: xaurora1 18s ease-in-out infinite alternate; }
+.x-hero::after { animation: xaurora2 22s ease-in-out infinite alternate; }
+@keyframes xaurora1 { from { transform: translate(0, 0) scale(1); } to { transform: translate(-120px, 60px) scale(1.15); } }
+@keyframes xaurora2 { from { transform: translate(0, 0) scale(1); } to { transform: translate(140px, -80px) scale(1.2); } }
+.x-hero h1, .x-hero .lead { text-shadow: 0 2px 24px rgba(8,13,28,0.6); }
+@media (max-width: 760px) {
+  .x-backdrop { -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,0.3) 0%, rgba(0,0,0,0.45) 40%, #000 62%);
+                        mask-image: linear-gradient(180deg, rgba(0,0,0,0.3) 0%, rgba(0,0,0,0.45) 40%, #000 62%); }
+}
+@media (prefers-reduced-motion: reduce) { .x-hero::before, .x-hero::after { animation: none; } }
+@media (min-width: 761px) {
+  .x-strip .container { flex-direction: column; align-items: center; gap: 16px; }
+  .x-strip p { text-transform: uppercase; letter-spacing: 0.14em; font-size: 12px; font-weight: 600; }
+  .x-logos { justify-content: center; gap: 12px 26px; }
+}
+.x-backdrop { -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0.7) 35%, #000 58%); mask-image: linear-gradient(90deg, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0.7) 35%, #000 58%); }
+@media (max-width: 760px) {
+  .x-backdrop { -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0.6) 40%, #000 60%); mask-image: linear-gradient(180deg, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0.6) 40%, #000 60%); }
+}
