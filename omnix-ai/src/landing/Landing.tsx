@@ -1,0 +1,337 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { Icon } from "../components/Icon";
+import { ChannelDot, Logo, LogoFull, useToast } from "../components/ui";
+import { api } from "../lib/api";
+import { SAMPLE_PHOTOS } from "../lib/seed";
+import { HeroBackdrop } from "./HeroBackdrop";
+import type { ChannelId } from "../lib/types";
+
+function useReveal() {
+  useEffect(() => {
+    const els = document.querySelectorAll(".reveal");
+    const io = new IntersectionObserver(
+      (es) => es.forEach((e) => e.isIntersecting && (e.target.classList.add("in"), io.unobserve(e.target))),
+      { threshold: 0.12 },
+    );
+    els.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, []);
+}
+
+const scrollTo = (id: string) => (e: React.MouseEvent) => {
+  e.preventDefault();
+  document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+};
+
+const CHANNELS: { id: ChannelId; name: string; how: string }[] = [
+  { id: "uzum", name: "Uzum Market", how: "Narx · qoldiq · buyurtmalar" },
+  { id: "wildberries", name: "Wildberries", how: "Karta · narx · qoldiq · statistika" },
+  { id: "yandex", name: "Yandex Market", how: "Katalog · narx · qoldiq · buyurtmalar" },
+  { id: "telegram", name: "Telegram", how: "Kanalga post" },
+  { id: "instagram", name: "Instagram", how: "Business post" },
+  { id: "facebook", name: "Facebook", how: "Sahifaga post" },
+  { id: "website", name: "Veb-sayt", how: "Imzolangan webhook" },
+  { id: "olx", name: "OLX", how: "Tayyor e’lon paketi" },
+];
+
+const STEPS = [
+  ["upload", "Yuklang", "Excel/CSV yoki qo‘lda — nom, SKU, shtrix-kod, narx, qoldiq va rasmlar bitta kartada."],
+  ["sparkles", "AI tayyorlaydi", "Har kanal uchun tavsif, post va SEO matn UZ · RU · EN tillarida; rasmlar kerakli o‘lchamda."],
+  ["send", "Hammasiga joylang", "Bir tugma — marketpleys va ijtimoiy tarmoqlarga. Sotuv bo‘lsa, qoldiq hamma joyda yangilanadi."],
+] as const;
+
+const PLANS = [
+  { name: "Start", price: 19, desc: "Kichik sotuvchilar", items: ["300 tagacha mahsulot", "3 ta kanal", "AI kontent", "Excel/CSV import"] },
+  { name: "Business", price: 49, desc: "O‘sayotgan bizneslar", items: ["3 000 tagacha mahsulot", "Barcha kanallar", "UZ · RU · EN tarjimalar", "Narx va qoldiq sinxronizatsiyasi"], hl: true },
+  { name: "Enterprise", price: 149, desc: "Distribyutorlar", items: ["Katta katalog", "ERP webhook", "Jamoa va rollar", "Ustuvor yordam"] },
+];
+
+const FAQ = [
+  ["Uzum, Wildberries va Yandex Market’ga qanday ulanadi?", "Sotuvchi kabinetingizdan API kalitni olib, “Kanallar” bo‘limiga kiritasiz. Kalit tekshiriladi va serverda shifrlangan holda saqlanadi. Wildberries va Yandex Market’da kartani Impro’dan yaratish mumkin; Uzum Open API karta yaratmaydi — kartani Uzum kabinetida yaratasiz, Impro uni shtrix-kod orqali topib, narx, qoldiq va buyurtmalarni boshqaradi."],
+  ["Analitika qayerdan olinadi?", "Marketpleyslardagi buyurtmalar ularning rasmiy API’si orqali import qilinadi va katalogdagi mahsulotlarga SKU yoki shtrix-kod bo‘yicha bog‘lanadi. Har bir sotuv markaziy qoldiqni kamaytiradi va boshqa kanallarga sinxronlanadi."],
+  ["AI mahsulot ma’lumotini o‘zgartirib yubormaydimi?", "Yo‘q. AI faqat kartadagi tasdiqlangan faktlardan foydalanadi, yangi xususiyat o‘ylab topmaydi. Har bir matnni joylashdan oldin ko‘rib chiqasiz."],
+  ["Narxlar yakuniymi?", "Yo‘q — bular taklif etilayotgan beta narxlari. Hozir ro‘yxatdan o‘tish bepul."],
+];
+
+export function Landing() {
+  useReveal();
+  const toast = useToast();
+  const [menu, setMenu] = useState(false);
+  const [form, setForm] = useState({ name: "", company: "", phone: "", segment: "Marketpleys sotuvchisi" });
+  const [sent, setSent] = useState(false);
+  const [sending, setSending] = useState(false);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (form.name.trim().length < 2 || form.phone.replace(/\D/g, "").length < 7) {
+      toast("Ism va to‘g‘ri telefon raqamini kiriting", "warning");
+      return;
+    }
+    setSending(true);
+    try {
+      await api("/api/waitlist", { body: form });
+      setSent(true);
+      toast("Ariza qabul qilindi. Rahmat!");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Yuborib bo‘lmadi", "warning");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className="lp x-lp">
+      <nav className="lp-nav">
+        <div className="container">
+          <a href="#/"><Logo /></a>
+          <div className={`lp-links ${menu ? "open" : ""}`} onClick={() => setMenu(false)}>
+            <a href="#/" onClick={scrollTo("how")}>Qanday ishlaydi</a>
+            <a href="#/" onClick={scrollTo("features")}>Imkoniyatlar</a>
+            <a href="#/" onClick={scrollTo("pricing")}>Narxlar</a>
+            <a href="#/" onClick={scrollTo("faq")}>Savollar</a>
+            <a className="only-sm" href="#/demo/dashboard">Demo</a>
+            <a className="only-sm" href="#/login">Kirish</a>
+            <a className="only-sm" href="#/signup">Ro‘yxatdan o‘tish</a>
+          </div>
+          <div className="spacer" />
+          <a className="btn btn-dark-ghost hide-sm" href="#/login">Kirish</a>
+          <a className="btn btn-primary hide-sm" href="#/signup">Bepul boshlash</a>
+          <button className="menu-btn" onClick={() => setMenu((m) => !m)} aria-label="Menyu"><Icon name="menu" size={24} /></button>
+        </div>
+      </nav>
+
+      {/* 1 · HERO */}
+      <header className="hero x-hero">
+        <HeroBackdrop />
+        <div className="container">
+          <div>
+            <p className="x-pill"><span className="x-live" /> Uzum · WB · Yandex · OLX · Telegram</p>
+            <h1>
+              Bir marta yuklang.<br />
+              <span className="grad-text">Hamma joyda soting.</span>
+            </h1>
+            <p className="lead">Impro AI — mahsulotlaringizni bitta katalogdan barcha marketpleys va ijtimoiy tarmoqlarga joylaydi, AI bilan kontent yozadi, qoldiq va buyurtmalarni bir joyda boshqaradi.</p>
+            <div className="hero-cta">
+              <a className="btn btn-primary btn-lg" href="#/signup">Bepul boshlash <Icon name="arrow" size={16} /></a>
+              <a className="btn btn-dark-ghost btn-lg" href="#/demo/dashboard"><Icon name="play" size={16} /> Demoni ko‘rish</a>
+            </div>
+            <p className="hero-note">Karta talab qilinmaydi · Demo uchun ro‘yxatdan o‘tish shart emas</p>
+          </div>
+          <HeroVisual />
+        </div>
+      </header>
+
+      {/* 2 · CHANNEL STRIP */}
+      <section className="x-strip">
+        <div className="container">
+          <p>Rasmiy API’lar orqali ishlaydi</p>
+          <div className="x-logos">
+            {CHANNELS.map((c) => (
+              <div key={c.id} className="x-logo" title={c.how}>
+                <ChannelDot ch={c} size={36} />
+                <span>{c.name}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 3 · HOW */}
+      <section className="x-sec lp-white" id="how">
+        <div className="container">
+          <div className="x-head reveal">
+            <h2>Uch qadam — va mahsulot hamma joyda</h2>
+            <p>Har bir platformaga alohida kirib, bir xil ishni qayta-qayta qilish shart emas.</p>
+          </div>
+          <div className="x-steps">
+            {STEPS.map(([ic, t, d], i) => (
+              <div key={t} className="x-step reveal" style={{ transitionDelay: `${i * 80}ms` }}>
+                <div className="x-step-n">{i + 1}</div>
+                <div className="x-step-ic"><Icon name={ic} /></div>
+                <h3>{t}</h3>
+                <p>{d}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 4 · FEATURES (bento) */}
+      <section className="x-sec lp-light" id="features">
+        <div className="container">
+          <div className="x-head reveal">
+            <h2>Savdo uchun kerakli hamma narsa — bitta oynada</h2>
+          </div>
+          <div className="x-bento">
+            <a className="x-card x-span2 reveal" href="#/demo/channels">
+              <div>
+                <h3>Marketpleyslar bilan haqiqiy integratsiya</h3>
+                <p>Wildberries va Yandex Market’da karta yaratish, Uzum’da narx va FBS qoldiqni boshqarish, buyurtmalarni analitikaga olish.</p>
+              </div>
+              <div className="x-chan-list">
+                {CHANNELS.slice(0, 3).map((c) => (
+                  <div key={c.id} className="x-chan-row"><ChannelDot ch={c} size={30} /><b>{c.name}</b><span>{c.how}</span></div>
+                ))}
+              </div>
+            </a>
+            <a className="x-card reveal" href="#/demo/studio">
+              <h3>AI kontent studiyasi</h3>
+              <p>Tavsif, Instagram caption, Telegram post va SEO — UZ · RU · EN.</p>
+              <div className="x-ai">
+                <img src={SAMPLE_PHOTOS[3]} alt="" loading="lazy" />
+                <div><b>Tonik niacinamid bilan</b><span>Teri rangini tekislashga yordam beruvchi yengil tonik…</span></div>
+              </div>
+            </a>
+            <a className="x-card reveal" href="#/demo/products">
+              <h3>Yagona katalog</h3>
+              <p>SKU, EAN-13 tekshiruvi, rasmlar, kanal atributlari, Excel import.</p>
+              <div className="x-thumbs">{SAMPLE_PHOTOS.slice(4, 8).map((u) => <img key={u} src={u} alt="" loading="lazy" />)}</div>
+            </a>
+            <a className="x-card reveal" href="#/demo/inventory">
+              <h3>Aqlli ombor</h3>
+              <p>Bitta joyda sotilsa — qoldiq hamma kanalda kamayadi.</p>
+              <div className="x-bars">{[82, 64, 40, 18].map((v, i) => <div key={i}><span style={{ width: `${v}%`, background: i === 3 ? "#f59e0b" : undefined }} /></div>)}</div>
+            </a>
+            <a className="x-card reveal" href="#/demo/analytics">
+              <h3>Analitika</h3>
+              <p>Kanal bo‘yicha daromad, top mahsulotlar va foyda.</p>
+              <svg className="x-spark" viewBox="0 0 200 60" preserveAspectRatio="none"><path d="M0 48 L25 40 L50 44 L75 28 L100 32 L125 18 L150 22 L175 8 L200 12" fill="none" stroke="#3478f6" strokeWidth="3" strokeLinejoin="round" /></svg>
+            </a>
+          </div>
+        </div>
+      </section>
+
+      {/* 5 · PRICING */}
+      <section className="x-sec" id="pricing">
+        <div className="container">
+          <div className="x-head reveal">
+            <h2>Oddiy narxlar</h2>
+            <p>Beta davrida ro‘yxatdan o‘tish bepul. Quyidagilar — taklif etilayotgan narxlar.</p>
+          </div>
+          <div className="x-plans">
+            {PLANS.map((p) => (
+              <div key={p.name} className={`price-card reveal ${p.hl ? "hl" : ""}`}>
+                <div className="row" style={{ justifyContent: "space-between" }}><b style={{ fontSize: 18 }}>{p.name}</b>{p.hl && <span className="badge b-blue plain">Tavsiya</span>}</div>
+                <p style={{ color: "#a9b6cc", fontSize: 14 }}>{p.desc}</p>
+                <div className="amt">${p.price}<small> / oy</small></div>
+                <ul>{p.items.map((i) => <li key={i}>{i}</li>)}</ul>
+                <a className={`btn ${p.hl ? "btn-primary" : "btn-dark-ghost"}`} style={{ marginTop: "auto" }} href="#/signup">Boshlash</a>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 6 · FAQ + CONTACT */}
+      <section className="x-sec x-last" id="faq">
+        <div className="container x-faq-grid">
+          <div className="reveal">
+            <h2 className="x-h2">Ko‘p beriladigan savollar</h2>
+            <div className="faq">
+              {FAQ.map(([q, a]) => (
+                <details key={q}>
+                  <summary>{q}</summary>
+                  <p>{a}</p>
+                </details>
+              ))}
+            </div>
+          </div>
+          <form className="xc reveal" onSubmit={submit} id="contact">
+            {sent ? (
+              <div className="xc-done">
+                <span className="xc-ok"><Icon name="check" size={28} /></span>
+                <b>Ariza qabul qilindi</b>
+                <p>Tez orada siz bilan bog‘lanamiz. Shu vaqtgacha <a href="#/signup">bepul hisob yarating</a> — 1 daqiqa.</p>
+              </div>
+            ) : (
+              <>
+                <span className="xc-tag"><Icon name="zap" size={14} /> Bepul ulash yordami</span>
+                <h3>Kanallarni birga ulaymiz</h3>
+                <p className="xc-sub">Raqamingizni qoldiring — Uzum, Wildberries, Yandex, OLX va Telegram botni sozlashda yordam beramiz.</p>
+                <div className="xc-row">
+                  <label className="xc-f"><Icon name="user" size={17} /><input placeholder="Ismingiz" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} aria-label="Ism" autoComplete="name" /></label>
+                  <label className="xc-f"><Icon name="building" size={17} /><input placeholder="Kompaniya" value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} aria-label="Kompaniya" autoComplete="organization" /></label>
+                </div>
+                <label className="xc-f"><Icon name="phone" size={17} /><input type="tel" inputMode="tel" placeholder="+998 90 123 45 67" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} aria-label="Telefon" autoComplete="tel" /></label>
+                <div className="xc-seg" role="radiogroup" aria-label="Faoliyat">
+                  {["Marketpleys sotuvchisi", "Instagram/Telegram do‘kon", "Distribyutor", "Ishlab chiqaruvchi", "Boshqa"].map((x) => (
+                    <button key={x} type="button" role="radio" aria-checked={form.segment === x} className={form.segment === x ? "on" : ""} onClick={() => setForm({ ...form, segment: x })}>{x}</button>
+                  ))}
+                </div>
+                <button className="xc-btn" type="submit" disabled={sending}>{sending ? "Yuborilmoqda…" : <>Yordam so‘rash <Icon name="arrow" size={16} /></>}</button>
+                <div className="xc-trust">
+                  <span><Icon name="clock" size={14} /> Tez orada javob beramiz</span>
+                  <span><Icon name="lock" size={14} /> Raqamingiz uchinchi shaxsga berilmaydi</span>
+                </div>
+              </>
+            )}
+          </form>
+        </div>
+      </section>
+
+      <footer className="xf">
+        <div className="container">
+          <div className="xf-top">
+            <div className="xf-brand">
+              <LogoFull className="xf-logo" />
+              <p>Bir marta yuklang — hamma joyda soting. O‘zbekiston sotuvchilari uchun omnichannel savdo platformasi.</p>
+              <div className="xf-chans">{CHANNELS.map((c) => <ChannelDot key={c.id} ch={c} size={26} />)}</div>
+            </div>
+            <div className="xf-col">
+              <b>Mahsulot</b>
+              <a href="#features" onClick={scrollTo("features")}>Imkoniyatlar</a>
+              <a href="#pricing" onClick={scrollTo("pricing")}>Narxlar</a>
+              <a href="#/demo/dashboard">Demo</a>
+            </div>
+            <div className="xf-col">
+              <b>Hisob</b>
+              <a href="#/signup">Ro‘yxatdan o‘tish</a>
+              <a href="#/login">Kirish</a>
+            </div>
+            <div className="xf-col">
+              <b>Yordam</b>
+              <a href="#faq" onClick={scrollTo("faq")}>Savollar</a>
+              <a href="#contact" onClick={scrollTo("contact")}>Ulash yordami</a>
+            </div>
+          </div>
+          <div className="xf-bot">
+            <span>© 2026 Impro AI</span>
+            <span>Namuna mahsulot suratlari: Unsplash · Marketpleys nomlari va belgilari tegishli egalariga tegishli</span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+function HeroVisual() {
+  const chans: ChannelId[] = ["uzum", "wildberries", "yandex", "telegram", "instagram"];
+  return (
+    <div className="x-hv">
+      <div className="x-hv-card x-hv-main">
+        <img src={SAMPLE_PHOTOS[0]} alt="Namlantiruvchi yuz kremi" />
+        <div className="x-hv-body">
+          <small>LUM-1001 · 4780010000004</small>
+          <b>Namlantiruvchi yuz kremi 50 ml</b>
+          <div className="x-hv-price">89 000 so‘m <span>· 120 dona</span></div>
+          <div className="x-hv-chans">
+            {chans.map((c, i) => (
+              <div key={c} className="x-hv-chan">
+                <ChannelDot ch={{ id: c }} size={26} />
+                <span className={i < 4 ? "ok" : "wait"}>{i < 4 ? "Joylandi" : "Navbatda"}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="x-hv-card x-hv-float x-hv-a">
+        <Icon name="sparkles" size={16} />
+        <div><b>AI matn tayyor</b><small>UZ · RU · EN</small></div>
+      </div>
+      <div className="x-hv-card x-hv-float x-hv-b">
+        <Icon name="cart" size={16} />
+        <div><b>Yangi buyurtma · Uzum</b><small>Qoldiq hamma kanalda yangilandi</small></div>
+      </div>
+    </div>
+  );
+}

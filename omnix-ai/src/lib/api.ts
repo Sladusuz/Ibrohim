@@ -1,0 +1,61 @@
+import type { Role, State } from "./types";
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string, public data?: unknown) {
+    super(message);
+  }
+}
+
+export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method: opts.method ?? (opts.body !== undefined ? "POST" : "GET"),
+      credentials: "same-origin",
+      headers: opts.body !== undefined ? { "content-type": "application/json" } : undefined,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, "Internet aloqasi yo‘q yoki server javob bermadi");
+  }
+  const data = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) throw new ApiError(res.status, data.error || `Xato: HTTP ${res.status}`, data);
+  return data as T;
+}
+
+export interface MeUser {
+  id: string;
+  email: string;
+  name: string;
+  workspaceId: string;
+  role: Role;
+}
+
+export const getMe = () => api<{ user: MeUser | null; workspace?: { id: string; name: string } }>("/api/me");
+export const getState = () => api<{ state: State; version: number }>("/api/state");
+export const putState = (state: State, baseVersion: number) => api<{ version: number }>("/api/state", { method: "PUT", body: { state, baseVersion } });
+
+export interface Connection {
+  channel: string;
+  account: string;
+  target: string;
+  bot?: string;
+  updatedAt: string;
+}
+export const getConnections = () => api<{ connections: Connection[] }>("/api/channels");
+
+export interface TeamData {
+  members: { id: string; name: string; email: string; role: Role }[];
+  invites: { email: string; role: Role; created_at: string }[];
+}
+
+export async function uploadImage(dataUrl: string): Promise<string> {
+  const r = await api<{ url: string }>("/api/images", { body: { dataUrl } });
+  return r.url;
+}
+
+/** In cloud mode, data URLs are uploaded and replaced with a short served URL. */
+export async function persistImage(dataUrl: string, mode: "demo" | "cloud"): Promise<string> {
+  if (mode !== "cloud" || !dataUrl.startsWith("data:")) return dataUrl;
+  return uploadImage(dataUrl);
+}

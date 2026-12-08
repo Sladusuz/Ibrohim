@@ -1,0 +1,970 @@
+/// <reference types="@cloudflare/workers-types" />
+import { createSeedState, seedChannels } from "../src/lib/seed";
+import type { Role, State } from "../src/lib/types";
+import { adminRoute } from "./admin";
+import { ASSETS } from "./assets.generated";
+import { handleUpdate } from "./bot";
+import { MARKETPLACES, MpError, fetchOrders, mpToInbox, publishMarketplace, syncMarketplace, verifyMarketplace, wbSubjects, type InboxOrder, type MpId, type MpItem } from "./marketplaces";
+import { OlxError, olxAccount, olxAuthorizeUrl, olxExchange, olxFresh, olxPublish, olxThreads, type OlxCreds } from "./olx";
+
+export interface Env {
+  DB: D1Database;
+  AI?: Ai;
+  ADMIN_KEY?: string; // platform owner panel (wrangler secret put ADMIN_KEY)
+  ENC_KEY: string; // base64, 32 bayt — kanal kalitlarini shifrlash uchun
+}
+
+type Ctx = { req: Request; env: Env; url: URL; user?: SessionUser };
+interface SessionUser {
+  id: string;
+  email: string;
+  name: string;
+  workspaceId: string;
+  role: Role;
+}
+
+const ROLE_WRITE: Role[] = ["owner", "admin", "manager", "content"];
+const ROLE_CHANNELS: Role[] = ["owner", "admin"];
+const ROLE_TEAM: Role[] = ["owner"];
+const MAX_STATE = 1_800_000;
+const MAX_IMAGE = 1_500_000;
+const SESSION_DAYS = 30;
+
+/* ---------------- helpers ---------------- */
+
+class HttpError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+const json = (data: unknown, status = 200, headers: HeadersInit = {}) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers },
+  });
+
+const now = () => new Date().toISOString();
+const rid = (n = 16) => {
+  const b = crypto.getRandomValues(new Uint8Array(n));
+  return [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+};
+const b64 = (u: ArrayBuffer | Uint8Array) => {
+  const a = u instanceof Uint8Array ? u : new Uint8Array(u);
+  let s = "";
+  for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode(...a.subarray(i, i + 0x8000));
+  return btoa(s);
+};
+const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const hex = (u: ArrayBuffer) => [...new Uint8Array(u)].map((x) => x.toString(16).padStart(2, "0")).join("");
+const sha256 = async (s: string) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
+
+async function body<T>(req: Request, max = 2_000_000): Promise<T> {
+  const len = Number(req.headers.get("content-length") || 0);
+  if (len > max) throw new HttpError(413, "So‘rov hajmi juda katta");
+  const text = await req.text();
+  if (text.length > max) throw new HttpError(413, "So‘rov hajmi juda katta");
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new HttpError(400, "Noto‘g‘ri JSON");
+  }
+}
+
+function str(v: unknown, field: string, min = 1, max = 500): string {
+  if (typeof v !== "string") throw new HttpError(400, `${field} kiritilmagan`);
+  const s = v.trim();
+  if (s.length < min || s.length > max) throw new HttpError(400, `${field} uzunligi noto‘g‘ri`);
+  return s;
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/* ---------------- crypto ---------------- */
+
+async function hashPassword(password: string, salt: string) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: unb64(salt), iterations: 100_000, hash: "SHA-256" }, key, 256);
+  return b64(bits);
+}
+
+function safeEqual(a: string, b: string) {
+  if (a.length !== b.length) return false;
+  let r = 0;
+  for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return r === 0;
+}
+
+async function encKey(env: Env) {
+  if (!env.ENC_KEY) throw new HttpError(500, "Shifrlash kaliti sozlanmagan");
+  return crypto.subtle.importKey("raw", unb64(env.ENC_KEY), "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+async function encrypt(env: Env, data: unknown) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await encKey(env), new TextEncoder().encode(JSON.stringify(data)));
+  return { iv: b64(iv), data: b64(ct) };
+}
+async function decrypt<T>(env: Env, iv: string, data: string): Promise<T> {
+  const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv) }, await encKey(env), unb64(data));
+  return JSON.parse(new TextDecoder().decode(pt)) as T;
+}
+
+/* ---------------- sessions ---------------- */
+
+function cookie(req: Request, name: string) {
+  const c = req.headers.get("cookie") || "";
+  const m = c.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
+  return m ? decodeURIComponent(m[1]) : null;
+}
+
+const sessionCookie = (token: string, maxAge: number) =>
+  `omx_s=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
+
+async function createSession(env: Env, userId: string, workspaceId: string) {
+  const token = rid(32);
+  await env.DB.prepare("INSERT INTO sessions (token_hash, user_id, workspace_id, expires_at) VALUES (?, ?, ?, ?)")
+    .bind(await sha256(token), userId, workspaceId, Date.now() + SESSION_DAYS * 864e5)
+    .run();
+  return token;
+}
+
+async function loadUser(ctx: Ctx): Promise<SessionUser | undefined> {
+  const token = cookie(ctx.req, "omx_s");
+  if (!token) return;
+  const row = await ctx.env.DB.prepare(
+    `SELECT u.id, u.email, u.name, s.workspace_id, m.role, s.expires_at
+     FROM sessions s JOIN users u ON u.id = s.user_id
+     JOIN memberships m ON m.user_id = u.id AND m.workspace_id = s.workspace_id
+     WHERE s.token_hash = ?`,
+  )
+    .bind(await sha256(token))
+    .first<{ id: string; email: string; name: string; workspace_id: string; role: Role; expires_at: number }>();
+  if (!row || row.expires_at < Date.now()) return;
+  return { id: row.id, email: row.email, name: row.name, workspaceId: row.workspace_id, role: row.role };
+}
+
+function need(ctx: Ctx, roles?: Role[]): SessionUser {
+  if (!ctx.user) throw new HttpError(401, "Tizimga kiring");
+  if (roles && !roles.includes(ctx.user.role)) throw new HttpError(403, "Rolingizda bu amal uchun ruxsat yo‘q");
+  return ctx.user;
+}
+
+async function rateLimit(env: Env, key: string, limit: number, windowMs: number) {
+  const t = Date.now();
+  const row = await env.DB.prepare("SELECT count, window_start FROM login_attempts WHERE key = ?").bind(key).first<{ count: number; window_start: number }>();
+  if (!row || t - row.window_start > windowMs) {
+    await env.DB.prepare("INSERT OR REPLACE INTO login_attempts (key, count, window_start) VALUES (?, 1, ?)").bind(key, t).run();
+    return;
+  }
+  if (row.count >= limit) throw new HttpError(429, "Juda ko‘p urinish. Birozdan so‘ng qayta urinib ko‘ring.");
+  await env.DB.prepare("UPDATE login_attempts SET count = count + 1 WHERE key = ?").bind(key).run();
+}
+
+/* ---------------- state ---------------- */
+
+function emptyState(company: string): State {
+  const s = createSeedState();
+  return {
+    ...s,
+    products: [],
+    orders: [],
+    members: [],
+    activity: [{ id: "a_start", at: now(), text: "Ish maydoni yaratildi", kind: "info" }],
+    channels: seedChannels().map((c) => ({ ...c, connected: false })),
+    settings: { ...s.settings, company, onboarded: false },
+  };
+}
+
+async function readState(env: Env, workspaceId: string) {
+  const row = await env.DB.prepare("SELECT state, version, name FROM workspaces WHERE id = ?").bind(workspaceId).first<{ state: string; version: number; name: string }>();
+  if (!row) throw new HttpError(404, "Ish maydoni topilmadi");
+  return { state: JSON.parse(row.state) as State, version: row.version, name: row.name };
+}
+
+async function writeState(env: Env, workspaceId: string, state: State, baseVersion: number) {
+  const text = JSON.stringify(state);
+  if (text.length > MAX_STATE) throw new HttpError(413, "Ma’lumotlar hajmi chegaradan oshdi (rasmlar faylga yuklanishi kerak)");
+  const r = await env.DB.prepare("UPDATE workspaces SET state = ?, version = version + 1, updated_at = ?, name = ? WHERE id = ? AND version = ?")
+    .bind(text, now(), state.settings?.company || "Ish maydoni", workspaceId, baseVersion)
+    .run();
+  if (!r.meta.changes) return null;
+  return baseVersion + 1;
+}
+
+async function members(env: Env, workspaceId: string) {
+  const m = await env.DB.prepare(
+    "SELECT u.id, u.name, u.email, m.role FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = ? ORDER BY m.role = 'owner' DESC, u.created_at",
+  )
+    .bind(workspaceId)
+    .all<{ id: string; name: string; email: string; role: Role }>();
+  const inv = await env.DB.prepare("SELECT email, role, created_at FROM invites WHERE workspace_id = ? ORDER BY created_at").bind(workspaceId).all<{ email: string; role: Role; created_at: string }>();
+  return { members: m.results, invites: inv.results };
+}
+
+/* ---------------- channels: real API calls ---------------- */
+
+type Creds = Record<string, string>;
+interface PublishItem {
+  productId: string;
+  name: string;
+  caption: string;
+  price: number;
+  sku: string;
+  image?: string; // /api/images/<id> yoki data: URL
+  product?: unknown;
+}
+
+async function imageBytes(env: Env, src: string): Promise<{ bytes: Uint8Array; mime: string } | null> {
+  if (src.startsWith("data:")) {
+    const m = src.match(/^data:([^;,]+)(;base64)?,(.*)$/);
+    if (!m) return null;
+    if (m[1] === "image/svg+xml") return null; // namuna maket — joylanmaydi
+    return { bytes: m[2] ? unb64(m[3]) : new TextEncoder().encode(decodeURIComponent(m[3])), mime: m[1] };
+  }
+  const id = src.match(/\/api\/images\/([a-f0-9]+)/)?.[1];
+  if (!id) return null;
+  const row = await env.DB.prepare("SELECT mime, data FROM images WHERE id = ?").bind(id).first<{ mime: string; data: ArrayBuffer }>();
+  return row ? { bytes: new Uint8Array(row.data), mime: row.mime } : null;
+}
+
+async function tg(token: string, method: string, payload: Record<string, unknown> | FormData) {
+  const isForm = payload instanceof FormData;
+  const r = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+    method: "POST",
+    headers: isForm ? undefined : { "content-type": "application/json" },
+    body: isForm ? payload : JSON.stringify(payload),
+  });
+  const d = (await r.json().catch(() => ({}))) as { ok?: boolean; description?: string; result?: Record<string, unknown> };
+  if (!d.ok) throw new Error(`Telegram: ${d.description || r.status}`);
+  return d.result!;
+}
+
+async function graph(path: string, params: Record<string, string>, method: "GET" | "POST" = "GET") {
+  const u = new URL(`https://graph.facebook.com/v19.0/${path}`);
+  const init: RequestInit = { method };
+  if (method === "GET") Object.entries(params).forEach(([k, v]) => u.searchParams.set(k, v));
+  else init.body = new URLSearchParams(params);
+  const r = await fetch(u, init);
+  const d = (await r.json().catch(() => ({}))) as { error?: { message: string }; id?: string; name?: string; username?: string };
+  if (!r.ok || d.error) throw new Error(`Meta: ${d.error?.message || r.status}`);
+  return d;
+}
+
+async function hmac(secret: string, data: string) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(data)));
+}
+
+function assertPublicHttps(raw: string) {
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    throw new HttpError(400, "URL noto‘g‘ri");
+  }
+  if (u.protocol !== "https:") throw new HttpError(400, "Faqat https:// manzil qabul qilinadi");
+  const h = u.hostname;
+  if (h === "localhost" || /^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h) || h.endsWith(".internal") || h.endsWith(".local"))
+    throw new HttpError(400, "Ichki tarmoq manzillariga ruxsat yo‘q");
+  return u.toString();
+}
+
+async function postWebhook(url: string, secret: string, payload: unknown) {
+  const text = JSON.stringify(payload);
+  const r = await fetch(assertPublicHttps(url), {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-impro-signature": `sha256=${await hmac(secret, text)}`, "x-omnix-signature": `sha256=${await hmac(secret, text)}`, "user-agent": "Impro-AI-Webhook/1.0" },
+    body: text,
+  });
+  if (!r.ok) throw new Error(`Webhook javobi: HTTP ${r.status}`);
+}
+
+async function channelCreds(env: Env, workspaceId: string, channel: string) {
+  const row = await env.DB.prepare("SELECT iv, data FROM secrets WHERE workspace_id = ? AND channel = ?").bind(workspaceId, channel).first<{ iv: string; data: string }>();
+  if (!row) throw new HttpError(400, "Kanal ulanmagan");
+  return decrypt<Creds>(env, row.iv, row.data);
+}
+
+async function logPublish(env: Env, workspaceId: string, channel: string, results: { productId: string; ok: boolean; detail: string }[]) {
+  if (!results.length) return;
+  await env.DB.batch(results.map((r) => env.DB.prepare("INSERT INTO publish_log (id, workspace_id, channel, product_id, ok, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(rid(8), workspaceId, channel, r.productId, r.ok ? 1 : 0, r.detail.slice(0, 500), now())));
+}
+
+async function saveCreds(env: Env, workspaceId: string, channel: string, creds: unknown, meta?: Record<string, string>) {
+  const enc = await encrypt(env, creds);
+  if (meta) {
+    await env.DB.prepare("INSERT OR REPLACE INTO secrets (workspace_id, channel, iv, data, meta, updated_at) VALUES (?, ?, ?, ?, ?, ?)").bind(workspaceId, channel, enc.iv, enc.data, JSON.stringify(meta), now()).run();
+  } else {
+    await env.DB.prepare("UPDATE secrets SET iv = ?, data = ? WHERE workspace_id = ? AND channel = ?").bind(enc.iv, enc.data, workspaceId, channel).run();
+  }
+}
+
+/* ---------------- inbox: incoming orders from bots, OLX and marketplaces ---------------- */
+
+async function addInbox(env: Env, workspaceId: string, orders: InboxOrder[]) {
+  if (!orders.length) return 0;
+  const r = await env.DB.batch(
+    orders.map((o) => env.DB.prepare("INSERT OR IGNORE INTO inbox (workspace_id, ext_id, channel, data, created_at, taken) VALUES (?, ?, ?, ?, ?, 0)").bind(workspaceId, o.externalId, o.channel, JSON.stringify(o), now())),
+  );
+  return r.reduce((n, x) => n + (x.meta.changes || 0), 0);
+}
+
+async function olxCreds(env: Env, workspaceId: string) {
+  const c = (await channelCreds(env, workspaceId, "olx")) as unknown as OlxCreds;
+  const f = await olxFresh(c);
+  if (f.changed) await saveCreds(env, workspaceId, "olx", f.creds);
+  return f.creds;
+}
+
+/** Fetches new orders of one connected marketplace / OLX account into the inbox. */
+async function pollChannel(env: Env, workspaceId: string, channel: string, since?: string) {
+  let found: InboxOrder[];
+  if (channel === "olx") {
+    const c = await olxCreds(env, workspaceId);
+    const known = await env.DB.prepare("SELECT ext_id FROM inbox WHERE workspace_id = ? AND channel = 'olx' ORDER BY created_at DESC LIMIT 1000").bind(workspaceId).all<{ ext_id: string }>();
+    found = await olxThreads(c, new Set(known.results.map((x) => x.ext_id)));
+  } else {
+    const creds = await channelCreds(env, workspaceId, channel);
+    const cur = await env.DB.prepare("SELECT since FROM poll_cursor WHERE workspace_id = ? AND channel = ?").bind(workspaceId, channel).first<{ since: string }>();
+    const from = since ?? cur?.since ?? new Date(Date.now() - 30 * 86400_000).toISOString();
+    found = (await fetchOrders(channel as MpId, creds, from)).map((o) => mpToInbox(channel as MpId, o));
+  }
+  const added = await addInbox(env, workspaceId, found);
+  await env.DB.prepare("INSERT OR REPLACE INTO poll_cursor (workspace_id, channel, since, polled_at) VALUES (?, ?, ?, ?)")
+    .bind(workspaceId, channel, new Date(Date.now() - 2 * 3600_000).toISOString(), Date.now())
+    .run();
+  return { found: found.length, added };
+}
+
+/** Cron: a few connections per run (oldest first), to stay inside the subrequest budget. */
+async function pollAll(env: Env) {
+  const rows = await env.DB.prepare(
+    `SELECT s.workspace_id, s.channel FROM secrets s LEFT JOIN poll_cursor c ON c.workspace_id = s.workspace_id AND c.channel = s.channel
+     WHERE s.channel IN ('uzum','wildberries','yandex','olx') ORDER BY COALESCE(c.polled_at, 0) LIMIT 6`,
+  ).all<{ workspace_id: string; channel: string }>();
+  for (const r of rows.results) {
+    try {
+      await pollChannel(env, r.workspace_id, r.channel);
+    } catch (e) {
+      console.error("poll", r.channel, e instanceof Error ? e.message : e);
+      await env.DB.prepare("INSERT OR REPLACE INTO poll_cursor (workspace_id, channel, since, polled_at) VALUES (?, ?, COALESCE((SELECT since FROM poll_cursor WHERE workspace_id = ? AND channel = ?), ?), ?)")
+        .bind(r.workspace_id, r.channel, r.workspace_id, r.channel, new Date(Date.now() - 30 * 86400_000).toISOString(), Date.now())
+        .run();
+    }
+  }
+  await env.DB.prepare("DELETE FROM bot_sessions WHERE updated_at < ?").bind(Date.now() - 14 * 86400_000).run();
+  await env.DB.prepare("DELETE FROM oauth_states WHERE expires_at < ?").bind(Date.now()).run();
+}
+
+/** Product fields sent by the client → marketplace item. Only images served by this app are public URLs. */
+function toMpItem(it: PublishItem, origin: string): MpItem {
+  const p = (it.product ?? {}) as Record<string, unknown>;
+  const images = (Array.isArray(p.images) ? (p.images as unknown[]) : [it.image]).filter((x): x is string => typeof x === "string" && x.startsWith("/api/images/")).map((x) => origin + x);
+  const attrs = (p.attrs && typeof p.attrs === "object" ? p.attrs : {}) as Record<string, string>;
+  return {
+    productId: String(it.productId),
+    sku: String(it.sku || p.sku || "").slice(0, 72),
+    barcode: String(p.barcode || "").trim(),
+    name: String(it.name || p.name || ""),
+    brand: String(p.brand || ""),
+    description: String(p.description || it.caption || ""),
+    price: Number(it.price) || 0,
+    stock: Math.max(0, Math.floor(Number(p.stock) || 0)),
+    images,
+    attrs,
+  };
+}
+
+async function verifyChannel(channel: string, c: Creds): Promise<Record<string, string>> {
+  switch (channel) {
+    case "telegram": {
+      const me = await tg(c.botToken, "getMe", {});
+      const chat = await tg(c.botToken, "getChat", { chat_id: c.chatId });
+      return { account: `@${me.username}`, target: String(chat.title || chat.username || c.chatId) };
+    }
+    case "website": {
+      await postWebhook(c.url, c.secret, { event: "ping", at: now() });
+      return { account: new URL(c.url).hostname, target: "webhook" };
+    }
+    case "facebook": {
+      const d = await graph(c.pageId, { fields: "name", access_token: c.token });
+      return { account: d.name || c.pageId, target: "Facebook sahifa" };
+    }
+    case "instagram": {
+      const d = await graph(c.igUserId, { fields: "username", access_token: c.token });
+      return { account: `@${d.username}`, target: "Instagram Business" };
+    }
+    default:
+      throw new HttpError(400, "Bu kanal uchun API ulanish hali mavjud emas");
+  }
+}
+
+/** "Buy" button under a channel post: opens the shop bot on this product. */
+function orderButton(c: Creds, it: PublishItem) {
+  if (!c.botUsername || !c.webhookSecret || !/^[\w-]{1,60}$/.test(it.productId)) return null;
+  return { inline_keyboard: [[{ text: "🛒 Buyurtma berish", url: `https://t.me/${c.botUsername}?start=${it.productId}` }]] };
+}
+
+async function publishOne(env: Env, origin: string, channel: string, c: Creds, it: PublishItem): Promise<string> {
+  const img = it.image ? await imageBytes(env, it.image) : null;
+  switch (channel) {
+    case "telegram": {
+      if (img) {
+        const fd = new FormData();
+        fd.set("chat_id", c.chatId);
+        fd.set("photo", new Blob([img.bytes], { type: img.mime }), "product.jpg");
+        if (it.caption.length <= 1024) fd.set("caption", it.caption);
+        if (orderButton(c, it)) fd.set("reply_markup", JSON.stringify(orderButton(c, it)));
+        const r = await tg(c.botToken, "sendPhoto", fd);
+        if (it.caption.length > 1024) await tg(c.botToken, "sendMessage", { chat_id: c.chatId, text: it.caption.slice(0, 4096) });
+        return `message_id ${r.message_id}`;
+      }
+      const r = await tg(c.botToken, "sendMessage", { chat_id: c.chatId, text: it.caption.slice(0, 4096), ...(orderButton(c, it) ? { reply_markup: orderButton(c, it) } : {}) });
+      return `message_id ${r.message_id}`;
+    }
+    case "website": {
+      await postWebhook(c.url, c.secret, {
+        event: "product.upsert",
+        at: now(),
+        product: it.product,
+        content: it.caption,
+        image_url: it.image?.startsWith("/api/images/") ? origin + it.image : null,
+      });
+      return "webhook 2xx";
+    }
+    case "facebook": {
+      const pub = it.image?.startsWith("/api/images/") ? origin + it.image : null;
+      const d = pub
+        ? await graph(`${c.pageId}/photos`, { url: pub, caption: it.caption, access_token: c.token }, "POST")
+        : await graph(`${c.pageId}/feed`, { message: it.caption, access_token: c.token }, "POST");
+      return `post ${d.id}`;
+    }
+    case "instagram": {
+      const pub = it.image?.startsWith("/api/images/") ? origin + it.image : null;
+      if (!pub) throw new Error("Instagram uchun mahsulotga yuklangan rasm kerak");
+      const media = await graph(`${c.igUserId}/media`, { image_url: pub, caption: it.caption.slice(0, 2200), access_token: c.token }, "POST");
+      const d = await graph(`${c.igUserId}/media_publish`, { creation_id: media.id!, access_token: c.token }, "POST");
+      return `media ${d.id}`;
+    }
+  }
+  throw new Error("Kanal qo‘llab-quvvatlanmaydi");
+}
+
+/* ---------------- AI ---------------- */
+
+const LANG_NAME: Record<string, string> = { uz: "Uzbek (Latin script, use the ‘ character in o‘ and g‘)", ru: "Russian", en: "English" };
+const KIND_PROMPT: Record<string, string> = {
+  marketplace: "a marketplace product card description: a title line, 2–3 short sentences, then a bullet list of specifications",
+  instagram: "an Instagram caption: a short hook, 2–3 short lines, a call to action, then 4–6 hashtags built ONLY from the brand, category and product-name words (no unrelated or medical words)",
+  telegram: "a Telegram channel post: product name on the first line, short description, key specs as lines, price line if provided, ordering line with the shop handle",
+  seo: "SEO content with exactly these labelled lines: Title (max 60 chars), Meta description (max 155 chars), H1, URL slug, Keywords (comma-separated)",
+};
+const TONE: Record<string, string> = { neutral: "neutral and informative", friendly: "warm and friendly", premium: "premium and elegant" };
+
+async function aiGenerate(env: Env, input: { kind: string; lang: string; tone: string; includePrice: boolean; shop: string; product: Record<string, unknown> }) {
+  if (!env.AI) throw new HttpError(503, "AI xizmati ulanmagan");
+  const p = input.product;
+  const facts = {
+    name: p.name, brand: p.brand, category: p.category, sku: p.sku, barcode: p.barcode,
+    description: p.description, attributes: p.attributes,
+    price: input.includePrice ? `${p.price} UZS` : undefined,
+    shop_handle: input.kind === "telegram" ? input.shop : undefined,
+  };
+  const system = [
+    "You are a senior e-commerce copywriter for merchants in Uzbekistan.",
+    "STRICT RULES: use ONLY the facts in the JSON. Never invent ingredients, effects, certifications, awards, discounts, delivery terms, reviews or numbers.",
+    "If a fact is missing, simply leave it out. Never describe the packaging differently from the facts. Values in square brackets are unverified: omit them.",
+    "Output only the final text, no preface, no markdown headings, no quotes around it. Write natural, grammatically correct text in the requested language; for Uzbek use Latin script with ‘ and ’ apostrophes.",
+  ].join(" ");
+  const user = `Write ${KIND_PROMPT[input.kind] ?? KIND_PROMPT.marketplace} in ${LANG_NAME[input.lang] ?? LANG_NAME.uz}. Tone: ${TONE[input.tone] ?? TONE.neutral}.\nFacts JSON:\n${JSON.stringify(facts)}`;
+  const models = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-3.1-8b-instruct"];
+  let last = "";
+  for (const model of models) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const r = (await (env.AI as any).run(model, { messages: [{ role: "system", content: system }, { role: "user", content: user }], max_tokens: 700, temperature: 0.25 })) as { response?: string };
+      const text = (r.response || "").trim();
+      if (text) return { text, model };
+    } catch (e) {
+      last = e instanceof Error ? e.message : String(e);
+    }
+  }
+  throw new HttpError(503, `AI javob bermadi${last ? `: ${last.slice(0, 120)}` : ""}`);
+}
+
+/* ---------------- routes ---------------- */
+
+async function route(ctx: Ctx): Promise<Response> {
+  const { req, env, url } = ctx;
+  const m = req.method;
+  const p = url.pathname;
+
+  if (m !== "GET" && m !== "HEAD" && p !== "/api/auth/logout") {
+    const ct = req.headers.get("content-type") || "";
+    if (!ct.includes("application/json")) throw new HttpError(415, "JSON kutilgan");
+    const origin = req.headers.get("origin");
+    if (origin && origin !== url.origin) throw new HttpError(403, "Boshqa manbadan so‘rov rad etildi");
+  }
+
+  if (p === "/api/health") return json({ ok: true, ai: !!env.AI, time: now() });
+
+  /* ---- platform owner panel ---- */
+  const adm = await adminRoute(req, env.DB, env.ADMIN_KEY, url, (k, n, ms) => rateLimit(env, k, n, ms));
+  if (adm) return adm;
+
+  /* ---- auth ---- */
+  if (p === "/api/auth/signup" && m === "POST") {
+    const b = await body<{ name: string; email: string; password: string; company?: string; demo?: boolean }>(req, 10_000);
+    const name = str(b.name, "Ism", 2, 80);
+    const email = str(b.email, "E-pochta", 5, 120).toLowerCase();
+    if (!EMAIL.test(email)) throw new HttpError(400, "E-pochta noto‘g‘ri");
+    const password = str(b.password, "Parol", 8, 200);
+    await rateLimit(env, `signup:${req.headers.get("cf-connecting-ip") || "x"}`, 10, 3600_000);
+    if (await env.DB.prepare("SELECT 1 FROM users WHERE email = ?").bind(email).first()) throw new HttpError(409, "Bu e-pochta bilan hisob mavjud");
+    const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
+    const userId = `u_${rid(8)}`;
+    const t = now();
+    const stmts: D1PreparedStatement[] = [
+      env.DB.prepare("INSERT INTO users (id, email, name, pass_hash, salt, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(userId, email, name, await hashPassword(password, salt), salt, t),
+    ];
+    const invite = await env.DB.prepare("SELECT workspace_id, role FROM invites WHERE email = ? ORDER BY created_at LIMIT 1").bind(email).first<{ workspace_id: string; role: Role }>();
+    let wsId: string;
+    if (invite) {
+      wsId = invite.workspace_id;
+      stmts.push(env.DB.prepare("INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, ?)").bind(wsId, userId, invite.role));
+      stmts.push(env.DB.prepare("DELETE FROM invites WHERE email = ?").bind(email));
+    } else {
+      wsId = `w_${rid(8)}`;
+      const company = (typeof b.company === "string" && b.company.trim().slice(0, 100)) || `${name} kompaniyasi`;
+      const state = emptyState(company);
+      state.settings.company = company;
+      stmts.push(env.DB.prepare("INSERT INTO workspaces (id, name, owner_id, state, version, updated_at) VALUES (?, ?, ?, ?, 1, ?)").bind(wsId, company, userId, JSON.stringify(state), t));
+      stmts.push(env.DB.prepare("INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'owner')").bind(wsId, userId));
+    }
+    await env.DB.batch(stmts);
+    const token = await createSession(env, userId, wsId);
+    return json({ ok: true }, 201, { "set-cookie": sessionCookie(token, SESSION_DAYS * 86400) });
+  }
+
+  if (p === "/api/auth/login" && m === "POST") {
+    const b = await body<{ email: string; password: string }>(req, 10_000);
+    const email = str(b.email, "E-pochta", 3, 120).toLowerCase();
+    const password = str(b.password, "Parol", 1, 200);
+    await rateLimit(env, `login:${email}`, 8, 900_000);
+    const u = await env.DB.prepare("SELECT id, pass_hash, salt FROM users WHERE email = ?").bind(email).first<{ id: string; pass_hash: string; salt: string }>();
+    const ok = u ? safeEqual(await hashPassword(password, u.salt), u.pass_hash) : (await hashPassword(password, "AAAAAAAAAAAAAAAAAAAAAA=="), false);
+    if (!u || !ok) throw new HttpError(401, "E-pochta yoki parol noto‘g‘ri");
+    const ms = await env.DB.prepare("SELECT workspace_id FROM memberships WHERE user_id = ? LIMIT 1").bind(u.id).first<{ workspace_id: string }>();
+    if (!ms) throw new HttpError(403, "Hisob hech qaysi ish maydoniga biriktirilmagan");
+    await env.DB.prepare("DELETE FROM login_attempts WHERE key = ?").bind(`login:${email}`).run();
+    const token = await createSession(env, u.id, ms.workspace_id);
+    return json({ ok: true }, 200, { "set-cookie": sessionCookie(token, SESSION_DAYS * 86400) });
+  }
+
+  if (p === "/api/auth/logout" && m === "POST") {
+    const token = cookie(req, "omx_s");
+    if (token) await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(await sha256(token)).run();
+    return json({ ok: true }, 200, { "set-cookie": sessionCookie("", 0) });
+  }
+
+  if (p === "/api/me" && m === "GET") {
+    if (!ctx.user) return json({ user: null });
+    const ws = await env.DB.prepare("SELECT name FROM workspaces WHERE id = ?").bind(ctx.user.workspaceId).first<{ name: string }>();
+    return json({ user: ctx.user, workspace: { id: ctx.user.workspaceId, name: ws?.name } });
+  }
+
+  /* ---- waitlist (public) ---- */
+  if (p === "/api/waitlist" && m === "POST") {
+    const b = await body<Record<string, string>>(req, 5_000);
+    await rateLimit(env, `wait:${req.headers.get("cf-connecting-ip") || "x"}`, 5, 3600_000);
+    await env.DB.prepare("INSERT INTO waitlist (id, name, company, phone, segment, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(rid(8), str(b.name, "Ism", 2, 80), (b.company || "").slice(0, 120), str(b.phone, "Telefon", 7, 30), (b.segment || "").slice(0, 60), now())
+      .run();
+    return json({ ok: true }, 201);
+  }
+
+  /* ---- images ---- */
+  const img = p.match(/^\/api\/images\/([a-f0-9]{32})(\.\w+)?$/);
+  if (img && m === "GET") {
+    const row = await env.DB.prepare("SELECT mime, data FROM images WHERE id = ?").bind(img[1]).first<{ mime: string; data: ArrayBuffer }>();
+    if (!row) return new Response("Topilmadi", { status: 404 });
+    return new Response(row.data, { headers: { "content-type": row.mime, "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" } });
+  }
+  if (p === "/api/images" && m === "POST") {
+    const u = need(ctx, ROLE_WRITE);
+    const b = await body<{ dataUrl: string }>(req, MAX_IMAGE * 1.4);
+    const mm = typeof b.dataUrl === "string" && b.dataUrl.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+    if (!mm) throw new HttpError(400, "Faqat JPEG, PNG yoki WEBP rasm");
+    const bytes = unb64(mm[2]);
+    if (bytes.length > MAX_IMAGE) throw new HttpError(413, "Rasm 1,5 MB dan katta");
+    const id = rid(16);
+    await env.DB.prepare("INSERT INTO images (id, workspace_id, mime, data, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, u.workspaceId, mm[1], bytes, now()).run();
+    return json({ url: `/api/images/${id}.${mm[1].split("/")[1].replace("jpeg", "jpg")}` }, 201);
+  }
+
+  /* ---- Telegram shop bot webhook (one bot per workspace) ---- */
+  const hook = p.match(/^\/api\/hook\/telegram\/([\w-]{3,40})$/);
+  if (hook && m === "POST") {
+    const ws = hook[1];
+    const row = await env.DB.prepare("SELECT iv, data FROM secrets WHERE workspace_id = ? AND channel = 'telegram'").bind(ws).first<{ iv: string; data: string }>();
+    if (!row) return json({ ok: true });
+    const c = await decrypt<Creds>(env, row.iv, row.data);
+    const sent = req.headers.get("x-telegram-bot-api-secret-token") || "";
+    if (!c.webhookSecret || !safeEqual(sent, c.webhookSecret)) throw new HttpError(403, "Ruxsat yo‘q");
+    const upd = await body<Record<string, unknown>>(req, 200_000);
+    try {
+      await handleUpdate(
+        {
+          db: env.DB,
+          workspaceId: ws,
+          origin: url.origin,
+          adminChatId: c.adminChatId,
+          readState: async () => (await readState(env, ws)).state,
+          addInbox: async (o) => {
+            await addInbox(env, ws, o);
+          },
+          tg: (method, payload) => tg(c.botToken, method, payload),
+        },
+        upd,
+      );
+    } catch (e) {
+      console.error("bot", e instanceof Error ? e.message : e);
+    }
+    return json({ ok: true });
+  }
+
+  /* ---- inbox ---- */
+  if (p === "/api/inbox" && m === "GET") {
+    const u = need(ctx);
+    const r = await env.DB.prepare("SELECT data FROM inbox WHERE workspace_id = ? AND taken = 0 ORDER BY created_at LIMIT 200").bind(u.workspaceId).all<{ data: string }>();
+    return json({ orders: r.results.map((x) => JSON.parse(x.data)) });
+  }
+  if (p === "/api/inbox/ack" && m === "POST") {
+    const u = need(ctx, ROLE_WRITE);
+    const b = await body<{ ids: string[] }>(req, 50_000);
+    const ids = (Array.isArray(b.ids) ? b.ids : []).filter((x) => typeof x === "string").slice(0, 200);
+    if (ids.length) await env.DB.batch(ids.map((id) => env.DB.prepare("UPDATE inbox SET taken = 1 WHERE workspace_id = ? AND ext_id = ?").bind(u.workspaceId, id)));
+    return json({ ok: true });
+  }
+
+  /* ---- OLX: OAuth connect ---- */
+  if (p === "/api/olx/start" && m === "POST") {
+    const u = need(ctx, ROLE_CHANNELS);
+    const b = await body<{ credentials: Creds }>(req, 5_000);
+    const c = b.credentials || {};
+    const pending = {
+      clientId: str(c.clientId, "Client ID", 1, 200),
+      clientSecret: str(c.clientSecret, "Client Secret", 1, 500),
+      cityId: str(c.cityId, "Shahar ID", 1, 20),
+      contactName: str(c.contactName, "Aloqa ismi", 2, 80),
+      phone: typeof c.phone === "string" ? c.phone.trim().slice(0, 30) : "",
+    };
+    if (!/^\d+$/.test(pending.cityId)) throw new HttpError(400, "Shahar ID raqam bo‘lishi kerak");
+    const state = rid(16);
+    const enc = await encrypt(env, pending);
+    await env.DB.prepare("INSERT INTO oauth_states (state, workspace_id, data, expires_at) VALUES (?, ?, ?, ?)").bind(state, u.workspaceId, JSON.stringify(enc), Date.now() + 15 * 60_000).run();
+    return json({ url: olxAuthorizeUrl(pending.clientId, state, `${url.origin}/api/olx/callback`) });
+  }
+  if (p === "/api/olx/callback" && m === "GET") {
+    const back = (q: string) => new Response(null, { status: 302, headers: { location: `/#/app/channels?${q}` } });
+    const st = url.searchParams.get("state") || "";
+    const row = st ? await env.DB.prepare("SELECT workspace_id, data, expires_at FROM oauth_states WHERE state = ?").bind(st).first<{ workspace_id: string; data: string; expires_at: number }>() : null;
+    if (st) await env.DB.prepare("DELETE FROM oauth_states WHERE state = ?").bind(st).run();
+    if (!row || row.expires_at < Date.now()) return back("olx=err&msg=" + encodeURIComponent("Ulanish muddati o‘tgan, qaytadan urinib ko‘ring"));
+    if (!ctx.user || ctx.user.workspaceId !== row.workspace_id) return back("olx=err&msg=" + encodeURIComponent("Avval Impro hisobingizga kiring"));
+    const code = url.searchParams.get("code");
+    if (!code) return back("olx=err&msg=" + encodeURIComponent(url.searchParams.get("error_description") || url.searchParams.get("error") || "OLX ruxsat bermadi"));
+    try {
+      const enc = JSON.parse(row.data) as { iv: string; data: string };
+      const pend = await decrypt<Omit<OlxCreds, "accessToken" | "refreshToken" | "expiresAt">>(env, enc.iv, enc.data);
+      const t = await olxExchange(pend.clientId, pend.clientSecret, code, `${url.origin}/api/olx/callback`);
+      const creds: OlxCreds = { ...pend, ...t };
+      const account = await olxAccount(creds);
+      await saveCreds(env, row.workspace_id, "olx", { ...creds, account }, { account, target: `Shahar ID ${pend.cityId}` });
+      return back("olx=ok");
+    } catch (e) {
+      return back("olx=err&msg=" + encodeURIComponent(e instanceof Error ? e.message : "OLX ulanmadi"));
+    }
+  }
+  const olxa = p.match(/^\/api\/mp\/olx\/(sync|orders)$/);
+  if (olxa && m === "POST") {
+    const u = need(ctx, ROLE_CHANNELS);
+    try {
+      if (olxa[1] === "orders") {
+        await rateLimit(env, `orders:${u.workspaceId}:olx`, 20, 3600_000);
+        return json(await pollChannel(env, u.workspaceId, "olx"));
+      }
+      const b = await body<{ items: PublishItem[] }>(req, 3_000_000);
+      if (!Array.isArray(b.items) || !b.items.length || b.items.length > 50) throw new HttpError(400, "1–50 ta mahsulot yuboring");
+      const results = await olxPublish(await olxCreds(env, u.workspaceId), b.items.map((it) => toMpItem(it, url.origin)));
+      await logPublish(env, u.workspaceId, "olx", results);
+      return json({ results });
+    } catch (e) {
+      if (e instanceof OlxError) throw new HttpError(502, e.message);
+      throw e;
+    }
+  }
+
+  /* ---- state ---- */
+  if (p === "/api/state" && m === "GET") {
+    const u = need(ctx);
+    const s = await readState(env, u.workspaceId);
+    return json({ state: s.state, version: s.version });
+  }
+  if (p === "/api/state" && m === "PUT") {
+    const u = need(ctx, ROLE_WRITE);
+    const b = await body<{ state: State; baseVersion: number }>(req, MAX_STATE + 10_000);
+    if (!b.state || !Array.isArray(b.state.products) || !Array.isArray(b.state.orders)) throw new HttpError(400, "Ma’lumotlar tuzilmasi noto‘g‘ri");
+    const v = await writeState(env, u.workspaceId, b.state, Number(b.baseVersion));
+    if (v === null) {
+      const cur = await readState(env, u.workspaceId);
+      return json({ error: "Ma’lumotlar boshqa qurilmada o‘zgargan — yangi versiya yuklandi", state: cur.state, version: cur.version }, 409);
+    }
+    const ext = new Set(b.state.orders.map((o) => o.externalId).filter(Boolean));
+    if (ext.size) {
+      const pend = await env.DB.prepare("SELECT ext_id FROM inbox WHERE workspace_id = ? AND taken = 0 LIMIT 500").bind(u.workspaceId).all<{ ext_id: string }>();
+      const done = pend.results.filter((x) => ext.has(x.ext_id));
+      if (done.length) await env.DB.batch(done.map((x) => env.DB.prepare("UPDATE inbox SET taken = 1 WHERE workspace_id = ? AND ext_id = ?").bind(u.workspaceId, x.ext_id)));
+    }
+    return json({ version: v });
+  }
+
+  /* ---- team ---- */
+  if (p === "/api/members" && m === "GET") {
+    const u = need(ctx);
+    return json(await members(env, u.workspaceId));
+  }
+  if (p === "/api/members/invite" && m === "POST") {
+    const u = need(ctx, ROLE_TEAM);
+    const b = await body<{ email: string; role: Role }>(req, 2_000);
+    const email = str(b.email, "E-pochta", 5, 120).toLowerCase();
+    if (!EMAIL.test(email)) throw new HttpError(400, "E-pochta noto‘g‘ri");
+    if (!["admin", "manager", "content", "viewer"].includes(b.role)) throw new HttpError(400, "Rol noto‘g‘ri");
+    const existing = await env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(email).first<{ id: string }>();
+    if (existing) {
+      await env.DB.prepare("INSERT OR REPLACE INTO memberships (workspace_id, user_id, role) VALUES (?, ?, ?)").bind(u.workspaceId, existing.id, b.role).run();
+    } else {
+      await env.DB.prepare("INSERT OR REPLACE INTO invites (workspace_id, email, role, created_at) VALUES (?, ?, ?, ?)").bind(u.workspaceId, email, b.role, now()).run();
+    }
+    return json({ ok: true, joined: !!existing, ...(await members(env, u.workspaceId)) });
+  }
+  const mem = p.match(/^\/api\/members\/([\w@.+-]+)$/);
+  if (mem && (m === "PATCH" || m === "DELETE")) {
+    const u = need(ctx, ROLE_TEAM);
+    const target = decodeURIComponent(mem[1]);
+    if (target === u.id) throw new HttpError(400, "O‘z rolingizni o‘zgartira olmaysiz");
+    if (target.includes("@")) {
+      await env.DB.prepare("DELETE FROM invites WHERE workspace_id = ? AND email = ?").bind(u.workspaceId, target).run();
+    } else if (m === "PATCH") {
+      const b = await body<{ role: Role }>(req, 1_000);
+      if (!["admin", "manager", "content", "viewer"].includes(b.role)) throw new HttpError(400, "Rol noto‘g‘ri");
+      await env.DB.prepare("UPDATE memberships SET role = ? WHERE workspace_id = ? AND user_id = ? AND role != 'owner'").bind(b.role, u.workspaceId, target).run();
+    } else {
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM memberships WHERE workspace_id = ? AND user_id = ? AND role != 'owner'").bind(u.workspaceId, target),
+        env.DB.prepare("DELETE FROM sessions WHERE user_id = ? AND workspace_id = ?").bind(target, u.workspaceId),
+      ]);
+    }
+    return json({ ok: true, ...(await members(env, u.workspaceId)) });
+  }
+
+  /* ---- channels ---- */
+  if (p === "/api/channels" && m === "GET") {
+    const u = need(ctx);
+    const r = await env.DB.prepare("SELECT channel, meta, updated_at FROM secrets WHERE workspace_id = ?").bind(u.workspaceId).all<{ channel: string; meta: string; updated_at: string }>();
+    return json({ connections: r.results.map((x) => ({ channel: x.channel, ...JSON.parse(x.meta), updatedAt: x.updated_at })) });
+  }
+  const mpc = p.match(/^\/api\/channels\/(uzum|wildberries|yandex)$/);
+  if (mpc && m === "POST") {
+    const u = need(ctx, ROLE_CHANNELS);
+    const b = await body<{ credentials: Creds }>(req, 10_000);
+    const c = b.credentials || {};
+    for (const [k, v] of Object.entries(c)) if (typeof v !== "string" || v.length > 2000) throw new HttpError(400, `${k} noto‘g‘ri`);
+    let r: Awaited<ReturnType<typeof verifyMarketplace>>;
+    try {
+      r = await verifyMarketplace(mpc[1] as MpId, { ...c, token: (c.token || "").trim() });
+    } catch (e) {
+      throw new HttpError(400, `Ulanish tekshiruvdan o‘tmadi — ${e instanceof Error ? e.message : e}`);
+    }
+    const enc = await encrypt(env, r.creds);
+    await env.DB.prepare("INSERT OR REPLACE INTO secrets (workspace_id, channel, iv, data, meta, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(u.workspaceId, mpc[1], enc.iv, enc.data, JSON.stringify(r.meta), now())
+      .run();
+    return json({ ok: true, ...r.meta });
+  }
+
+  const mpa = p.match(/^\/api\/mp\/(uzum|wildberries|yandex)\/(sync|orders|subjects)$/);
+  if (mpa) {
+    const ch = mpa[1] as MpId;
+    const u = need(ctx, mpa[2] === "subjects" ? ROLE_WRITE : ROLE_CHANNELS);
+    const creds = await channelCreds(env, u.workspaceId, ch);
+    try {
+      if (mpa[2] === "subjects" && m === "GET") {
+        if (ch !== "wildberries") throw new HttpError(404, "Topilmadi");
+        return json({ subjects: await wbSubjects(creds, str(url.searchParams.get("q"), "Qidiruv", 2, 80)) });
+      }
+      if (mpa[2] === "sync" && m === "POST") {
+        const b = await body<{ items: PublishItem[] }>(req, 3_000_000);
+        if (!Array.isArray(b.items) || !b.items.length || b.items.length > 100) throw new HttpError(400, "1–100 ta mahsulot yuboring");
+        const results = await syncMarketplace(ch, creds, b.items.map((it) => toMpItem(it, url.origin)));
+        await logPublish(env, u.workspaceId, ch, results);
+        return json({ results });
+      }
+      if (mpa[2] === "orders" && m === "POST") {
+        await rateLimit(env, `orders:${u.workspaceId}:${ch}`, 20, 3600_000);
+        const b = await body<{ since?: string }>(req, 2_000);
+        const since = b.since && !isNaN(Date.parse(b.since)) ? b.since : new Date(Date.now() - 30 * 86400_000).toISOString();
+        return json(await pollChannel(env, u.workspaceId, ch, since));
+      }
+    } catch (e) {
+      if (e instanceof MpError) throw new HttpError(502, e.message);
+      throw e;
+    }
+    throw new HttpError(404, "Topilmadi");
+  }
+
+  const chc = p.match(/^\/api\/channels\/(telegram|website|facebook|instagram)$/);
+  if (chc && m === "POST") {
+    const u = need(ctx, ROLE_CHANNELS);
+    const b = await body<{ credentials: Creds }>(req, 10_000);
+    const c = b.credentials || {};
+    const required: Record<string, string[]> = { telegram: ["botToken", "chatId"], website: ["url", "secret"], facebook: ["pageId", "token"], instagram: ["igUserId", "token"] };
+    for (const f of required[chc[1]]) if (!c[f] || typeof c[f] !== "string" || c[f].length > 1000) throw new HttpError(400, `${f} kiritilmagan`);
+    let meta: Record<string, string>;
+    try {
+      meta = await verifyChannel(chc[1], c);
+    } catch (e) {
+      if (e instanceof HttpError) throw e;
+      throw new HttpError(400, `Ulanish tekshiruvdan o‘tmadi — ${e instanceof Error ? e.message : e}`);
+    }
+    if (chc[1] === "telegram") {
+      c.botUsername = meta.account.replace(/^@/, "");
+      c.webhookSecret = rid(16);
+      if (c.adminChatId) c.adminChatId = c.adminChatId.trim();
+      try {
+        await tg(c.botToken, "setWebhook", { url: `${url.origin}/api/hook/telegram/${u.workspaceId}`, secret_token: c.webhookSecret, allowed_updates: ["message", "callback_query"], drop_pending_updates: true });
+        await tg(c.botToken, "setMyCommands", { commands: [{ command: "start", description: "Boshlash" }, { command: "catalog", description: "Katalog" }, { command: "cart", description: "Savat" }] }).catch(() => undefined);
+        meta.bot = `Buyurtma boti faol: t.me/${c.botUsername}`;
+      } catch (e) {
+        meta.bot = `Bot webhook o‘rnatilmadi: ${e instanceof Error ? e.message : e}`;
+      }
+    }
+    await saveCreds(env, u.workspaceId, chc[1], c, meta);
+    return json({ ok: true, ...meta });
+  }
+  const chd = p.match(/^\/api\/channels\/(\w+)\/disconnect$/);
+  if (chd && m === "POST") {
+    const u = need(ctx, ROLE_CHANNELS);
+    if (chd[1] === "telegram") {
+      const c = await channelCreds(env, u.workspaceId, "telegram").catch(() => null);
+      if (c?.botToken) await tg(c.botToken, "deleteWebhook", {}).catch(() => undefined);
+    }
+    await env.DB.prepare("DELETE FROM secrets WHERE workspace_id = ? AND channel = ?").bind(u.workspaceId, chd[1]).run();
+    return json({ ok: true });
+  }
+
+  if (p === "/api/publish" && m === "POST") {
+    const u = need(ctx, ROLE_CHANNELS);
+    const b = await body<{ channel: string; items: PublishItem[] }>(req, 6_000_000);
+    if (!Array.isArray(b.items) || !b.items.length || b.items.length > 50) throw new HttpError(400, "1–50 ta mahsulot yuboring");
+    const row = await env.DB.prepare("SELECT iv, data FROM secrets WHERE workspace_id = ? AND channel = ?").bind(u.workspaceId, b.channel).first<{ iv: string; data: string }>();
+    if (!row) throw new HttpError(400, "Kanal ulanmagan");
+    const creds = await decrypt<Creds>(env, row.iv, row.data);
+    if (b.channel === "olx") {
+      try {
+        const results = await olxPublish(await olxCreds(env, u.workspaceId), b.items.map((it) => toMpItem(it, url.origin)));
+        await logPublish(env, u.workspaceId, "olx", results);
+        return json({ results });
+      } catch (e) {
+        if (e instanceof OlxError) throw new HttpError(502, e.message);
+        throw e;
+      }
+    }
+    if ((MARKETPLACES as string[]).includes(b.channel)) {
+      try {
+        const results = await publishMarketplace(b.channel as MpId, creds, b.items.map((it) => toMpItem(it, url.origin)));
+        await logPublish(env, u.workspaceId, b.channel, results);
+        return json({ results });
+      } catch (e) {
+        if (e instanceof MpError) throw new HttpError(502, e.message);
+        throw e;
+      }
+    }
+    const results: { productId: string; ok: boolean; detail: string }[] = [];
+    for (const it of b.items) {
+      try {
+        const detail = await publishOne(env, url.origin, b.channel, creds, { ...it, caption: String(it.caption || it.name).slice(0, 5000) });
+        results.push({ productId: it.productId, ok: true, detail });
+      } catch (e) {
+        results.push({ productId: it.productId, ok: false, detail: e instanceof Error ? e.message : String(e) });
+      }
+    }
+    await env.DB.batch(results.map((r) => env.DB.prepare("INSERT INTO publish_log (id, workspace_id, channel, product_id, ok, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(rid(8), u.workspaceId, b.channel, r.productId, r.ok ? 1 : 0, r.detail.slice(0, 500), now())));
+    return json({ results });
+  }
+
+  if (p === "/api/erp/test" && m === "POST") {
+    need(ctx, ["owner", "admin"]);
+    const b = await body<{ url: string }>(req, 2_000);
+    const r = await fetch(assertPublicHttps(str(b.url, "URL", 10, 500)), {
+      method: "POST",
+      headers: { "content-type": "application/json", "user-agent": "Impro-AI-Webhook/1.0" },
+      body: JSON.stringify({ event: "test", at: now(), source: "impro-ai" }),
+    }).catch((e) => {
+      throw new HttpError(502, `Manzilga ulanib bo‘lmadi: ${e instanceof Error ? e.message : e}`);
+    });
+    return json({ ok: r.ok, status: r.status });
+  }
+
+  /* ---- AI ---- */
+  if (p === "/api/ai/generate" && m === "POST") {
+    const u = need(ctx, ROLE_WRITE);
+    await rateLimit(env, `ai:${u.workspaceId}`, 120, 3600_000);
+    const b = await body<{ kind: string; lang: string; tone: string; includePrice: boolean; shop: string; product: Record<string, unknown> }>(req, 30_000);
+    if (!KIND_PROMPT[b.kind]) throw new HttpError(400, "Kontent turi noto‘g‘ri");
+    if (!b.product || typeof b.product.name !== "string") throw new HttpError(400, "Mahsulot ma’lumotlari yo‘q");
+    return json(await aiGenerate(env, b));
+  }
+
+  throw new HttpError(404, "Topilmadi");
+}
+
+const SECURITY_HEADERS: Record<string, string> = {
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "x-frame-options": "SAMEORIGIN",
+  "permissions-policy": "camera=(), microphone=(), geolocation=()",
+  "strict-transport-security": "max-age=31536000; includeSubDomains",
+};
+
+function serveAsset(path: string): Response {
+  const hit = ASSETS[path];
+  const file = hit ?? ASSETS["/index.html"];
+  const immutable = !!hit && path.startsWith("/assets/");
+  const body = file.b64 ? Uint8Array.from(atob(file.body), (c) => c.charCodeAt(0)) : file.body;
+  return new Response(body, {
+    status: hit || !/\.[a-z0-9]+$/i.test(path) ? 200 : 404,
+    headers: { "content-type": file.type, "cache-control": immutable ? "public, max-age=31536000, immutable" : "no-cache", ...SECURITY_HEADERS },
+  });
+}
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const url = new URL(req.url);
+    if (!url.pathname.startsWith("/api/")) return serveAsset(url.pathname);
+    const ctx: Ctx = { req, env, url };
+    try {
+      ctx.user = await loadUser(ctx);
+      const res = await route(ctx);
+      res.headers.set("x-content-type-options", "nosniff");
+      return res;
+    } catch (e) {
+      if (e instanceof HttpError) return json({ error: e.message }, e.status);
+      console.error(e);
+      return json({ error: "Serverda kutilmagan xato" }, 500);
+    }
+  },
+  async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(pollAll(env));
+  },
+} satisfies ExportedHandler<Env>;
