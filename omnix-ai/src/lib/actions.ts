@@ -85,30 +85,16 @@ export function useMarketplace() {
   const importOrders = useCallback(
     async (channelId: ChannelId) => {
       const ch = state.channels.find((c) => c.id === channelId)!;
-      const since = new Date(Date.now() - 30 * 864e5).toISOString();
       try {
-        const r = await api<{ orders: { externalId: string; date: string; sku?: string; barcode?: string; title?: string; qty: number; total: number; cancelled: boolean }[] }>(`/api/mp/${channelId}/orders`, { body: { since } });
-        const bySku = new Map(state.products.map((p) => [p.sku, p]));
-        const byBarcode = new Map(state.products.filter((p) => p.barcode).map((p) => [p.barcode, p]));
-        let unmatched = 0;
-        let number = Math.max(1000, ...state.orders.map((o) => o.number));
-        const orders: Order[] = [];
-        for (const o of r.orders) {
-          const p = (o.sku && bySku.get(o.sku)) || (o.barcode && byBarcode.get(o.barcode));
-          if (!p) { unmatched++; continue; }
-          orders.push({
-            id: uid("o"), number: ++number, date: o.date, channel: channelId, customer: `${ch.name} xaridori`, phone: "—",
-            items: [{ productId: p.id, qty: o.qty, price: o.qty ? Math.round(o.total / o.qty) : o.total }],
-            status: o.cancelled ? "cancelled" : "delivered", externalId: o.externalId,
-          });
-        }
-        dispatch({ type: "order/import", orders, channelName: ch.name });
-        toast(`${ch.name}: ${r.orders.length} ta yozuv olindi${unmatched ? `, ${unmatched} tasi katalogdagi SKU/shtrix-kodga mos kelmadi` : ""}`, unmatched ? "warning" : "success");
+        const since = new Date(Date.now() - 30 * 864e5).toISOString();
+        const r = await api<{ found: number; added: number }>(`/api/mp/${channelId}/orders`, { body: { since } });
+        window.dispatchEvent(new Event("omnix-inbox-pull"));
+        toast(r.added ? `${ch.name}: ${r.added} ta yangi buyurtma olindi` : `${ch.name}: yangi buyurtma yo‘q (${r.found} ta yozuv tekshirildi)`, "success");
       } catch (e) {
         toast(e instanceof Error ? e.message : "Buyurtmalarni olib bo‘lmadi", "warning");
       }
     },
-    [state.channels, state.products, state.orders, dispatch, toast],
+    [state.channels, toast],
   );
   return { sync, importOrders };
 }

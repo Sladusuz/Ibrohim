@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { Badge, ChannelDot, LISTING_LABEL, MODE_LABEL, Modal, useToast } from "../../components/ui";
 import { MARKETPLACE, REAL_API, makeRandomOrder, useIsConnected, useMarketplace, usePublish } from "../../lib/actions";
@@ -28,6 +28,21 @@ export function Channels() {
   const conn = real ? cloud?.connections.find((c) => c.channel === ch.id) : undefined;
   const connected = isConnected(ch);
   const pending = items.filter((p) => ["draft", "error", "ready"].includes(p.listings[active]!.status));
+
+  // Return from the OLX consent page: #/app/channels?olx=ok | olx=err&msg=…
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.hash.split("?")[1] ?? "");
+    const r = q.get("olx");
+    if (!r) return;
+    setActive("olx");
+    if (r === "ok") {
+      cloud?.refreshConnections();
+      dispatch({ type: "log", text: "OLX hisobi ulandi", kind: "success" });
+      toast("OLX ulandi. Buyurtmalar (xaridor xabarlari) har 15 daqiqada avtomatik olinadi.");
+    } else toast(`OLX ulanmadi: ${q.get("msg") ?? "noma’lum xato"}`, "warning");
+    window.history.replaceState(null, "", "#/app/channels");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const disconnect = async () => {
     if (!real) return dispatch({ type: "channel/update", id: ch.id, patch: { connected: false } });
@@ -99,7 +114,7 @@ export function Channels() {
       {mode === "demo" ? (
         <div className="notice light"><Icon name="alert" /><span>Demo rejim: ulanish va joylash simulyatsiya qilinadi, hech narsa yuborilmaydi. Telegram, veb-sayt, Facebook va Instagram’ga haqiqiy joylash uchun <a href="#/signup" style={{ fontWeight: 600, textDecoration: "underline" }}>bepul hisob yarating</a>.</span></div>
       ) : (
-        <div className="notice info"><Icon name="shield" /><span><b>Haqiqiy integratsiyalar:</b> Telegram, veb-sayt (webhook), Facebook va Instagram — o‘z kalitlaringiz bilan, serverda shifrlangan holda. Uzum, OLX — yordamchi paket; Yandex Market — rasmiy ruxsatdan so‘ng.</span></div>
+        <div className="notice info"><Icon name="shield" /><span><b>Har bir hisob o‘z kanallarini ulaydi.</b> Kalitlar faqat sizning ish maydoningizga tegishli va serverda shifrlanadi. Telegram bot, OLX, Uzum, Wildberries va Yandex buyurtmalari avtomatik “Buyurtmalar” bo‘limiga tushadi.</span></div>
       )}
 
       <div className="ch-grid ch-grid-4">
@@ -138,6 +153,21 @@ export function Channels() {
             {ch.mode !== "planned" && connected && <button className="btn btn-primary btn-sm" disabled={!manage || busy || !pending.length} onClick={publishAll}><Icon name="send" size={14} /> {busy ? "Yuborilmoqda…" : `Barcha qoralamalarni joylash${pending.length ? ` (${pending.length})` : ""}`}</button>}
           </div>
         </div>
+        {ch.id === "telegram" && conn?.bot && (
+          <div className="notice light" style={{ margin: "14px 20px 0" }}>
+            <Icon name="cart" />
+            <span>
+              <b>{conn.bot}</b>. Mijozlar botda katalogni ko‘radi, savatga qo‘shadi, telefon va manzil yuboradi — buyurtma shu yerga avtomatik tushadi.
+              Kanal postlari ostida “🛒 Buyurtma berish” tugmasi chiqadi. Yangi buyurtma xabarini olish uchun botga guruhda yoki shaxsiy chatda <code>/id</code> yozing va chat ID ni “Kalitni yangilash” orqali kiriting.
+            </span>
+          </div>
+        )}
+        {ch.id === "olx" && conn && (
+          <div className="notice light" style={{ margin: "14px 20px 0" }}>
+            <Icon name="cart" />
+            <span>OLX’da sotuvchilar uchun “buyurtma” API’si yo‘q: har bir yangi <b>xaridor xabari (chat)</b> e’lon mahsuloti bilan yangi buyurtma sifatida tushadi. Javob berish — <a href="https://www.olx.uz/myaccount/answers/" target="_blank" rel="noreferrer" style={{ textDecoration: "underline" }}>OLX xabarlar</a>.</span>
+          </div>
+        )}
         <div className="row" style={{ padding: "14px 20px", borderBottom: "1px solid var(--line)", gap: 24 }}>
           <label className="row small">Narx ustamasi (komissiya uchun):
             <input className="input" type="number" style={{ width: 90 }} value={ch.markup} disabled={!manage} onChange={(e) => dispatch({ type: "channel/update", id: ch.id, patch: { markup: Number(e.target.value) } })} aria-label="Narx ustamasi" /> %
@@ -196,6 +226,14 @@ const FIELDS: Record<string, { key: string; label: string; hint?: string; secret
   telegram: [
     { key: "botToken", label: "Bot token", secret: true, placeholder: "123456789:AA…", hint: "@BotFather → /newbot orqali oling. Botni kanalingizga administrator qilib qo‘shing." },
     { key: "chatId", label: "Kanal yoki chat", placeholder: "@kanal_nomi yoki -100…", hint: "Ochiq kanal uchun @username, yopiq kanal uchun -100 bilan boshlanuvchi ID." },
+    { key: "adminChatId", label: "Admin chat ID (ixtiyoriy)", placeholder: "masalan 123456789", hint: "Yangi buyurtma xabari shu chatga keladi. ID ni bilish uchun botga /id yozing." },
+  ],
+  olx: [
+    { key: "clientId", label: "Client ID", hint: "developer.olx.uz → “Ilova qo‘shish”. OLX ilovani tekshiradi va Client ID / Secret beradi. Qaytish manzili (redirect): {CALLBACK}" },
+    { key: "clientSecret", label: "Client Secret", secret: true },
+    { key: "cityId", label: "Shahar ID (OLX)", placeholder: "masalan 4", hint: "E’lonlar shu shaharda joylanadi (OLX shaharlar ro‘yxatidagi raqam)." },
+    { key: "contactName", label: "Aloqa uchun ism", placeholder: "Do‘kon nomi yoki ism" },
+    { key: "phone", label: "Telefon (ixtiyoriy)", placeholder: "+998 90 123 45 67" },
   ],
   website: [
     { key: "url", label: "Webhook URL (HTTPS)", placeholder: "https://do‘koningiz.uz/api/omnix", hint: "Saytingiz shu manzilga JSON (product.upsert) qabul qiladi." },
@@ -234,6 +272,11 @@ function ConnectDialog({ ch, onClose }: { ch: Channel; onClose: () => void }) {
     }
     try {
       const credentials = Object.fromEntries(fields.map((f) => [f.key, (vals[f.key] ?? "").trim()]).filter(([, v]) => v));
+      if (ch.id === "olx") {
+        const r = await api<{ url: string }>("/api/olx/start", { body: { credentials } });
+        window.location.href = r.url; // OLX ruxsat sahifasi → /api/olx/callback → shu sahifaga qaytadi
+        return;
+      }
       const r = await api<{ account?: string; target?: string }>(`/api/channels/${ch.id}`, { body: { credentials } });
       await cloud?.refreshConnections();
       dispatch({ type: "log", text: `${ch.name} ulandi: ${r.account ?? ""}`, kind: "success" });
@@ -246,7 +289,7 @@ function ConnectDialog({ ch, onClose }: { ch: Channel; onClose: () => void }) {
   };
 
   return (
-    <Modal title={`${ch.name} ulash`} size="sm" onClose={onClose} footer={<><button className="btn btn-ghost" onClick={onClose}>Bekor qilish</button><button className="btn btn-primary" onClick={connect} disabled={checking}>{checking ? "Tekshirilmoqda…" : "Tekshirish va ulash"}</button></>}>
+    <Modal title={`${ch.name} ulash`} size="sm" onClose={onClose} footer={<><button className="btn btn-ghost" onClick={onClose}>Bekor qilish</button><button className="btn btn-primary" onClick={connect} disabled={checking}>{checking ? "Tekshirilmoqda…" : real && ch.id === "olx" ? "OLX orqali ruxsat berish" : "Tekshirish va ulash"}</button></>}>
       <form className="col" onSubmit={(e) => { e.preventDefault(); connect(); }}>
         <p className="muted small">{ch.note}</p>
         {err && <div className="err-box" role="alert">{err}</div>}
@@ -254,7 +297,7 @@ function ConnectDialog({ ch, onClose }: { ch: Channel; onClose: () => void }) {
           <label className="field" key={f.key}>
             <span>{f.label}</span>
             <input className="input" type={f.secret ? "password" : "text"} value={vals[f.key] ?? ""} onChange={(e) => setVals((v) => ({ ...v, [f.key]: e.target.value }))} placeholder={f.placeholder} autoComplete="off" spellCheck={false} />
-            {f.hint && <small>{f.hint}</small>}
+            {f.hint && <small>{f.hint.replace("{CALLBACK}", `${window.location.origin}/api/olx/callback`)}</small>}
           </label>
         ))}
         {real ? (

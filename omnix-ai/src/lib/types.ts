@@ -61,6 +61,8 @@ export interface OrderItem {
   productId: string;
   qty: number;
   price: number;
+  /** Product name as sent by the channel, when it does not match the catalog. */
+  title?: string;
 }
 
 export interface Order {
@@ -74,6 +76,8 @@ export interface Order {
   status: OrderStatus;
   /** Marketplace order id, when imported from a seller API. */
   externalId?: string;
+  address?: string;
+  note?: string;
 }
 
 export type Role = "owner" | "admin" | "manager" | "content" | "viewer";

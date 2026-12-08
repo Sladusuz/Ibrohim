@@ -82,3 +82,37 @@ CREATE TABLE IF NOT EXISTS login_attempts (
   count INTEGER NOT NULL,
   window_start INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS inbox (
+  workspace_id TEXT NOT NULL,
+  ext_id TEXT NOT NULL,
+  channel TEXT NOT NULL,
+  data TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  taken INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (workspace_id, ext_id)
+);
+CREATE INDEX IF NOT EXISTS inbox_pending ON inbox (workspace_id, taken);
+
+CREATE TABLE IF NOT EXISTS bot_sessions (
+  workspace_id TEXT NOT NULL,
+  chat_id TEXT NOT NULL,
+  data TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (workspace_id, chat_id)
+);
+
+CREATE TABLE IF NOT EXISTS oauth_states (
+  state TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  data TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS poll_cursor (
+  workspace_id TEXT NOT NULL,
+  channel TEXT NOT NULL,
+  since TEXT NOT NULL,
+  polled_at INTEGER NOT NULL,
+  PRIMARY KEY (workspace_id, channel)
+);

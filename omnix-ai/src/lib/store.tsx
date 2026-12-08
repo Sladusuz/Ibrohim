@@ -245,9 +245,9 @@ function load(): State {
 export type Mode = "demo" | "cloud";
 
 /** Channels that have a real server-side integration in cloud mode. */
-export const REAL_API: ChannelId[] = ["telegram", "website", "facebook", "instagram", "uzum", "wildberries", "yandex"];
+export const REAL_API: ChannelId[] = ["telegram", "website", "facebook", "instagram", "uzum", "wildberries", "yandex", "olx"];
 /** Marketplaces: listings, price/stock sync and order import through seller APIs. */
-export const MARKETPLACE: ChannelId[] = ["uzum", "wildberries", "yandex"];
+export const MARKETPLACE: ChannelId[] = ["uzum", "wildberries", "yandex", "olx"];
 
 interface Ctx {
   state: State;
@@ -286,6 +286,42 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 }
 
 /** Haqiqiy hisob: holat Cloudflare D1 da saqlanadi, o‘zgarishlar avtomatik sinxronlanadi. */
+export interface InboxOrder {
+  externalId: string;
+  channel: ChannelId;
+  date: string;
+  customer: string;
+  phone: string;
+  address?: string;
+  note?: string;
+  items: { productId?: string; sku?: string; barcode?: string; title?: string; qty: number; price: number }[];
+  status: OrderStatus;
+}
+
+/** Inbox entries → orders: items are matched to the catalog by id, SKU or barcode. */
+export function inboxToOrders(s: State, list: InboxOrder[]): Order[] {
+  const byId = new Map(s.products.map((p) => [p.id, p]));
+  const bySku = new Map(s.products.map((p) => [p.sku.toLowerCase(), p]));
+  const byBarcode = new Map(s.products.filter((p) => p.barcode).map((p) => [p.barcode, p]));
+  let number = Math.max(1000, ...s.orders.map((o) => o.number));
+  return list.map((o) => ({
+    id: uid("o"),
+    number: ++number,
+    date: o.date,
+    channel: o.channel,
+    customer: o.customer,
+    phone: o.phone,
+    address: o.address,
+    note: o.note,
+    status: o.status,
+    externalId: o.externalId,
+    items: o.items.map((i) => {
+      const p = (i.productId && byId.get(i.productId)) || (i.sku && bySku.get(i.sku.toLowerCase())) || (i.barcode && byBarcode.get(i.barcode)) || undefined;
+      return { productId: p?.id ?? "", qty: i.qty, price: i.price, title: p ? undefined : i.title || i.sku || "Katalogda yo‘q mahsulot" };
+    }),
+  }));
+}
+
 export function CloudStoreProvider({ user, initial, version, children }: { user: MeUser; initial: State; version: number; children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, initial);
   const [connections, setConnections] = useState<Connection[]>([]);
@@ -320,6 +356,45 @@ export function CloudStoreProvider({ user, initial, version, children }: { user:
   useEffect(() => {
     refreshConnections();
   }, [refreshConnections]);
+
+  // Incoming orders (Telegram bot, OLX, marketplaces) wait in the server inbox until this panel takes them in.
+  const inboxBusy = useRef(false);
+  const pullInbox = useCallback(async () => {
+    if (!canWrite || inboxBusy.current || document.hidden) return;
+    inboxBusy.current = true;
+    try {
+      const r = await api<{ orders: InboxOrder[] }>("/api/inbox");
+      if (!r.orders.length) return;
+      const cur = latest.current;
+      const known = new Set(cur.orders.map((o) => o.externalId).filter(Boolean));
+      const dup = r.orders.filter((o) => known.has(o.externalId)).map((o) => o.externalId);
+      if (dup.length) api("/api/inbox/ack", { body: { ids: dup } }).catch(() => undefined);
+      const fresh = r.orders.filter((o) => !known.has(o.externalId));
+      if (!fresh.length) return;
+      const orders = inboxToOrders(cur, fresh);
+      const names = [...new Set(fresh.map((o) => cur.channels.find((c) => c.id === o.channel)?.name ?? o.channel))].join(", ");
+      dispatch({ type: "order/import", orders, channelName: names });
+      const live = fresh.filter((o) => o.status === "new").length;
+      window.dispatchEvent(new CustomEvent("omnix-toast", { detail: { text: live ? `🔔 ${live} ta yangi buyurtma: ${names}` : `${fresh.length} ta buyurtma olindi: ${names}`, kind: "success" } }));
+    } catch {
+      /* keyingi urinishda */
+    } finally {
+      inboxBusy.current = false;
+    }
+  }, [canWrite]);
+  useEffect(() => {
+    const first = window.setTimeout(pullInbox, 1500);
+    const every = window.setInterval(pullInbox, 20_000);
+    const now = () => pullInbox();
+    window.addEventListener("omnix-inbox-pull", now);
+    window.addEventListener("focus", now);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(every);
+      window.removeEventListener("omnix-inbox-pull", now);
+      window.removeEventListener("focus", now);
+    };
+  }, [pullInbox]);
 
   const inflight = useRef(false);
   const flush = useCallback(async (): Promise<void> => {

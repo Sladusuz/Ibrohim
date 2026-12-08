@@ -46,6 +46,34 @@ export interface MpOrder {
   cancelled: boolean;
 }
 
+/** An incoming order as stored in the server inbox, before the admin panel takes it into the catalog state. */
+export interface InboxOrder {
+  externalId: string;
+  channel: string;
+  date: string;
+  customer: string;
+  phone: string;
+  address?: string;
+  note?: string;
+  items: { productId?: string; sku?: string; barcode?: string; title?: string; qty: number; price: number }[];
+  status: "new" | "confirmed" | "delivered" | "cancelled";
+}
+
+const MP_NAME: Record<string, string> = { uzum: "Uzum", wildberries: "Wildberries", yandex: "Yandex Market" };
+
+export function mpToInbox(ch: MpId, o: MpOrder): InboxOrder {
+  const recent = Date.now() - Date.parse(o.date) < 3 * 86400_000;
+  return {
+    externalId: o.externalId,
+    channel: ch,
+    date: o.date,
+    customer: `${MP_NAME[ch] ?? ch} xaridori`,
+    phone: "—",
+    items: [{ sku: o.sku, barcode: o.barcode, title: o.title, qty: o.qty, price: o.qty ? Math.round(o.total / o.qty) : o.total }],
+    status: o.cancelled ? "cancelled" : recent ? "confirmed" : "delivered",
+  };
+}
+
 class MpError extends Error {}
 
 async function call<T>(label: string, url: string, init: RequestInit & { headers: Record<string, string> }): Promise<T> {

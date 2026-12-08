@@ -39,6 +39,7 @@ export interface Connection {
   channel: string;
   account: string;
   target: string;
+  bot?: string;
   updatedAt: string;
 }
 export const getConnections = () => api<{ connections: Connection[] }>("/api/channels");

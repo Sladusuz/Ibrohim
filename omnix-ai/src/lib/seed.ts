@@ -14,13 +14,13 @@ export const CHANNEL_META: Record<ChannelId, { short: string; color: string }> =
 
 export const seedChannels = (): Channel[] => [
   { id: "website", name: "Veb-sayt", mode: "api", connected: true, markup: 0, note: "O‘z internet-do‘koningiz: REST API / webhook orqali." },
-  { id: "telegram", name: "Telegram", mode: "api", connected: true, markup: 0, note: "Telegram Bot API orqali kanal va botga post joylash." },
+  { id: "telegram", name: "Telegram", mode: "api", connected: true, markup: 0, note: "Kanalga post joylash + do‘kon boti: mijozlar botda buyurtma beradi, buyurtma avtomatik panelga tushadi." },
   { id: "instagram", name: "Instagram", mode: "api", connected: true, markup: 0, note: "Meta Graph API — Business yoki Creator akkaunt talab etiladi." },
   { id: "facebook", name: "Facebook", mode: "api", connected: false, markup: 0, note: "Meta Graph API — Facebook sahifa ulanishi talab etiladi." },
   { id: "uzum", name: "Uzum Market", mode: "api", connected: true, markup: 12, note: "Seller OpenAPI: narx, FBS qoldiq va buyurtmalar. Kartochka Uzum kabinetida yaratiladi va shtrix-kod orqali bog‘lanadi." },
   { id: "wildberries", name: "Wildberries", mode: "api", connected: true, markup: 15, note: "Seller API: kartochka yaratish, rasm, narx, FBS qoldiq va buyurtmalar statistikasi." },
   { id: "yandex", name: "Yandex Market", mode: "api", connected: false, markup: 10, note: "Partner API: katalogga qo‘shish, narx, qoldiq va buyurtmalar statistikasi." },
-  { id: "olx", name: "OLX", mode: "assisted", connected: true, markup: 0, note: "Yordamchi joylashtirish: tayyor matn va rasmlar paketi, e’lonni sotuvchi tasdiqlaydi." },
+  { id: "olx", name: "OLX", mode: "api", connected: true, markup: 0, note: "OLX Partner API (OAuth): e’lon joylash va yangilash; xaridor xabarlari buyurtma sifatida olinadi." },
 ];
 
 interface Raw {
@@ -64,7 +64,7 @@ function seedProducts(): Product[] {
     (["website", "telegram", "instagram", "uzum", "wildberries"] as ChannelId[]).forEach((c) => {
       listings[c] = { status: i % 5 === 3 && c === "uzum" ? "ready" : "published", allocated: alloc[c] ?? 0, updatedAt: created };
     });
-    listings.olx = { status: i % 3 === 0 ? "manual" : "draft", allocated: 0 };
+    listings.olx = { status: i % 3 === 0 ? "published" : "draft", allocated: 0 };
     return {
       id: `p_${i + 1}`,
       name: `${r.name} ${r.volume}`,
@@ -142,7 +142,7 @@ function seedOrders(products: Product[]): Order[] {
   return orders.sort((a, b) => b.date.localeCompare(a.date));
 }
 
-export const STATE_VERSION = 6;
+export const STATE_VERSION = 7;
 
 export function createSeedState(): State {
   const products = seedProducts();

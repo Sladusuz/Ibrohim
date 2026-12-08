@@ -22,14 +22,17 @@ AI kontent, kanallarga joylash, ombor, buyurtmalar va tahlil.
 | Katalog, import (Excel/CSV), ombor, buyurtmalar, tahlil | Bulutda saqlanadi, bir vaqtda tahrirlashda versiya nazorati |
 | AI Studio | Cloudflare Workers AI (Llama 3.3 70B, zaxira: 3.1 8B); xatoda shablon generator |
 | Rasmlar | D1’ga yuklanadi, ochiq URL orqali beriladi (Instagram uchun kerak) |
-| Telegram | Bot API: token va kanal tekshiriladi, rasm + matn joylanadi |
+| Telegram | Bot API: kanalga rasm + matn joylanadi, post ostida “🛒 Buyurtma berish” tugmasi |
+| Telegram do‘kon boti | Har bir ish maydonining o‘z boti (webhook + secret token): katalog, savat, telefon, manzil → buyurtma panelga tushadi, admin chatga xabar |
 | Veb-sayt | `product.upsert` JSON webhook, `x-omnix-signature: sha256=<HMAC>` imzo bilan |
 | Facebook sahifa | Graph API: `/photos` yoki `/feed` (Page access token kerak) |
 | Instagram Business | Graph API: `/media` → `/media_publish` (rasm majburiy) |
 | Wildberries | Seller API: token tekshiruvi, kartochka yaratish (`content/v2/cards/upload`, `subjectID` kerak), rasm, narx, qoldiq (`chrtId`), buyurtmalar importi |
 | Yandex Market | Partner API (`Api-Key`): kampaniya aniqlanadi, `offer-mappings/update`, narx (v3), qoldiq (v4), buyurtmalar statistikasi |
 | Uzum Market | Seller Open API: do‘kon tekshiruvi, shtrix-kod bo‘yicha narx va FBS qoldiq sinxronlash, moliya buyurtmalari importi. **Kartochka yaratish Open API’da yo‘q** — yangi mahsulot seller kabinetida bir marta yaratiladi |
-| OLX | Yordamchi: tayyor CSV paket, qo‘lda yuklanadi |
+| OLX | Partner API v2 (OAuth, `Version: 2.0`): e’lon yaratish/yangilash (`external_id` = SKU); yangi xaridor xabarlari (threads) buyurtma sifatida olinadi. Client ID/Secret — developer.olx.uz’da ilova ro‘yxatdan o‘tkazilgach |
+| Buyurtmalar oqimi | Bot, OLX va marketpleys buyurtmalari server `inbox` jadvaliga tushadi; cron har 15 daqiqada marketpleys/OLX’ni tekshiradi; admin panel 20 soniyada yangilarini oladi |
+| Ko‘p foydalanuvchi | Har bir ro‘yxatdan o‘tgan foydalanuvchi o‘z ish maydoni, kanallari va kalitlariga ega; ma’lumotlar ish maydonlari orasida ajratilgan |
 | Jamoa (RBAC) | Egasi / Admin / Menejer / Kontent / Ko‘ruvchi; e-pochta orqali taklif |
 | ERP webhook | Test hodisasi haqiqiy POST yuboradi |
 

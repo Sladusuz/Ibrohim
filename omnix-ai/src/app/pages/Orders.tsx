@@ -27,9 +27,10 @@ export function Orders() {
   const pages = Math.max(1, Math.ceil(list.length / PAGE));
   const rows = list.slice(page * PAGE, page * PAGE + PAGE);
   const pname = (id: string) => state.products.find((p) => p.id === id)?.name ?? "O‘chirilgan mahsulot";
+  const iname = (i: { productId: string; title?: string }) => i.title ?? pname(i.productId);
 
   const exportCsv = () => {
-    download("omnix-buyurtmalar.csv", toCsv(["Raqam", "Sana", "Kanal", "Mijoz", "Mahsulotlar", "Summa", "Holat"], list.map((o) => [o.number, formatDate(o.date, true), state.channels.find((c) => c.id === o.channel)?.name ?? o.channel, o.customer, o.items.map((i) => `${pname(i.productId)} ×${i.qty}`).join(", "), orderTotal(o), ORDER_LABEL[o.status].text])));
+    download("omnix-buyurtmalar.csv", toCsv(["Raqam", "Sana", "Kanal", "Mijoz", "Mahsulotlar", "Summa", "Holat"], list.map((o) => [o.number, formatDate(o.date, true), state.channels.find((c) => c.id === o.channel)?.name ?? o.channel, o.customer, o.items.map((i) => `${iname(i)} ×${i.qty}`).join(", "), orderTotal(o), ORDER_LABEL[o.status].text])));
     toast(`${list.length} ta buyurtma eksport qilindi`);
   };
 
@@ -71,8 +72,8 @@ export function Orders() {
                     <td><button className="btn btn-ghost btn-sm" onClick={() => setView(o)}>#{o.number}</button></td>
                     <td className="muted">{formatDate(o.date, true)}</td>
                     <td><div className="row" style={{ gap: 8, flexWrap: "nowrap" }}><ChannelDot ch={c} size={26} />{c.name}</div></td>
-                    <td>{o.customer}</td>
-                    <td className="small" style={{ maxWidth: 280 }}>{o.items.map((i) => `${pname(i.productId)} ×${i.qty}`).join(", ")}</td>
+                    <td><div>{o.customer}</div>{o.phone && o.phone !== "—" && <small className="muted">{o.phone}</small>}</td>
+                    <td className="small" style={{ maxWidth: 280 }}>{o.items.map((i) => `${iname(i)} ×${i.qty}`).join(", ")}</td>
                     <td className="num"><b>{formatSum(orderTotal(o))}</b></td>
                     <td>
                       <select className="select" style={{ height: 32, width: 150, fontSize: 13 }} value={o.status} disabled={!can("orders.manage") || o.status === "cancelled"} onChange={(e) => dispatch({ type: "order/status", id: o.id, status: e.target.value as OrderStatus })} aria-label="Holat">
@@ -101,9 +102,12 @@ export function Orders() {
             <div className="row" style={{ justifyContent: "space-between" }}><span className="muted">Sana</span><b>{formatDate(view.date, true)}</b></div>
             <div className="row" style={{ justifyContent: "space-between" }}><span className="muted">Kanal</span><b>{state.channels.find((c) => c.id === view.channel)?.name}</b></div>
             <div className="row" style={{ justifyContent: "space-between" }}><span className="muted">Mijoz</span><b>{view.customer} · {view.phone}</b></div>
+            {view.address && <div className="row" style={{ justifyContent: "space-between", gap: 12 }}><span className="muted">Manzil</span><b style={{ textAlign: "right" }}>{view.address}</b></div>}
+            {view.note && <div className="notice light" style={{ margin: 0 }}><span>{view.note}</span></div>}
+            {view.phone && view.phone !== "—" && <a className="btn btn-ghost btn-sm" href={`tel:${view.phone.replace(/[^\d+]/g, "")}`}>📞 Qo‘ng‘iroq qilish</a>}
             <div className="row" style={{ justifyContent: "space-between" }}><span className="muted">Holat</span><Badge cls={ORDER_LABEL[view.status].cls}>{ORDER_LABEL[view.status].text}</Badge></div>
             <hr className="hr" />
-            {view.items.map((i, k) => <div key={k} className="row" style={{ justifyContent: "space-between" }}><span>{pname(i.productId)} × {i.qty}</span><b>{formatSum(i.qty * i.price)}</b></div>)}
+            {view.items.map((i, k) => <div key={k} className="row" style={{ justifyContent: "space-between" }}><span>{iname(i)} × {i.qty}</span><b>{formatSum(i.qty * i.price)}</b></div>)}
             <hr className="hr" />
             <div className="row" style={{ justifyContent: "space-between" }}><b>Jami</b><b style={{ fontSize: 18 }}>{formatSum(orderTotal(view))}</b></div>
           </div>
