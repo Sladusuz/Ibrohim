@@ -117,7 +117,7 @@ export function Studio({ query }: { query: URLSearchParams }) {
             </select>
             {p && (
               <>
-                <img src={productThumb(p)} alt={p.name} style={{ width: "100%", aspectRatio: "1", objectFit: "contain", borderRadius: 14, background: "#f8fafc", border: "1px solid var(--line)" }} />
+                <img className="st-src-img" src={productThumb(p)} alt={p.name} style={{ width: "100%", aspectRatio: "1", objectFit: "contain", borderRadius: 14, background: "#f8fafc", border: "1px solid var(--line)" }} />
                 <div className="small col" style={{ gap: 6 }}>
                   <div className="row" style={{ justifyContent: "space-between" }}><span className="muted">SKU</span><b>{p.sku}</b></div>
                   <div className="row" style={{ justifyContent: "space-between" }}><span className="muted">Brend</span><b>{p.brand}</b></div>

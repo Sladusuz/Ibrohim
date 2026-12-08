@@ -35,7 +35,7 @@ const CHANNELS: { id: ChannelId; name: string; how: string }[] = [
 const STEPS = [
   ["upload", "Yuklang", "Excel/CSV yoki qo‘lda — nom, SKU, shtrix-kod, narx, qoldiq va rasmlar bitta kartada."],
   ["sparkles", "AI tayyorlaydi", "Har kanal uchun tavsif, post va SEO matn UZ · RU · EN tillarida; rasmlar kerakli o‘lchamda."],
-  ["send", "Hammasiga joylang", "Bir tugma — marketpleys va ijtimoiy tarmoqlarga. Sotuv bo‘lsa, qoldiq hamma joyda yangilanadi."],
+  ["send", "Hammasiga joylang", "Bir tugma — barcha marketpleys va Telegramga. Sotuv bo‘lsa, qoldiq hamma joyda yangilanadi."],
 ] as const;
 
 const PLANS = [
@@ -108,7 +108,7 @@ export function Landing() {
               Bir marta yuklang.<br />
               <span className="grad-text">Hamma joyda soting.</span>
             </h1>
-            <p className="lead">Impro AI — mahsulotlaringizni bitta katalogdan barcha marketpleys va ijtimoiy tarmoqlarga joylaydi, AI bilan kontent yozadi, qoldiq va buyurtmalarni bir joyda boshqaradi.</p>
+            <p className="lead">Impro AI — mahsulotlaringizni bitta katalogdan Uzum, Wildberries, Yandex, OLX va Telegramga birdan joylaydi, AI bilan kontent yozadi, qoldiq va buyurtmalarni bir joyda boshqaradi.</p>
             <div className="hero-cta">
               <a className="btn btn-primary btn-lg" href="#/signup">Bepul boshlash <Icon name="arrow" size={16} /></a>
               <a className="btn btn-dark-ghost btn-lg" href="#/demo/dashboard"><Icon name="play" size={16} /> Demoni ko‘rish</a>

@@ -83,7 +83,7 @@ export function Settings() {
       <div className="card">
         <div className="card-h"><h3>Jamoa va rollar (RBAC)</h3><small>Faol foydalanuvchi: <b>{me.name}</b> — rolni sinab ko‘rish uchun “Kirish” tugmasini bosing</small></div>
         <div className="table-wrap">
-          <table className="table">
+          <table className="table team">
             <thead><tr><th>A’zo</th><th>E-pochta</th><th>Rol</th><th /></tr></thead>
             <tbody>
               {state.members.map((m) => (
@@ -106,7 +106,7 @@ export function Settings() {
             </tbody>
           </table>
         </div>
-        <div className="row" style={{ padding: 20, borderTop: "1px solid var(--line)" }}>
+        <div className="row st-invite" style={{ padding: 20, borderTop: "1px solid var(--line)" }}>
           <input className="input" style={{ maxWidth: 220 }} placeholder="Ism" value={name} onChange={(e) => setName(e.target.value)} disabled={!team} aria-label="Ism" />
           <input className="input" style={{ maxWidth: 260 }} placeholder="email@kompaniya.uz" value={email} onChange={(e) => setEmail(e.target.value)} disabled={!team} aria-label="E-pochta" />
           <select className="select" style={{ maxWidth: 220 }} value={role} onChange={(e) => setRole(e.target.value as Role)} disabled={!team} aria-label="Rol">
@@ -205,7 +205,7 @@ function CloudTeam() {
     <div className="card">
       <div className="card-h"><h3>Jamoa va rollar (RBAC)</h3><small>Siz: <b>{cloud?.user.email}</b> · {ROLE_LABEL[me.role]}</small></div>
       <div className="table-wrap">
-        <table className="table">
+        <table className="table team">
           <thead><tr><th>A’zo</th><th>E-pochta</th><th>Rol</th><th /></tr></thead>
           <tbody>
             {data?.members.map((m) => (
@@ -238,7 +238,7 @@ function CloudTeam() {
         </table>
         {!data && <div className="empty">Yuklanmoqda…</div>}
       </div>
-      <div className="row" style={{ padding: 20, borderTop: "1px solid var(--line)" }}>
+      <div className="row st-invite" style={{ padding: 20, borderTop: "1px solid var(--line)" }}>
         <input className="input" style={{ maxWidth: 280 }} type="email" placeholder="email@kompaniya.uz" value={email} onChange={(e) => setEmail(e.target.value)} disabled={!team} aria-label="E-pochta" />
         <select className="select" style={{ maxWidth: 220 }} value={role} onChange={(e) => setRole(e.target.value as Role)} disabled={!team} aria-label="Rol">
           {(Object.keys(ROLE_LABEL) as Role[]).filter((r) => r !== "owner").map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}

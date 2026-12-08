@@ -7,7 +7,7 @@ import { toCsv } from "../../lib/importer";
 import { CHANNEL_META } from "../../lib/seed";
 import { useStore } from "../../lib/store";
 import type { ChannelId, Product } from "../../lib/types";
-import {formatSum } from "../../lib/utils";
+import { formatShort, formatSum } from "../../lib/utils";
 import { download } from "../../lib/download";
 import { ImportWizard } from "./ImportWizard";
 import { ProductEditor, emptyProduct } from "./ProductEditor";
@@ -54,6 +54,20 @@ export function Products({ query }: { query: URLSearchParams }) {
       .sort((a, b) => (sort === "name" ? a.name.localeCompare(b.name) : sort === "price" ? b.price - a.price : sort === "stock" ? a.stock - b.stock : b.updatedAt.localeCompare(a.updatedAt)));
   }, [state.products, q, cat, brand, stockF, sort, state.settings.lowStock]);
 
+  const stats = useMemo(() => {
+    let listings = 0, live = 0, value = 0;
+    for (const p of state.products) {
+      const n = Object.values(p.listings).filter((l) => l?.status === "published").length;
+      listings += n; if (n) live++;
+      value += p.stock * (p.cost || 0);
+    }
+    return {
+      total: state.products.length, brands: brands.length, listings, live, value,
+      low: state.products.filter((p) => p.stock > 0 && p.stock <= state.settings.lowStock).length,
+      out: state.products.filter((p) => p.stock === 0).length,
+    };
+  }, [state.products, state.settings.lowStock, brands.length]);
+
   const PAGE = 10;
   const [page, setPage] = useState(0);
   useEffect(() => setPage(0), [q, cat, brand, stockF, sort]);
@@ -87,8 +101,27 @@ export function Products({ query }: { query: URLSearchParams }) {
         </div>
         <div className="actions">
           <button className="btn btn-ghost" onClick={() => exportCsv(list)}><Icon name="download" size={16} /> Eksport</button>
-          <button className="btn btn-ghost" onClick={() => setImporting(true)} disabled={!can("products.edit")}><Icon name="upload" size={16} /> Excel / CSV import</button>
+          <button className="btn btn-ghost" onClick={() => setImporting(true)} disabled={!can("products.edit")}><Icon name="upload" size={16} /> <span className="hide-sm">Excel / CSV</span> Import</button>
           <button className="btn btn-primary" onClick={() => setEditing(emptyProduct(state.settings.defaultLang))} disabled={!can("products.edit")}><Icon name="plus" size={16} /> Mahsulot qo‘shish</button>
+        </div>
+      </div>
+
+      <div className="os-kpis pr-kpis">
+        <button className={`os-kpi ${!stockF ? "" : ""}`} onClick={() => setStockF("")}>
+          <small>Jami mahsulot</small><b>{stats.total}</b><em>{stats.brands} ta brend · {cats.length} ta kategoriya</em>
+          <span className="os-kpi-ic"><Icon name="box" size={17} /></span>
+        </button>
+        <button className="os-kpi" onClick={() => setStockF("")}>
+          <small>Kanallarda sotuvda</small><b>{stats.live} <i>/ {stats.total}</i></b><em>{stats.listings} ta faol e’lon</em>
+          <span className="os-kpi-ic"><Icon name="share" size={17} /></span>
+        </button>
+        <button className={`os-kpi ${stockF === "low" ? "on-f" : ""}`} onClick={() => setStockF(stockF === "low" ? "" : "low")}>
+          <small>Kam qoldiq</small><b style={{ color: stats.low ? "#b45309" : undefined }}>{stats.low}</b><em>{stats.out ? `${stats.out} tasi tugagan` : "bosib filtrlang"}</em>
+          <span className="os-kpi-ic"><Icon name="alert" size={17} /></span>
+        </button>
+        <div className="os-kpi accent">
+          <small>Ombor qiymati</small><b>{formatShort(stats.value)} <i>so‘m</i></b><em>tannarx bo‘yicha</em>
+          <span className="os-kpi-ic"><Icon name="warehouse" size={17} /></span>
         </div>
       </div>
 
@@ -99,10 +132,10 @@ export function Products({ query }: { query: URLSearchParams }) {
               <span style={{ position: "absolute", left: 12, top: 11, color: "#94a3b8" }}><Icon name="search" size={18} /></span>
               <input className="input" style={{ paddingLeft: 38 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nomi, SKU, shtrix-kod, brend" aria-label="Mahsulot qidirish" />
             </div>
-            <select className="select" style={{ width: 180 }} value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Kategoriya"><option value="">Barcha kategoriyalar</option>{cats.map((c) => <option key={c}>{c}</option>)}</select>
-            <select className="select" style={{ width: 160 }} value={brand} onChange={(e) => setBrand(e.target.value)} aria-label="Brend"><option value="">Barcha brendlar</option>{brands.map((c) => <option key={c}>{c}</option>)}</select>
-            <select className="select" style={{ width: 150 }} value={stockF} onChange={(e) => setStockF(e.target.value as typeof stockF)} aria-label="Qoldiq"><option value="">Har qanday qoldiq</option><option value="low">Kam qoldiq</option><option value="out">Tugagan</option></select>
-            <select className="select" style={{ width: 170 }} value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Saralash"><option value="updated">Oxirgi o‘zgargan</option><option value="name">Nomi (A–Z)</option><option value="price">Narx (qimmat)</option><option value="stock">Qoldiq (kam)</option></select>
+            <select className="select" style={{ width: 180 }} value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Kategoriya"><option value="">Kategoriya</option>{cats.map((c) => <option key={c}>{c}</option>)}</select>
+            <select className="select" style={{ width: 160 }} value={brand} onChange={(e) => setBrand(e.target.value)} aria-label="Brend"><option value="">Brend</option>{brands.map((c) => <option key={c}>{c}</option>)}</select>
+            <select className="select" style={{ width: 150 }} value={stockF} onChange={(e) => setStockF(e.target.value as typeof stockF)} aria-label="Qoldiq"><option value="">Qoldiq: hammasi</option><option value="low">Kam qoldiq</option><option value="out">Tugagan</option></select>
+            <select className="select" style={{ width: 170 }} value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Saralash"><option value="updated">Yangi o‘zgargan</option><option value="name">Nomi (A–Z)</option><option value="price">Narx (qimmat)</option><option value="stock">Qoldiq (kam)</option></select>
           </div>
         </div>
 
@@ -177,7 +210,7 @@ export function Products({ query }: { query: URLSearchParams }) {
             </div>
           </div>
         )}
-        <div className="row small muted" style={{ padding: "12px 20px", borderTop: "1px solid var(--line)", gap: 16 }}>
+        <div className="row small muted hide-sm" style={{ padding: "12px 20px", borderTop: "1px solid var(--line)", gap: 16 }}>
           <span>Kanal belgilari:</span>
           <span><span className="chip" style={{ background: "#3478F6" }}>WEB</span> joylangan</span>
           <span><span className="chip wait" style={{ background: "#3478F6" }}>WEB</span> jarayonda / tasdiq kutmoqda</span>

@@ -8,6 +8,8 @@ import { useStore } from "../../lib/store";
 import {formatNum, formatShort, formatSum } from "../../lib/utils";
 import { download } from "../../lib/download";
 import { productThumb } from "./Products";
+import { ChannelDot } from "../../components/ui";
+import { KpiCard, buckets } from "../../components/Kpi";
 
 export function Analytics() {
   const { state, mode } = useStore();
@@ -39,26 +41,22 @@ export function Analytics() {
     ]));
   };
 
-  const delta = (a: number, b: number) => {
-    const c = pctChange(a, b);
-    return <span className={c >= 0 ? "up" : "down"}>{c >= 0 ? "▲" : "▼"} {Math.abs(c).toFixed(1)}%</span>;
-  };
 
   return (
     <>
       <div className="page-head">
         <div><h1>Biznes tahlili</h1><p>Barcha kanallar bo‘yicha yagona hisobot{mode === "demo" ? " · namuna ma’lumotlar" : ""}</p></div>
         <div className="actions">
-          <div className="seg">{[7, 30, 90].map((n) => <button key={n} className={days === n ? "on" : ""} onClick={() => setDays(n)}>{n} kun</button>)}</div>
+          <div className="os-seg small an-seg">{[7, 30, 90].map((n) => <button key={n} className={days === n ? "on" : ""} onClick={() => setDays(n)}>{n} kun</button>)}</div>
           <button className="btn btn-ghost" onClick={exportReport}><Icon name="download" size={16} /> Hisobot (CSV)</button>
         </div>
       </div>
 
-      <div className="kpis">
-        <div className="card kpi"><div className="l">Daromad</div><div className="v">{formatShort(d.rev)} so‘m</div><div className="d">{delta(d.rev, d.prevRev)} oldingi davrga</div></div>
-        <div className="card kpi"><div className="l">Buyurtmalar · o‘rtacha chek</div><div className="v">{formatNum(d.cnt)}</div><div className="d">{delta(d.cnt, d.prevCnt)} · chek {formatShort(d.aov)} so‘m</div></div>
-        <div className="card kpi"><div className="l">Taxminiy foyda</div><div className="v">{formatShort(d.prof)} so‘m</div><div className="d">Marja {d.rev ? Math.round((d.prof / d.rev) * 100) : 0}% · tannarx asosida</div></div>
-        <div className="card kpi"><div className="l">Zaxira aylanmasi</div><div className="v">{d.turnover.toFixed(1)}×</div><div className="d">yillik · COGS / ombor qiymati</div></div>
+      <div className="db-kpis">
+        <KpiCard label="Daromad" value={formatShort(d.rev)} unit="so‘m" delta={pctChange(d.rev, d.prevRev)} spark={buckets(d.series.rev)} color="#3478f6" icon="chart" />
+        <KpiCard label="Buyurtmalar" value={formatNum(d.cnt)} unit="ta" delta={pctChange(d.cnt, d.prevCnt)} spark={buckets(d.series.cnt)} color="#8b5cf6" icon="cart" />
+        <KpiCard label="Taxminiy foyda" value={formatShort(d.prof)} unit="so‘m" color="#10b981" icon="zap" foot={<>Marja <b>{d.rev ? Math.round((d.prof / d.rev) * 100) : 0}%</b> · chek {formatShort(d.aov)} so‘m</>} />
+        <KpiCard label="Zaxira aylanmasi" value={`${d.turnover.toFixed(1)}×`} unit="yillik" color="#0ea5a4" icon="refresh" foot="COGS / ombor qiymati" />
       </div>
 
       <div className="card">
@@ -71,12 +69,14 @@ export function Analytics() {
           <div className="card-h"><h3>Kanal bo‘yicha daromad</h3><small>{days} kun</small></div>
           <div className="card-pad an-donut">
             <Donut parts={d.ch.map((c) => ({ label: c.name, value: c.value, color: CHANNEL_META[c.id].color }))} />
-            <div>
+            <div className="an-legend">
               {d.ch.map((c) => (
-                <div className="hbar-row hbar-ch" key={c.id}>
-                  <span className="row" style={{ gap: 6 }}><i style={{ width: 10, height: 10, borderRadius: 3, background: CHANNEL_META[c.id].color, display: "inline-block" }} />{c.name}</span>
-                  <div className="mini-bar"><div style={{ width: `${(c.value / chMax) * 100}%`, background: CHANNEL_META[c.id].color }} /></div>
-                  <b className="num" style={{ textAlign: "right" }}>{formatShort(c.value)}</b>
+                <div className="db-ch" key={c.id}>
+                  <ChannelDot ch={{ id: c.id }} size={28} />
+                  <div className="grow">
+                    <div className="db-ch-t"><b>{c.name}</b><span>{formatShort(c.value)}</span></div>
+                    <div className="db-meter sm"><i style={{ width: `${(c.value / chMax) * 100}%`, background: CHANNEL_META[c.id].color }} /></div>
+                  </div>
                 </div>
               ))}
             </div>
@@ -90,7 +90,24 @@ export function Analytics() {
 
       <div className="card">
         <div className="card-h"><h3>Mahsulot samaradorligi</h3><small>eng ko‘p sotilganlar · {days} kun</small></div>
-        <div className="table-wrap">
+        <div className="an-cards only-sm">
+          {d.top.map((t, i) => {
+            const perDay = t.qty / days;
+            const left = perDay ? Math.floor(t.p.stock / perDay) : Infinity;
+            return (
+              <div className="an-card" key={t.p.id}>
+                <div className="an-card-h"><span className="db-rank">{i + 1}</span><img className="thumb" src={productThumb(t.p)} alt="" /><div className="grow"><b>{t.p.name}</b><small>{t.p.brand}</small></div></div>
+                <div className="an-card-s">
+                  <div><small>Sotildi</small><b>{formatNum(t.qty)}</b></div>
+                  <div><small>Daromad</small><b>{formatShort(t.rev)}</b></div>
+                  <div><small>Foyda</small><b className="up">{formatShort(t.profit)}</b></div>
+                  <div><small>Yetadi</small><b className={left < 14 ? "warn" : ""}>{left === Infinity ? "—" : `~${left} kun`}</b></div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <div className="table-wrap hide-sm">
           <table className="table">
             <thead><tr><th>#</th><th>Mahsulot</th><th className="num">Sotildi</th><th className="num">Daromad</th><th className="num">Taxminiy foyda</th><th className="num">Qoldiq</th><th>Qoldiq yetadi</th></tr></thead>
             <tbody>
