@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 import { AreaChart } from "../../components/Charts";
 import { Icon } from "../../components/Icon";
-import { Badge, ChannelDot, LISTING_LABEL, MODE_LABEL, ORDER_LABEL, go, useToast } from "../../components/ui";
-import { makeRandomOrder } from "../../lib/actions";
+import { Badge, ChannelDot, LISTING_LABEL, ORDER_LABEL, go, useToast } from "../../components/ui";
+import { makeRandomOrder, useIsConnected } from "../../lib/actions";
 import { dailySeries, ordersInRange, pctChange, revenue } from "../../lib/metrics";
 import { orderTotal, useStore } from "../../lib/store";
 import type { ListingStatus } from "../../lib/types";
@@ -10,6 +10,7 @@ import { formatNum, formatShort, formatSum, timeAgo } from "../../lib/utils";
 
 export function Dashboard() {
   const { state, dispatch, can, base } = useStore();
+  const isConnected = useIsConnected();
   const toast = useToast();
   const m = useMemo(() => {
     const cur = ordersInRange(state.orders, 30);
@@ -50,7 +51,7 @@ export function Dashboard() {
     <>
       <div className="page-head">
         <div>
-          <h1>Dashboard</h1>
+          <h1>Bosh sahifa</h1>
           <p>{state.settings.company} · so‘nggi 30 kun</p>
         </div>
         <div className="actions">
@@ -89,17 +90,18 @@ export function Dashboard() {
         </div>
         <div className="card">
           <div className="card-h"><h3>Ulangan kanallar</h3><a className="small" style={{ color: "var(--blue-d)", fontWeight: 600 }} href={`#${base}/channels`}>Boshqarish →</a></div>
-          <div className="list">
-            {state.channels.map((c) => (
-              <div className="li" key={c.id}>
-                <ChannelDot ch={c} />
-                <div className="grow">
-                  <b>{c.name}</b>
-                  <small>{MODE_LABEL[c.mode].text}</small>
-                </div>
-                {c.mode === "planned" ? <Badge cls="b-gray">Rejada</Badge> : c.connected ? <Badge cls="b-green">Ulangan</Badge> : <Badge cls="b-gray">Ulanmagan</Badge>}
-              </div>
-            ))}
+          <div className="ch-grid">
+            {state.channels.map((c) => {
+              const on = c.mode !== "planned" && isConnected(c);
+              const n = state.products.filter((p) => p.listings[c.id]?.status === "published").length;
+              return (
+                <a className="ch-tile" key={c.id} href={`#${base}/channels`}>
+                  <ChannelDot ch={c} size={30} />
+                  <div className="grow"><b>{c.name}</b><small>{n} ta e’lon</small></div>
+                  <span className={`dot-st ${on ? "on" : ""}`} title={on ? "Ulangan" : "Ulanmagan"} />
+                </a>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -108,7 +110,7 @@ export function Dashboard() {
         <div className="card">
           <div className="card-h"><h3>So‘nggi buyurtmalar</h3><a className="small" style={{ color: "var(--blue-d)", fontWeight: 600 }} href={`#${base}/orders`}>Barchasi →</a></div>
           <div className="list">
-            {state.orders.slice(0, 6).map((o) => {
+            {state.orders.slice(0, 5).map((o) => {
               const ch = state.channels.find((c) => c.id === o.channel)!;
               return (
                 <div className="li" key={o.id}>
@@ -152,7 +154,7 @@ export function Dashboard() {
       <div className="card">
         <div className="card-h"><h3>Faollik jurnali</h3><small>so‘nggi hodisalar</small></div>
         <div className="list">
-          {state.activity.slice(0, 8).map((a) => (
+          {state.activity.slice(0, 5).map((a) => (
             <div className="li" key={a.id}>
               <span style={{ color: a.kind === "warning" ? "var(--amber)" : a.kind === "success" ? "var(--green-d)" : "var(--blue-d)" }}><Icon name={a.kind === "warning" ? "alert" : a.kind === "success" ? "check" : "bell"} /></span>
               <div className="grow">{a.text}</div>

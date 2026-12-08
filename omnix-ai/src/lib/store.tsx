@@ -54,6 +54,7 @@ type Action =
   | { type: "channel/update"; id: ChannelId; patch: Partial<Channel> }
   | { type: "channel/sync"; id: ChannelId }
   | { type: "order/create"; order: Order }
+  | { type: "order/import"; orders: Order[]; channelName: string }
   | { type: "order/status"; id: string; status: OrderStatus }
   | { type: "member/add"; member: Member }
   | { type: "member/role"; id: string; role: Role }
@@ -170,6 +171,17 @@ function reducer(state: State, a: Action): State {
       const next = { ...state, channels: state.channels.map((c) => (c.id === a.id ? { ...c, lastSync: nowIso() } : c)) };
       return log(next, `${ch?.name}: narx va qoldiq sinxronlandi`, "success");
     }
+    case "order/import": {
+      const known = new Set(state.orders.map((o) => o.externalId).filter(Boolean));
+      const fresh = a.orders.filter((o) => o.externalId && !known.has(o.externalId));
+      if (!fresh.length) return log(state, `${a.channelName}: yangi buyurtma yo‘q`, "info");
+      let next: State = { ...state, orders: [...fresh, ...state.orders].sort((x, y) => y.date.localeCompare(x.date)) };
+      for (const o of fresh) {
+        if (o.status === "cancelled") continue;
+        for (const it of o.items) next = mapProduct(next, it.productId, (p) => fitAllocations({ ...p, stock: Math.max(0, p.stock - it.qty) }));
+      }
+      return log(next, `${a.channelName}: ${fresh.length} ta buyurtma import qilindi, markaziy qoldiq yangilandi`, "success");
+    }
     case "order/create": {
       let next: State = { ...state, orders: [a.order, ...state.orders] };
       for (const it of a.order.items) {
@@ -233,7 +245,9 @@ function load(): State {
 export type Mode = "demo" | "cloud";
 
 /** Channels that have a real server-side integration in cloud mode. */
-export const REAL_API: ChannelId[] = ["telegram", "website", "facebook", "instagram"];
+export const REAL_API: ChannelId[] = ["telegram", "website", "facebook", "instagram", "uzum", "wildberries", "yandex"];
+/** Marketplaces: listings, price/stock sync and order import through seller APIs. */
+export const MARKETPLACE: ChannelId[] = ["uzum", "wildberries", "yandex"];
 
 interface Ctx {
   state: State;

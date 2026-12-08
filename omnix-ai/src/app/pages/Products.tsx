@@ -52,6 +52,13 @@ export function Products({ query }: { query: URLSearchParams }) {
       .sort((a, b) => (sort === "name" ? a.name.localeCompare(b.name) : sort === "price" ? b.price - a.price : sort === "stock" ? a.stock - b.stock : b.updatedAt.localeCompare(a.updatedAt)));
   }, [state.products, q, cat, brand, stockF, sort, state.settings.lowStock]);
 
+  const PAGE = 10;
+  const [page, setPage] = useState(0);
+  useEffect(() => setPage(0), [q, cat, brand, stockF, sort]);
+  const pages = Math.max(1, Math.ceil(list.length / PAGE));
+  const cur = Math.min(page, pages - 1);
+  const rows = list.slice(cur * PAGE, cur * PAGE + PAGE);
+
   const selected = state.products.filter((p) => sel.has(p.id));
   const allOn = list.length > 0 && list.every((p) => sel.has(p.id));
 
@@ -122,7 +129,7 @@ export function Products({ query }: { query: URLSearchParams }) {
               </tr>
             </thead>
             <tbody>
-              {list.map((p) => (
+              {rows.map((p) => (
                 <tr key={p.id}>
                   <td><input type="checkbox" aria-label={`${p.name} tanlash`} checked={sel.has(p.id)} onChange={() => setSel((s) => { const n = new Set(s); n.has(p.id) ? n.delete(p.id) : n.add(p.id); return n; })} /></td>
                   <td>
@@ -157,6 +164,16 @@ export function Products({ query }: { query: URLSearchParams }) {
           </table>
           {!list.length && <Empty text="Mos mahsulot topilmadi" action={<button className="btn btn-ghost" onClick={() => { setQ(""); setCat(""); setBrand(""); setStockF(""); }}>Filtrlarni tozalash</button>} />}
         </div>
+        {list.length > PAGE && (
+          <div className="row small" style={{ padding: "10px 20px", borderTop: "1px solid var(--line)", justifyContent: "space-between" }}>
+            <span className="muted">{cur * PAGE + 1}–{Math.min(list.length, cur * PAGE + PAGE)} / {list.length}</span>
+            <div className="row" style={{ gap: 6 }}>
+              <button className="btn btn-ghost btn-sm" disabled={cur === 0} onClick={() => setPage(cur - 1)}>← Oldingi</button>
+              <span className="muted">{cur + 1} / {pages}</span>
+              <button className="btn btn-ghost btn-sm" disabled={cur >= pages - 1} onClick={() => setPage(cur + 1)}>Keyingi →</button>
+            </div>
+          </div>
+        )}
         <div className="row small muted" style={{ padding: "12px 20px", borderTop: "1px solid var(--line)", gap: 16 }}>
           <span>Kanal belgilari:</span>
           <span><span className="chip" style={{ background: "#3478F6" }}>WEB</span> joylangan</span>

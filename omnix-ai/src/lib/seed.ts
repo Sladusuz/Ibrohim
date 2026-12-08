@@ -6,9 +6,10 @@ export const CHANNEL_META: Record<ChannelId, { short: string; color: string }> =
   telegram: { short: "TG", color: "#229ED9" },
   instagram: { short: "IG", color: "#D946EF" },
   facebook: { short: "FB", color: "#4F6BED" },
-  uzum: { short: "UZ", color: "#7C3AED" },
+  uzum: { short: "UZ", color: "#7000FF" },
   olx: { short: "OLX", color: "#0EA5A4" },
-  yandex: { short: "YM", color: "#F59E0B" },
+  yandex: { short: "YM", color: "#FC3F1D" },
+  wildberries: { short: "WB", color: "#A21CAF" },
 };
 
 export const seedChannels = (): Channel[] => [
@@ -16,9 +17,10 @@ export const seedChannels = (): Channel[] => [
   { id: "telegram", name: "Telegram", mode: "api", connected: true, markup: 0, note: "Telegram Bot API orqali kanal va botga post joylash." },
   { id: "instagram", name: "Instagram", mode: "api", connected: true, markup: 0, note: "Meta Graph API — Business yoki Creator akkaunt talab etiladi." },
   { id: "facebook", name: "Facebook", mode: "api", connected: false, markup: 0, note: "Meta Graph API — Facebook sahifa ulanishi talab etiladi." },
-  { id: "uzum", name: "Uzum Market", mode: "assisted", connected: true, markup: 12, note: "Yordamchi joylashtirish: shtrix-kod, narx va tavsif bilan tayyor paket; sotuvchi kabinetiga yuklanadi. To‘g‘ridan-to‘g‘ri API — Uzum ruxsatidan so‘ng." },
-  { id: "olx", name: "OLX", mode: "assisted", connected: true, markup: 0, note: "Yordamchi joylashtirish: tayyor matn va rasmlar paketi, e’lonni sotuvchi tasdiqlaydi. To‘liq API — rasmiy ruxsatdan so‘ng." },
-  { id: "yandex", name: "Yandex Market", mode: "planned", connected: false, markup: 10, note: "Rejalashtirilgan: Partner API kirishi va hamkor tasdig‘i talab etiladi. Hozircha eksport fayli tayyorlanadi." },
+  { id: "uzum", name: "Uzum Market", mode: "api", connected: true, markup: 12, note: "Seller OpenAPI: narx, FBS qoldiq va buyurtmalar. Kartochka Uzum kabinetida yaratiladi va shtrix-kod orqali bog‘lanadi." },
+  { id: "wildberries", name: "Wildberries", mode: "api", connected: true, markup: 15, note: "Seller API: kartochka yaratish, rasm, narx, FBS qoldiq va buyurtmalar statistikasi." },
+  { id: "yandex", name: "Yandex Market", mode: "api", connected: false, markup: 10, note: "Partner API: katalogga qo‘shish, narx, qoldiq va buyurtmalar statistikasi." },
+  { id: "olx", name: "OLX", mode: "assisted", connected: true, markup: 0, note: "Yordamchi joylashtirish: tayyor matn va rasmlar paketi, e’lonni sotuvchi tasdiqlaydi." },
 ];
 
 interface Raw {
@@ -47,7 +49,10 @@ const RAW: Raw[] = [
   { name: "Ko‘z atrofi uchun krem", brand: "Lumina Skin", category: "Yuz parvarishi", price: 98000, cost: 57000, stock: 28, volume: "15 ml", desc: "Kofeinli krem ko‘z atrofidagi shishlarni kamaytirishga yordam beradi." },
 ];
 
-const ALL_CH: ChannelId[] = ["website", "telegram", "instagram", "facebook", "uzum", "olx", "yandex"];
+const ALL_CH: ChannelId[] = ["website", "telegram", "instagram", "facebook", "uzum", "wildberries", "yandex", "olx"];
+
+/** Sample product photos: Unsplash (Unsplash License, free for commercial use), no third-party brands visible. */
+export const SAMPLE_PHOTOS = ["https://images.unsplash.com/photo-1763503839418-2b45c3d7a3c3?w=800&h=800&fit=crop&q=80&auto=format", "https://images.unsplash.com/photo-1616750819456-5cdee9b85d22?w=800&h=800&fit=crop&q=80&auto=format", "https://images.unsplash.com/photo-1623143445418-40c192fa3d11?w=800&h=800&fit=crop&q=80&auto=format", "https://images.unsplash.com/photo-1781344116880-029945a42b75?w=800&h=800&fit=crop&q=80&auto=format", "https://images.unsplash.com/photo-1626783416763-67a92e5e7266?w=800&h=800&fit=crop&q=80&auto=format", "https://images.unsplash.com/photo-1597931752949-98c74b5b159f?w=800&h=800&fit=crop&q=80&auto=format", "https://images.unsplash.com/photo-1597317628840-d3472f7aa7fc?w=800&h=800&fit=crop&q=80&auto=format", "https://images.unsplash.com/photo-1611080541599-8c6dbde6ed28?w=800&h=800&fit=crop&q=80&auto=format", "https://images.unsplash.com/photo-1737007516314-27508948ab4e?w=800&h=800&fit=crop&q=80&auto=format", "https://images.unsplash.com/photo-1718210719980-1f159546aeb2?w=800&h=800&fit=crop&q=80&auto=format", "https://images.unsplash.com/photo-1724085339140-531fe39625f7?w=800&h=800&fit=crop&q=80&auto=format", "https://images.unsplash.com/photo-1768235146463-328c98e7234d?w=800&h=800&fit=crop&q=80&auto=format"];
 
 function seedProducts(): Product[] {
   const created = new Date(Date.now() - 95 * 864e5).toISOString();
@@ -56,7 +61,7 @@ function seedProducts(): Product[] {
     const barcode = base + ean13CheckDigit(base);
     const listings: Partial<Record<ChannelId, Listing>> = {};
     const alloc = allocate(r.stock);
-    (["website", "telegram", "instagram", "uzum"] as ChannelId[]).forEach((c) => {
+    (["website", "telegram", "instagram", "uzum", "wildberries"] as ChannelId[]).forEach((c) => {
       listings[c] = { status: i % 5 === 3 && c === "uzum" ? "ready" : "published", allocated: alloc[c] ?? 0, updatedAt: created };
     });
     listings.olx = { status: i % 3 === 0 ? "manual" : "draft", allocated: 0 };
@@ -72,7 +77,7 @@ function seedProducts(): Product[] {
       stock: r.stock,
       description: r.desc,
       language: "uz",
-      images: [],
+      images: [SAMPLE_PHOTOS[i]],
       attributes: { "Hajm": r.volume, "Ishlab chiqaruvchi mamlakat": "[tasdiqlanadi]" },
       channelAttributes: {
         uzum: { "Kategoriya ID": "[Uzum kategoriyasi]", "Kafolat": "Yo‘q" },
@@ -87,11 +92,12 @@ function seedProducts(): Product[] {
 }
 
 function allocate(stock: number): Partial<Record<ChannelId, number>> {
-  const uz = Math.floor(stock * 0.4);
-  const web = Math.floor(stock * 0.25);
-  const ig = Math.floor(stock * 0.15);
-  const tg = Math.floor(stock * 0.15);
-  return { uzum: uz, website: web, instagram: ig, telegram: tg };
+  const uz = Math.floor(stock * 0.3);
+  const wb = Math.floor(stock * 0.2);
+  const web = Math.floor(stock * 0.2);
+  const ig = Math.floor(stock * 0.12);
+  const tg = Math.floor(stock * 0.12);
+  return { uzum: uz, wildberries: wb, website: web, instagram: ig, telegram: tg };
 }
 
 const NAMES = ["Dilnoza R.", "Aziz K.", "Malika T.", "Jasur N.", "Shahnoza A.", "Bekzod M.", "Nilufar S.", "Sardor U.", "Gulnora X.", "Otabek Y.", "Madina I.", "Javohir E."];
@@ -99,7 +105,7 @@ const NAMES = ["Dilnoza R.", "Aziz K.", "Malika T.", "Jasur N.", "Shahnoza A.", 
 function seedOrders(products: Product[]): Order[] {
   const rnd = seeded(20261208);
   const orders: Order[] = [];
-  const weights: [ChannelId, number][] = [["uzum", 0.38], ["website", 0.22], ["instagram", 0.18], ["telegram", 0.15], ["olx", 0.07]];
+  const weights: [ChannelId, number][] = [["uzum", 0.3], ["wildberries", 0.2], ["website", 0.18], ["instagram", 0.14], ["telegram", 0.12], ["olx", 0.06]];
   let n = 1000;
   for (let day = 89; day >= 0; day--) {
     const growth = 1 + (89 - day) / 120;
@@ -136,7 +142,7 @@ function seedOrders(products: Product[]): Order[] {
   return orders.sort((a, b) => b.date.localeCompare(a.date));
 }
 
-export const STATE_VERSION = 5;
+export const STATE_VERSION = 6;
 
 export function createSeedState(): State {
   const products = seedProducts();

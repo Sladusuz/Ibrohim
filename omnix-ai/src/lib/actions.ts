@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { REAL_API, channelPrice, useStore } from "./store";
+import { MARKETPLACE, REAL_API, channelPrice, useStore } from "./store";
 import { useToast } from "../components/ui";
 import { generate, type ContentKind } from "./ai";
 import { api } from "./api";
@@ -8,7 +8,7 @@ import { nowIso, uid } from "./utils";
 
 const NAMES = ["Dilnoza R.", "Aziz K.", "Malika T.", "Jasur N.", "Shahnoza A.", "Bekzod M.", "Nilufar S.", "Sardor U."];
 
-export { REAL_API };
+export { MARKETPLACE, REAL_API };
 
 export function makeRandomOrder(state: State, channel?: ChannelId): Order | null {
   const chans = state.channels.filter((c) => c.connected && c.mode !== "planned").map((c) => c.id);
@@ -37,6 +37,80 @@ export function useIsConnected() {
     (ch: Channel) => (mode === "cloud" && REAL_API.includes(ch.id) ? !!cloud?.connections.some((c) => c.channel === ch.id) : ch.connected),
     [mode, cloud],
   );
+}
+
+interface PubResult { productId: string; ok: boolean; detail: string; status?: "published" | "publishing" | "error" }
+
+/** Product payload for the server: what a marketplace listing needs. */
+function mpProduct(p: Product, ch: ChannelId) {
+  return {
+    id: p.id, sku: p.sku, name: p.name, brand: p.brand, category: p.category, barcode: p.barcode,
+    stock: p.listings[ch]?.allocated || p.stock, description: p.description, attributes: p.attributes,
+    images: p.images.filter((x) => x.startsWith("/api/images/")),
+    attrs: p.channelAttributes[ch] ?? {},
+  };
+}
+
+/** Marketplace price/stock sync and order import (cloud mode). */
+export function useMarketplace() {
+  const { state, dispatch } = useStore();
+  const toast = useToast();
+  const sync = useCallback(
+    async (channelId: ChannelId) => {
+      const ch = state.channels.find((c) => c.id === channelId)!;
+      const list = state.products.filter((p) => ["published", "publishing"].includes(p.listings[channelId]?.status ?? ""));
+      if (!list.length) return toast(`${ch.name}: sinxronlash uchun joylangan mahsulot yo‘q`, "info");
+      let ok = 0;
+      let firstErr = "";
+      for (let i = 0; i < list.length; i += 100) {
+        const items = list.slice(i, i + 100).map((p) => ({ productId: p.id, name: p.name, sku: p.sku, price: channelPrice(p, ch), caption: "", product: mpProduct(p, channelId) }));
+        try {
+          const r = await api<{ results: PubResult[] }>(`/api/mp/${channelId}/sync`, { body: { items } });
+          for (const res of r.results) {
+            if (res.ok) ok++;
+            else firstErr ||= res.detail;
+            dispatch({ type: "listing/set", id: res.productId, channel: channelId, patch: { status: res.status ?? (res.ok ? "published" : "error"), detail: res.detail } });
+          }
+        } catch (e) {
+          firstErr ||= e instanceof Error ? e.message : "Xato";
+        }
+      }
+      dispatch({ type: "channel/update", id: channelId, patch: { lastSync: new Date().toISOString() } });
+      if (ok) toast(`${ch.name}: ${ok} ta mahsulot narxi va qoldig‘i yangilandi`, "success");
+      if (ok < list.length) toast(`${ch.name}: ${list.length - ok} ta mahsulot yangilanmadi — ${firstErr}`, "warning");
+    },
+    [state.channels, state.products, dispatch, toast],
+  );
+
+  const importOrders = useCallback(
+    async (channelId: ChannelId) => {
+      const ch = state.channels.find((c) => c.id === channelId)!;
+      const since = new Date(Date.now() - 30 * 864e5).toISOString();
+      try {
+        const r = await api<{ orders: { externalId: string; date: string; sku?: string; barcode?: string; title?: string; qty: number; total: number; cancelled: boolean }[] }>(`/api/mp/${channelId}/orders`, { body: { since } });
+        const bySku = new Map(state.products.map((p) => [p.sku, p]));
+        const byBarcode = new Map(state.products.filter((p) => p.barcode).map((p) => [p.barcode, p]));
+        let unmatched = 0;
+        let number = Math.max(1000, ...state.orders.map((o) => o.number));
+        const orders: Order[] = [];
+        for (const o of r.orders) {
+          const p = (o.sku && bySku.get(o.sku)) || (o.barcode && byBarcode.get(o.barcode));
+          if (!p) { unmatched++; continue; }
+          orders.push({
+            id: uid("o"), number: ++number, date: o.date, channel: channelId, customer: `${ch.name} xaridori`, phone: "—",
+            items: [{ productId: p.id, qty: o.qty, price: o.qty ? Math.round(o.total / o.qty) : o.total }],
+            status: o.cancelled ? "cancelled" : "delivered", externalId: o.externalId,
+          });
+        }
+        dispatch({ type: "order/import", orders, channelName: ch.name });
+        toast(`${ch.name}: ${r.orders.length} ta yozuv olindi${unmatched ? `, ${unmatched} tasi katalogdagi SKU/shtrix-kodga mos kelmadi` : ""}`, unmatched ? "warning" : "success");
+      } catch (e) {
+        toast(e instanceof Error ? e.message : "Buyurtmalarni olib bo‘lmadi", "warning");
+      }
+    },
+    [state.channels, state.products, state.orders, dispatch, toast],
+  );
+  return { sync, importOrders };
 }
 
 const CAPTION_KIND: Record<string, ContentKind> = { telegram: "telegram", instagram: "instagram", facebook: "instagram", website: "marketplace" };
@@ -71,7 +145,8 @@ export function usePublish() {
         const missing: string[] = [];
         if (!p.name) missing.push("nom");
         if (!p.price) missing.push("narx");
-        if (channelId === "uzum" && !p.barcode) missing.push("shtrix-kod");
+        if ((channelId === "uzum" || channelId === "wildberries") && !p.barcode) missing.push("shtrix-kod");
+        if (!p.sku) missing.push("SKU");
         if (channelId === "instagram" && mode === "cloud" && !p.images.some((i) => i.startsWith("/api/images/"))) missing.push("rasm");
         if (missing.length) dispatch({ type: "listing/set", id: p.id, channel: channelId, patch: { status: "error", detail: `Yetishmaydi: ${missing.join(", ")}` } });
         else valid.push(p);
@@ -104,8 +179,9 @@ export function usePublish() {
 
       let ok = 0;
       let firstErr = "";
-      for (let i = 0; i < valid.length; i += 10) {
-        const batch = valid.slice(i, i + 10);
+      const step = MARKETPLACE.includes(channelId) ? 50 : 10;
+      for (let i = 0; i < valid.length; i += step) {
+        const batch = valid.slice(i, i + step);
         const items = batch.map((p) => {
           const price = channelPrice(p, ch);
           const image = p.images.find((x) => x.startsWith("/api/images/")) ?? p.images.find((x) => x.startsWith("data:"));
@@ -116,15 +192,15 @@ export function usePublish() {
             price,
             caption: captionFor(p, channelId, state.settings.defaultLang, price),
             image,
-            product: { id: p.id, sku: p.sku, name: p.name, brand: p.brand, category: p.category, barcode: p.barcode, price, stock: p.listings[channelId]?.allocated ?? p.stock, description: p.description, attributes: p.attributes },
+            product: mpProduct(p, channelId),
           };
         });
         try {
-          const r = await api<{ results: { productId: string; ok: boolean; detail: string }[] }>("/api/publish", { body: { channel: channelId, items } });
+          const r = await api<{ results: PubResult[] }>("/api/publish", { body: { channel: channelId, items } });
           for (const res of r.results) {
             if (res.ok) ok++;
             else firstErr ||= res.detail;
-            dispatch({ type: "listing/set", id: res.productId, channel: channelId, patch: { status: res.ok ? "published" : "error", detail: res.detail } });
+            dispatch({ type: "listing/set", id: res.productId, channel: channelId, patch: { status: res.status ?? (res.ok ? "published" : "error"), detail: res.detail } });
           }
         } catch (e) {
           const msg = e instanceof Error ? e.message : "Tarmoq xatosi";

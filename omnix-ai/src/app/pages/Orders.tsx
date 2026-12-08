@@ -8,7 +8,7 @@ import type { ChannelId, Order, OrderItem, OrderStatus } from "../../lib/types";
 import {formatDate, formatSum, nowIso, uid } from "../../lib/utils";
 import { download } from "../../lib/download";
 
-const PAGE = 25;
+const PAGE = 12;
 
 export function Orders() {
   const { state, dispatch, can } = useStore();

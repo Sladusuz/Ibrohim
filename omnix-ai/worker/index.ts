@@ -161,7 +161,7 @@ async function rateLimit(env: Env, key: string, limit: number, windowMs: number)
 /** Sample workspace for a real account: nothing is marked as published, since nothing was really sent. */
 function sampleCloudState(userId: string): State {
   const s = createSeedState();
-  const REAL = ["telegram", "website", "facebook", "instagram"];
+  const REAL = ["telegram", "website", "facebook", "instagram", "uzum", "wildberries", "yandex"];
   return {
     ...s,
     members: [],

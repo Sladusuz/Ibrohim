@@ -84,9 +84,25 @@ export function Modal({ title, onClose, children, footer, size }: { title: strin
 }
 
 /* ---------- Channel visuals ---------- */
+/** Channel mark: brand colour + recognisable glyph. Not official logo artwork. */
+const MARKS: Record<string, { bg: string; fg?: string; glyph: (n: number) => ReactNode }> = {
+  website: { bg: "linear-gradient(135deg,#3478F6,#1d5fd8)", glyph: (n) => <svg width={n * 0.52} height={n * 0.52} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></svg> },
+  telegram: { bg: "linear-gradient(135deg,#37AEE2,#1E96C8)", glyph: (n) => <svg width={n * 0.56} height={n * 0.56} viewBox="0 0 24 24"><path fill="#fff" d="M21.5 4.2 2.9 11.4c-1.3.5-1.2 1.3-.2 1.6l4.8 1.5 1.8 5.6c.2.7.4.9.9.9.4 0 .6-.2.9-.4l2.3-2.2 4.7 3.5c.9.5 1.5.2 1.7-.8l3.1-14.6c.3-1.3-.5-1.9-1.4-1.5zM8.4 14.2l9.8-6.2c.5-.3.9-.1.5.2l-8.1 7.3-.3 3.4-1.9-4.7z" /></svg> },
+  instagram: { bg: "radial-gradient(circle at 30% 107%,#fdf497 0%,#fd5949 45%,#d6249f 60%,#285AEB 90%)", glyph: (n) => <svg width={n * 0.56} height={n * 0.56} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1" fill="#fff" stroke="none" /></svg> },
+  facebook: { bg: "#1877F2", glyph: (n) => <span style={{ fontFamily: "Arial, sans-serif", fontWeight: 900, fontSize: n * 0.62, lineHeight: 1, transform: "translateY(4%)" }}>f</span> },
+  uzum: { bg: "#7000FF", glyph: (n) => <span style={{ fontWeight: 800, fontSize: n * 0.3, letterSpacing: "-0.02em" }}>uzum</span> },
+  wildberries: { bg: "linear-gradient(135deg,#CB11AB,#481173)", glyph: (n) => <span style={{ fontWeight: 900, fontSize: n * 0.36 }}>WB</span> },
+  yandex: { bg: "#FFCC00", fg: "#000", glyph: (n) => <span style={{ fontWeight: 900, fontSize: n * 0.3 }}>Я.M</span> },
+  olx: { bg: "#002F34", fg: "#23E5DB", glyph: (n) => <span style={{ fontWeight: 900, fontSize: n * 0.3 }}>OLX</span> },
+};
+
 export function ChannelDot({ ch, size = 34 }: { ch: Pick<Channel, "id">; size?: number }) {
-  const m = CHANNEL_META[ch.id];
-  return <span className="ch-dot" style={{ background: m.color, width: size, height: size, fontSize: size < 30 ? 9 : 11 }}>{m.short}</span>;
+  const m = MARKS[ch.id] ?? { bg: CHANNEL_META[ch.id]?.color ?? "#64748b", glyph: () => CHANNEL_META[ch.id]?.short };
+  return (
+    <span className="ch-dot" title={ch.id} style={{ background: m.bg, color: m.fg ?? "#fff", width: size, height: size, borderRadius: Math.round(size * 0.28) }}>
+      {m.glyph(size)}
+    </span>
+  );
 }
 
 export const MODE_LABEL = {

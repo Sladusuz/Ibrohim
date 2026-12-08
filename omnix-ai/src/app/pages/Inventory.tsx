@@ -79,8 +79,8 @@ export function Inventory() {
         </div>
         <div className="table-wrap">
           {view === "stock" ? (
-            <table className="table">
-              <thead><tr><th>Mahsulot</th><th className="num">Ombor</th>{chans.map((c) => <th key={c.id} className="num">{c.name}</th>)}<th className="num">Bo‘sh</th><th /></tr></thead>
+            <table className="table tight">
+              <thead><tr><th>Mahsulot</th><th className="num">Ombor</th>{chans.map((c) => <th key={c.id} className="num" title={c.name}><span style={{ display: "inline-flex" }}><ChannelDot ch={c} size={22} /></span></th>)}<th className="num">Bo‘sh</th><th /></tr></thead>
               <tbody>
                 {list.map((p) => (
                   <tr key={p.id}>
@@ -105,8 +105,8 @@ export function Inventory() {
               </tbody>
             </table>
           ) : (
-            <table className="table">
-              <thead><tr><th>Mahsulot</th><th className="num">Tannarx</th><th className="num">Asosiy narx</th>{state.channels.filter((c) => c.mode !== "planned").map((c) => <th key={c.id} className="num">{c.name}{c.markup ? ` (+${c.markup}%)` : ""}</th>)}<th className="num">Marja</th></tr></thead>
+            <table className="table tight">
+              <thead><tr><th>Mahsulot</th><th className="num">Tannarx</th><th className="num">Asosiy narx</th>{state.channels.filter((c) => c.mode !== "planned").map((c) => <th key={c.id} className="num" title={c.name}><span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><ChannelDot ch={c} size={22} />{c.markup ? `+${c.markup}%` : ""}</span></th>)}<th className="num">Marja</th></tr></thead>
               <tbody>
                 {list.map((p) => (
                   <tr key={p.id}>

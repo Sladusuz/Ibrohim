@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Icon } from "../../components/Icon";
 import { Badge, ChannelDot, LISTING_LABEL, MODE_LABEL, Modal, useToast } from "../../components/ui";
-import { REAL_API, useIsConnected, usePublish } from "../../lib/actions";
+import { MARKETPLACE, REAL_API, makeRandomOrder, useIsConnected, useMarketplace, usePublish } from "../../lib/actions";
 import { api } from "../../lib/api";
 import { generate } from "../../lib/ai";
 import { toCsv } from "../../lib/importer";
@@ -16,12 +16,14 @@ export function Channels() {
   const toast = useToast();
   const publish = usePublish();
   const isConnected = useIsConnected();
+  const mp = useMarketplace();
   const [busy, setBusy] = useState(false);
   const [active, setActive] = useState<ChannelId>("telegram");
   const [connecting, setConnecting] = useState<Channel | null>(null);
   const ch = state.channels.find((c) => c.id === active)!;
   const items = state.products.filter((p) => p.listings[active]);
   const manage = can("channels.manage");
+  const isMp = MARKETPLACE.includes(active);
   const real = mode === "cloud" && REAL_API.includes(ch.id);
   const conn = real ? cloud?.connections.find((c) => c.channel === ch.id) : undefined;
   const connected = isConnected(ch);
@@ -39,8 +41,23 @@ export function Channels() {
     }
   };
 
+  const importOrders = async () => {
+    if (mode !== "cloud") {
+      const o = makeRandomOrder(state, active);
+      if (o) dispatch({ type: "order/create", order: o });
+      return toast(`${ch.name}: demo buyurtma qo‘shildi (haqiqiy hisobda buyurtmalar API orqali olinadi)`, "info");
+    }
+    setBusy(true);
+    await mp.importOrders(active);
+    setBusy(false);
+  };
+
   const sync = async () => {
-    if (real && ch.id === "website") {
+    if (real && isMp) {
+      setBusy(true);
+      await mp.sync(active);
+      setBusy(false);
+    } else if (real && ch.id === "website") {
       const live = items.filter((p) => p.listings[active]!.status === "published");
       if (!live.length) return toast("Sinxronlash uchun joylangan mahsulot yo‘q", "info");
       setBusy(true);
@@ -85,17 +102,18 @@ export function Channels() {
         <div className="notice info"><Icon name="shield" /><span><b>Haqiqiy integratsiyalar:</b> Telegram, veb-sayt (webhook), Facebook va Instagram — o‘z kalitlaringiz bilan, serverda shifrlangan holda. Uzum, OLX — yordamchi paket; Yandex Market — rasmiy ruxsatdan so‘ng.</span></div>
       )}
 
-      <div className="grid-4" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))", gap: 16 }}>
+      <div className="ch-grid ch-grid-4">
         {state.channels.map((c) => {
           const n = state.products.filter((p) => p.listings[c.id]?.status === "published").length;
+          const on = c.mode !== "planned" && isConnected(c);
           return (
-            <button key={c.id} className="mode-card" style={{ textAlign: "left", cursor: "pointer", outline: active === c.id ? "2px solid var(--blue)" : undefined }} onClick={() => setActive(c.id)}>
-              <div className="row" style={{ justifyContent: "space-between", width: "100%" }}>
-                <div className="row"><ChannelDot ch={c} /><b>{c.name}</b></div>
-                {c.mode === "planned" ? <Badge cls="b-gray">Rejada</Badge> : isConnected(c) ? <Badge cls="b-green">Ulangan</Badge> : <Badge cls="b-gray">Ulanmagan</Badge>}
+            <button key={c.id} className={`ch-tile ${active === c.id ? "sel" : ""}`} onClick={() => setActive(c.id)}>
+              <ChannelDot ch={c} size={34} />
+              <div className="grow" style={{ textAlign: "left" }}>
+                <b>{c.name}</b>
+                <small>{on ? "Ulangan" : c.mode === "planned" ? "Rejada" : "Ulanmagan"} · {n} ta e’lon</small>
               </div>
-              <Badge cls={MODE_LABEL[c.mode].cls} plain>{MODE_LABEL[c.mode].text}</Badge>
-              <span className="small muted">{n} ta joylangan · {c.lastSync ? `sinxron: ${timeAgo(c.lastSync)}` : "sinxronlanmagan"}</span>
+              <span className={`dot-st ${on ? "on" : ""}`} />
             </button>
           );
         })}
@@ -107,7 +125,8 @@ export function Channels() {
           <div className="actions">
             {ch.mode !== "planned" && (connected ? (
               <>
-                <button className="btn btn-ghost btn-sm" disabled={!manage || busy} onClick={sync}><Icon name="refresh" size={14} /> Sinxronlash</button>
+                <button className="btn btn-ghost btn-sm" disabled={!manage || busy} onClick={sync}><Icon name="refresh" size={14} /> {isMp ? "Narx va qoldiqni sinxronlash" : "Sinxronlash"}</button>
+                {isMp && <button className="btn btn-ghost btn-sm" disabled={!manage || busy} onClick={importOrders}><Icon name="cart" size={14} /> Buyurtmalarni olish</button>}
                 {real && <button className="btn btn-ghost btn-sm" disabled={!manage} onClick={() => setConnecting(ch)}>Kalitni yangilash</button>}
                 <button className="btn btn-danger btn-sm" disabled={!manage} onClick={disconnect}>Uzish</button>
               </>
@@ -161,6 +180,19 @@ export function Channels() {
 }
 
 const FIELDS: Record<string, { key: string; label: string; hint?: string; secret?: boolean; placeholder?: string }[]> = {
+  uzum: [
+    { key: "token", label: "API kalit", secret: true, hint: "seller.uzum.uz → Sozlamalar → API kalitlar. Kalit Authorization sarlavhasida yuboriladi." },
+    { key: "shopId", label: "Do‘kon ID (ixtiyoriy)", placeholder: "bo‘sh qoldirilsa — birinchi do‘kon", hint: "Bir nechta do‘koningiz bo‘lsa, kerakli do‘kon ID sini kiriting." },
+  ],
+  wildberries: [
+    { key: "token", label: "API token", secret: true, hint: "seller.wildberries.ru → Profil → Integratsiya API. Kontent, Narxlar, Marketplace va Statistika kategoriyalarini belgilang." },
+    { key: "warehouseId", label: "FBS ombor ID (ixtiyoriy)", placeholder: "bo‘sh qoldirilsa — birinchi ombor", hint: "Qoldiq shu omborga yuboriladi." },
+  ],
+  yandex: [
+    { key: "token", label: "API-Key", secret: true, hint: "partner.market.yandex.ru → Sozlamalar → API va modullar → API-Key. “Katalog”, “Narxlar”, “Qoldiqlar”, “Buyurtmalar” ruxsatlari." },
+    { key: "campaignId", label: "Kampaniya (do‘kon) ID (ixtiyoriy)", placeholder: "bo‘sh qoldirilsa — birinchi do‘kon" },
+    { key: "currency", label: "Valyuta", placeholder: "UZS yoki RUR", hint: "Kabinetingizdagi narx valyutasi (standart: UZS)." },
+  ],
   telegram: [
     { key: "botToken", label: "Bot token", secret: true, placeholder: "123456789:AA…", hint: "@BotFather → /newbot orqali oling. Botni kanalingizga administrator qilib qo‘shing." },
     { key: "chatId", label: "Kanal yoki chat", placeholder: "@kanal_nomi yoki -100…", hint: "Ochiq kanal uchun @username, yopiq kanal uchun -100 bilan boshlanuvchi ID." },
@@ -190,7 +222,7 @@ function ConnectDialog({ ch, onClose }: { ch: Channel; onClose: () => void }) {
 
   const connect = async () => {
     setErr("");
-    for (const f of fields) if (!(vals[f.key] ?? "").trim()) return setErr(`“${f.label}” maydonini to‘ldiring`);
+    for (const f of fields) if (!/ixtiyoriy|Valyuta/.test(f.label) && !(vals[f.key] ?? "").trim()) return setErr(`“${f.label}” maydonini to‘ldiring`);
     setChecking(true);
     if (!real) {
       setTimeout(() => {
@@ -201,7 +233,7 @@ function ConnectDialog({ ch, onClose }: { ch: Channel; onClose: () => void }) {
       return;
     }
     try {
-      const credentials = Object.fromEntries(fields.map((f) => [f.key, vals[f.key].trim()]));
+      const credentials = Object.fromEntries(fields.map((f) => [f.key, (vals[f.key] ?? "").trim()]).filter(([, v]) => v));
       const r = await api<{ account?: string; target?: string }>(`/api/channels/${ch.id}`, { body: { credentials } });
       await cloud?.refreshConnections();
       dispatch({ type: "log", text: `${ch.name} ulandi: ${r.account ?? ""}`, kind: "success" });

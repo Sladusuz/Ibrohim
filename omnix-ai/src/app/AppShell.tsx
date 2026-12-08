@@ -4,14 +4,14 @@ import { Logo, go } from "../components/ui";
 import { ROLE_LABEL, useStore } from "../lib/store";
 
 export const NAV = [
-  { path: "dashboard", label: "Dashboard", icon: "home" },
-  { path: "products", label: "Products", sub: "Mahsulotlar", icon: "box" },
+  { path: "dashboard", label: "Bosh sahifa", sub: "Dashboard", icon: "home" },
+  { path: "products", label: "Mahsulotlar", sub: "Products", icon: "box" },
   { path: "studio", label: "AI Studio", sub: "AI kontent", icon: "sparkles" },
-  { path: "channels", label: "Channels", sub: "Kanallar", icon: "share" },
-  { path: "orders", label: "Orders", sub: "Buyurtmalar", icon: "cart" },
-  { path: "inventory", label: "Inventory", sub: "Ombor", icon: "warehouse" },
-  { path: "analytics", label: "Analytics", sub: "Tahlil", icon: "chart" },
-  { path: "settings", label: "Settings", sub: "Sozlamalar", icon: "settings" },
+  { path: "channels", label: "Kanallar", sub: "Channels", icon: "share" },
+  { path: "orders", label: "Buyurtmalar", sub: "Orders", icon: "cart" },
+  { path: "inventory", label: "Ombor", sub: "Inventory", icon: "warehouse" },
+  { path: "analytics", label: "Tahlil", sub: "Analytics", icon: "chart" },
+  { path: "settings", label: "Sozlamalar", sub: "Settings", icon: "settings" },
 ];
 
 export function AppShell({ page, children }: { page: string; children: ReactNode }) {

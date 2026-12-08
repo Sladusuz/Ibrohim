@@ -2,18 +2,19 @@ import { useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { ChannelDot, Modal, useToast } from "../../components/ui";
 import { fileToDataUrl } from "../../lib/image";
-import { persistImage } from "../../lib/api";
+import { api, persistImage } from "../../lib/api";
 import { useStore } from "../../lib/store";
 import type { ChannelId, Lang, Product } from "../../lib/types";
 import { isValidEan13, nowIso, uid } from "../../lib/utils";
 
 const CHANNEL_ATTR_HINTS: Partial<Record<ChannelId, string[]>> = {
-  uzum: ["Kategoriya ID", "Kafolat", "O‘lcham jadvali"],
+  uzum: ["Kafolat"],
+  wildberries: ["subjectID"],
   instagram: ["Hashteglar", "Mahsulot tegi"],
   telegram: ["Kanal", "Tugma matni"],
   website: ["URL slug", "Meta sarlavha"],
   olx: ["Rubrika", "Holati"],
-  yandex: ["Kategoriya", "Model"],
+  yandex: ["category", "marketCategoryId"],
   facebook: ["Katalog ID"],
 };
 
@@ -183,6 +184,9 @@ export function ProductEditor({ initial, onClose }: { initial: Product; onClose:
             <div className="seg" style={{ marginBottom: 12, flexWrap: "wrap" }}>
               {state.channels.map((c) => <button key={c.id} className={attrCh === c.id ? "on" : ""} onClick={() => setAttrCh(c.id)}>{c.name}</button>)}
             </div>
+            {attrCh === "wildberries" && <WbSubjectPicker value={p.channelAttributes.wildberries?.subjectID ?? ""} onPick={(id) => set("channelAttributes", { ...p.channelAttributes, wildberries: { ...(p.channelAttributes.wildberries ?? {}), subjectID: id } })} />}
+            {attrCh === "yandex" && <p className="muted small" style={{ marginBottom: 10 }}><b>category</b> — kategoriya nomi (masalan, “Кремы для лица”); Yandex uni o‘zi aniqlaydi. Aniq ID ma’lum bo‘lsa — <b>marketCategoryId</b>.</p>}
+            {attrCh === "uzum" && <p className="muted small" style={{ marginBottom: 10 }}>Uzum’da karta kabinetda yaratiladi; OMNIX uni <b>shtrix-kod</b> orqali topadi va narx/qoldiqni boshqaradi.</p>}
             {kv(p.channelAttributes[attrCh] ?? {}, (o) => set("channelAttributes", { ...p.channelAttributes, [attrCh]: o }), CHANNEL_ATTR_HINTS[attrCh])}
           </div>
         </div>
@@ -209,5 +213,45 @@ export function ProductEditor({ initial, onClose }: { initial: Product; onClose:
         </div>
       )}
     </Modal>
+  );
+}
+
+function WbSubjectPicker({ value, onPick }: { value: string; onPick: (id: string) => void }) {
+  const { mode, cloud } = useStore();
+  const [q, setQ] = useState("");
+  const [list, setList] = useState<{ id: number; name: string; parent: string }[]>([]);
+  const [msg, setMsg] = useState("");
+  const connected = mode === "cloud" && cloud?.connections.some((c) => c.channel === "wildberries");
+  const search = async () => {
+    if (q.trim().length < 2) return;
+    setMsg("Qidirilmoqda…");
+    try {
+      const r = await api<{ subjects: { id: number; name: string; parent: string }[] }>(`/api/mp/wildberries/subjects?q=${encodeURIComponent(q.trim())}`);
+      setList(r.subjects);
+      setMsg(r.subjects.length ? "" : "Topilmadi — boshqa so‘z bilan (ruscha) qidiring");
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Xato");
+    }
+  };
+  return (
+    <div className="col" style={{ marginBottom: 12, gap: 8 }}>
+      <p className="muted small">Wildberries kartasi uchun <b>predmet (subjectID)</b> majburiy.{value ? <> Tanlangan: <b>{value}</b></> : null}</p>
+      {connected ? (
+        <>
+          <div className="row" style={{ flexWrap: "nowrap" }}>
+            <input className="input" placeholder="Masalan: Крем для лица" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), search())} aria-label="WB predmet qidirish" />
+            <button className="btn btn-ghost btn-sm" type="button" onClick={search}>Qidirish</button>
+          </div>
+          {msg && <small className="muted">{msg}</small>}
+          {list.length > 0 && (
+            <div className="row" style={{ gap: 6 }}>
+              {list.slice(0, 12).map((x) => <button key={x.id} type="button" className={`btn btn-sm ${String(x.id) === value ? "btn-primary" : "btn-ghost"}`} onClick={() => onPick(String(x.id))}>{x.name} <small className="muted">· {x.parent}</small></button>)}
+            </div>
+          )}
+        </>
+      ) : (
+        <small className="muted">Wildberries ulanganidan so‘ng bu yerda WB kategoriyalarini qidirib tanlash mumkin. Hozircha ID ni qo‘lda kiriting.</small>
+      )}
+    </div>
   );
 }

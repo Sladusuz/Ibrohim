@@ -5,7 +5,8 @@ export type ChannelId =
   | "facebook"
   | "uzum"
   | "olx"
-  | "yandex";
+  | "yandex"
+  | "wildberries";
 
 /** api = to‘liq API avtomatlashtirish, assisted = yordamchi joylashtirish, planned = hamkor ruxsati kerak */
 export type IntegrationMode = "api" | "assisted" | "planned";
@@ -71,6 +72,8 @@ export interface Order {
   phone: string;
   items: OrderItem[];
   status: OrderStatus;
+  /** Marketplace order id, when imported from a seller API. */
+  externalId?: string;
 }
 
 export type Role = "owner" | "admin" | "manager" | "content" | "viewer";

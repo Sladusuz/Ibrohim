@@ -26,10 +26,18 @@ AI kontent, kanallarga joylash, ombor, buyurtmalar va tahlil.
 | Veb-sayt | `product.upsert` JSON webhook, `x-omnix-signature: sha256=<HMAC>` imzo bilan |
 | Facebook sahifa | Graph API: `/photos` yoki `/feed` (Page access token kerak) |
 | Instagram Business | Graph API: `/media` → `/media_publish` (rasm majburiy) |
-| Uzum Market, OLX | Yordamchi: tayyor CSV paket, qo‘lda yuklanadi |
-| Yandex Market | Rejada: Partner API ruxsatidan so‘ng; hozircha eksport |
+| Wildberries | Seller API: token tekshiruvi, kartochka yaratish (`content/v2/cards/upload`, `subjectID` kerak), rasm, narx, qoldiq (`chrtId`), buyurtmalar importi |
+| Yandex Market | Partner API (`Api-Key`): kampaniya aniqlanadi, `offer-mappings/update`, narx (v3), qoldiq (v4), buyurtmalar statistikasi |
+| Uzum Market | Seller Open API: do‘kon tekshiruvi, shtrix-kod bo‘yicha narx va FBS qoldiq sinxronlash, moliya buyurtmalari importi. **Kartochka yaratish Open API’da yo‘q** — yangi mahsulot seller kabinetida bir marta yaratiladi |
+| OLX | Yordamchi: tayyor CSV paket, qo‘lda yuklanadi |
 | Jamoa (RBAC) | Egasi / Admin / Menejer / Kontent / Ko‘ruvchi; e-pochta orqali taklif |
 | ERP webhook | Test hodisasi haqiqiy POST yuboradi |
+
+Marketpleys integratsiyalari rasmiy OpenAPI spetsifikatsiyalari asosida yozilgan va soxta token bilan
+haqiqiy API’larga tekshirilgan (401/403 to‘g‘ri qaytadi). Haqiqiy sotuvchi hisobi bilan sinov hali
+o‘tkazilmagan — birinchi ulanishda natijani tekshiring.
+
+Demo rasmlari: Unsplash (bepul litsenziya). Kanal belgilari — rasmiy logotip emas, brend rangidagi belgi.
 
 Kanal kalitlari serverda AES-GCM bilan shifrlanadi va brauzerga qaytarilmaydi.
 Tashqi manzillarga so‘rovlar faqat ochiq HTTPS manzillarga ruxsat etiladi (SSRF himoyasi).
