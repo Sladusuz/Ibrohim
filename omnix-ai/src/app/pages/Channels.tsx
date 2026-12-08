@@ -1,23 +1,62 @@
 import { useState } from "react";
 import { Icon } from "../../components/Icon";
 import { Badge, ChannelDot, LISTING_LABEL, MODE_LABEL, Modal, useToast } from "../../components/ui";
-import { usePublish } from "../../lib/actions";
+import { REAL_API, useIsConnected, usePublish } from "../../lib/actions";
+import { api } from "../../lib/api";
 import { generate } from "../../lib/ai";
 import { toCsv } from "../../lib/importer";
 import { channelPrice, useStore } from "../../lib/store";
 import type { Channel, ChannelId } from "../../lib/types";
-import { download, formatSum, timeAgo } from "../../lib/utils";
+import { formatSum, timeAgo } from "../../lib/utils";
+import { download } from "../../lib/download";
 import { productThumb } from "./Products";
 
 export function Channels() {
-  const { state, dispatch, can } = useStore();
+  const { state, dispatch, can, mode, cloud } = useStore();
   const toast = useToast();
   const publish = usePublish();
+  const isConnected = useIsConnected();
+  const [busy, setBusy] = useState(false);
   const [active, setActive] = useState<ChannelId>("telegram");
   const [connecting, setConnecting] = useState<Channel | null>(null);
   const ch = state.channels.find((c) => c.id === active)!;
   const items = state.products.filter((p) => p.listings[active]);
   const manage = can("channels.manage");
+  const real = mode === "cloud" && REAL_API.includes(ch.id);
+  const conn = real ? cloud?.connections.find((c) => c.channel === ch.id) : undefined;
+  const connected = isConnected(ch);
+  const pending = items.filter((p) => ["draft", "error", "ready"].includes(p.listings[active]!.status));
+
+  const disconnect = async () => {
+    if (!real) return dispatch({ type: "channel/update", id: ch.id, patch: { connected: false } });
+    if (!confirm(`${ch.name} ulanishini o‘chirasizmi? Saqlangan kalit o‘chiriladi.`)) return;
+    try {
+      await api(`/api/channels/${ch.id}/disconnect`, { body: {} });
+      await cloud?.refreshConnections();
+      toast(`${ch.name} uzildi, kalit o‘chirildi`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Xato", "warning");
+    }
+  };
+
+  const sync = async () => {
+    if (real && ch.id === "website") {
+      const live = items.filter((p) => p.listings[active]!.status === "published");
+      if (!live.length) return toast("Sinxronlash uchun joylangan mahsulot yo‘q", "info");
+      setBusy(true);
+      await publish(live, active);
+      setBusy(false);
+    } else {
+      dispatch({ type: "channel/sync", id: ch.id });
+      toast(`${ch.name}: kanal narxlari va ajratilgan qoldiq qayta hisoblandi`);
+    }
+  };
+
+  const publishAll = async () => {
+    setBusy(true);
+    await publish(pending, active);
+    setBusy(false);
+  };
 
   const exportPackage = () => {
     const rows = items.map((p) => {
@@ -40,7 +79,11 @@ export function Channels() {
         </div>
       </div>
 
-      <div className="notice light"><Icon name="alert" /><span>Demo rejim: ulanish va joylash simulyatsiya qilinadi, haqiqiy platformalarga hech narsa yuborilmaydi. Haqiqiy integratsiyalar MVP yo‘l xaritasi bo‘yicha ishlab chiqiladi.</span></div>
+      {mode === "demo" ? (
+        <div className="notice light"><Icon name="alert" /><span>Demo rejim: ulanish va joylash simulyatsiya qilinadi, hech narsa yuborilmaydi. Telegram, veb-sayt, Facebook va Instagram’ga haqiqiy joylash uchun <a href="#/signup" style={{ fontWeight: 600, textDecoration: "underline" }}>bepul hisob yarating</a>.</span></div>
+      ) : (
+        <div className="notice info"><Icon name="shield" /><span><b>Haqiqiy integratsiyalar:</b> Telegram, veb-sayt (webhook), Facebook va Instagram — o‘z kalitlaringiz bilan, serverda shifrlangan holda. Uzum, OLX — yordamchi paket; Yandex Market — rasmiy ruxsatdan so‘ng.</span></div>
+      )}
 
       <div className="grid-4" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))", gap: 16 }}>
         {state.channels.map((c) => {
@@ -49,7 +92,7 @@ export function Channels() {
             <button key={c.id} className="mode-card" style={{ textAlign: "left", cursor: "pointer", outline: active === c.id ? "2px solid var(--blue)" : undefined }} onClick={() => setActive(c.id)}>
               <div className="row" style={{ justifyContent: "space-between", width: "100%" }}>
                 <div className="row"><ChannelDot ch={c} /><b>{c.name}</b></div>
-                {c.mode === "planned" ? <Badge cls="b-gray">Rejada</Badge> : c.connected ? <Badge cls="b-green">Ulangan</Badge> : <Badge cls="b-gray">Ulanmagan</Badge>}
+                {c.mode === "planned" ? <Badge cls="b-gray">Rejada</Badge> : isConnected(c) ? <Badge cls="b-green">Ulangan</Badge> : <Badge cls="b-gray">Ulanmagan</Badge>}
               </div>
               <Badge cls={MODE_LABEL[c.mode].cls} plain>{MODE_LABEL[c.mode].text}</Badge>
               <span className="small muted">{n} ta joylangan · {c.lastSync ? `sinxron: ${timeAgo(c.lastSync)}` : "sinxronlanmagan"}</span>
@@ -60,19 +103,20 @@ export function Channels() {
 
       <div className="card">
         <div className="card-h" style={{ flexWrap: "wrap" }}>
-          <div className="row"><ChannelDot ch={ch} /><div><h3>{ch.name}</h3><small>{ch.note}</small></div></div>
+          <div className="row" style={{ flexWrap: "nowrap" }}><ChannelDot ch={ch} /><div><h3>{ch.name}</h3><small>{ch.note}</small>{conn && <small style={{ display: "block", color: "var(--green-d, #059669)" }}>Ulangan: {conn.account}{conn.target ? ` → ${conn.target}` : ""}</small>}</div></div>
           <div className="actions">
-            {ch.mode !== "planned" && (ch.connected ? (
+            {ch.mode !== "planned" && (connected ? (
               <>
-                <button className="btn btn-ghost btn-sm" disabled={!manage} onClick={() => { dispatch({ type: "channel/sync", id: ch.id }); toast(`${ch.name}: narx va qoldiq sinxronlandi`); }}><Icon name="refresh" size={14} /> Sinxronlash</button>
-                <button className="btn btn-danger btn-sm" disabled={!manage} onClick={() => dispatch({ type: "channel/update", id: ch.id, patch: { connected: false } })}>Uzish</button>
+                <button className="btn btn-ghost btn-sm" disabled={!manage || busy} onClick={sync}><Icon name="refresh" size={14} /> Sinxronlash</button>
+                {real && <button className="btn btn-ghost btn-sm" disabled={!manage} onClick={() => setConnecting(ch)}>Kalitni yangilash</button>}
+                <button className="btn btn-danger btn-sm" disabled={!manage} onClick={disconnect}>Uzish</button>
               </>
             ) : (
-              <button className="btn btn-primary btn-sm" disabled={!manage} onClick={() => setConnecting(ch)}><Icon name="link" size={14} /> Ulash</button>
+              <button className="btn btn-primary btn-sm" disabled={!manage} onClick={() => (mode === "cloud" && !real ? dispatch({ type: "channel/update", id: ch.id, patch: { connected: true } }) : setConnecting(ch))}><Icon name="link" size={14} /> {mode === "cloud" && !real ? "Yoqish" : "Ulash"}</button>
             ))}
-            {ch.mode === "planned" && <button className="btn btn-ghost btn-sm" disabled={!manage} onClick={() => { dispatch({ type: "log", text: `${ch.name}: API kirish so‘rovi navbatga qo‘yildi (demo)`, kind: "info" }); toast("Hamkorlik so‘rovi qayd etildi (demo)", "info"); }}><Icon name="send" size={14} /> API kirishini so‘rash</button>}
-            {(ch.mode !== "api" || !ch.connected) && <button className="btn btn-ghost btn-sm" disabled={!items.length} onClick={exportPackage}><Icon name="download" size={14} /> Eksport paketi</button>}
-            {ch.mode !== "planned" && ch.connected && <button className="btn btn-primary btn-sm" disabled={!manage || !items.some((p) => ["draft", "error", "ready"].includes(p.listings[active]!.status))} onClick={() => publish(items.filter((p) => ["draft", "error", "ready"].includes(p.listings[active]!.status)), active)}><Icon name="send" size={14} /> Barcha qoralamalarni joylash</button>}
+            {ch.mode === "planned" && <button className="btn btn-ghost btn-sm" disabled={!manage} onClick={() => { dispatch({ type: "log", text: `${ch.name}: API kirish so‘rovi qayd etildi`, kind: "info" }); toast("So‘rov faoliyat jurnaliga yozildi. Partner API uchun kanal bilan bevosita bog‘laning.", "info"); }}><Icon name="send" size={14} /> API kirishini so‘rash</button>}
+            {(ch.mode !== "api" || !connected) && <button className="btn btn-ghost btn-sm" disabled={!items.length} onClick={exportPackage}><Icon name="download" size={14} /> Eksport paketi</button>}
+            {ch.mode !== "planned" && connected && <button className="btn btn-primary btn-sm" disabled={!manage || busy || !pending.length} onClick={publishAll}><Icon name="send" size={14} /> {busy ? "Yuborilmoqda…" : `Barcha qoralamalarni joylash${pending.length ? ` (${pending.length})` : ""}`}</button>}
           </div>
         </div>
         <div className="row" style={{ padding: "14px 20px", borderBottom: "1px solid var(--line)", gap: 24 }}>
@@ -93,11 +137,11 @@ export function Channels() {
                     <td className="num">{formatSum(p.price)}</td>
                     <td className="num"><b>{formatSum(channelPrice(p, ch))}</b></td>
                     <td className="num">{l.allocated}</td>
-                    <td><Badge cls={LISTING_LABEL[l.status].cls}>{LISTING_LABEL[l.status].text}</Badge></td>
+                    <td><Badge cls={LISTING_LABEL[l.status].cls}>{LISTING_LABEL[l.status].text}</Badge>{l.detail && <small className={l.status === "error" ? "field-err" : "muted"} style={{ display: "block", maxWidth: 260, whiteSpace: "normal" }}>{l.detail}</small>}</td>
                     <td>
                       <div className="row" style={{ gap: 6, flexWrap: "nowrap", justifyContent: "flex-end" }}>
                         {l.status === "ready" && <button className="btn btn-green btn-sm" disabled={!manage} onClick={() => publish([p], active)}>Tasdiqlash</button>}
-                        {(l.status === "draft" || l.status === "error") && ch.mode !== "planned" && <button className="btn btn-ghost btn-sm" disabled={!manage || !ch.connected} onClick={() => publish([p], active)}>{l.status === "error" ? "Qayta urinish" : ch.mode === "assisted" ? "Paket" : "Joylash"}</button>}
+                        {(l.status === "draft" || l.status === "error") && ch.mode !== "planned" && <button className="btn btn-ghost btn-sm" disabled={!manage || !connected || busy} onClick={() => publish([p], active)}>{l.status === "error" ? "Qayta urinish" : ch.mode === "assisted" ? "Paket" : "Joylash"}</button>}
                         {l.status === "manual" && <button className="btn btn-ghost btn-sm" disabled={!manage} onClick={() => { dispatch({ type: "listing/set", id: p.id, channel: active, patch: { status: "published" } }); toast("Qo‘lda joylangan deb belgilandi"); }}>Joylandi deb belgilash</button>}
                         {l.status === "published" && <span className="small muted">{l.updatedAt ? timeAgo(l.updatedAt) : ""}</span>}
                       </div>
@@ -116,28 +160,78 @@ export function Channels() {
   );
 }
 
+const FIELDS: Record<string, { key: string; label: string; hint?: string; secret?: boolean; placeholder?: string }[]> = {
+  telegram: [
+    { key: "botToken", label: "Bot token", secret: true, placeholder: "123456789:AA…", hint: "@BotFather → /newbot orqali oling. Botni kanalingizga administrator qilib qo‘shing." },
+    { key: "chatId", label: "Kanal yoki chat", placeholder: "@kanal_nomi yoki -100…", hint: "Ochiq kanal uchun @username, yopiq kanal uchun -100 bilan boshlanuvchi ID." },
+  ],
+  website: [
+    { key: "url", label: "Webhook URL (HTTPS)", placeholder: "https://do‘koningiz.uz/api/omnix", hint: "Saytingiz shu manzilga JSON (product.upsert) qabul qiladi." },
+    { key: "secret", label: "Imzo kaliti (secret)", secret: true, placeholder: "kamida 16 belgi", hint: "Har bir so‘rov x-omnix-signature: sha256=HMAC sarlavhasi bilan imzolanadi." },
+  ],
+  facebook: [
+    { key: "pageId", label: "Facebook sahifa ID", placeholder: "1234567890" },
+    { key: "token", label: "Sahifa kirish tokeni (Page access token)", secret: true, hint: "pages_manage_posts ruxsati bilan Meta for Developers’dan oling." },
+  ],
+  instagram: [
+    { key: "igUserId", label: "Instagram Business akkaunt ID", placeholder: "1784…" },
+    { key: "token", label: "Kirish tokeni (Meta)", secret: true, hint: "instagram_content_publish ruxsati kerak. Joylash uchun mahsulotda yuklangan rasm bo‘lishi shart." },
+  ],
+};
+
 function ConnectDialog({ ch, onClose }: { ch: Channel; onClose: () => void }) {
-  const { dispatch } = useStore();
+  const { dispatch, mode, cloud } = useStore();
   const toast = useToast();
-  const [token, setToken] = useState("");
-  const [step, setStep] = useState<"form" | "checking">("form");
-  const label = ch.id === "telegram" ? "Bot token" : ch.id === "uzum" ? "Sotuvchi API kaliti" : ch.id === "website" ? "Sayt API URL yoki kalit" : "Kirish tokeni (Meta)";
-  const connect = () => {
-    if (token.trim().length < 6) return toast("Kalit juda qisqa", "warning");
-    setStep("checking");
-    setTimeout(() => {
-      dispatch({ type: "channel/update", id: ch.id, patch: { connected: true } });
-      toast(`${ch.name} ulandi (demo). Kalit saqlanmadi.`);
+  const real = mode === "cloud" && REAL_API.includes(ch.id);
+  const fields = FIELDS[ch.id] ?? [{ key: "token", label: "Kirish kaliti", secret: true }];
+  const [vals, setVals] = useState<Record<string, string>>({});
+  const [err, setErr] = useState("");
+  const [checking, setChecking] = useState(false);
+
+  const connect = async () => {
+    setErr("");
+    for (const f of fields) if (!(vals[f.key] ?? "").trim()) return setErr(`“${f.label}” maydonini to‘ldiring`);
+    setChecking(true);
+    if (!real) {
+      setTimeout(() => {
+        dispatch({ type: "channel/update", id: ch.id, patch: { connected: true } });
+        toast(`${ch.name} ulandi (demo). Kalit hech qayerga yuborilmadi.`);
+        onClose();
+      }, 900);
+      return;
+    }
+    try {
+      const credentials = Object.fromEntries(fields.map((f) => [f.key, vals[f.key].trim()]));
+      const r = await api<{ account?: string; target?: string }>(`/api/channels/${ch.id}`, { body: { credentials } });
+      await cloud?.refreshConnections();
+      dispatch({ type: "log", text: `${ch.name} ulandi: ${r.account ?? ""}`, kind: "success" });
+      toast(`${ch.name} ulandi va tekshirildi${r.account ? `: ${r.account}` : ""}`);
       onClose();
-    }, 1100);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Ulanib bo‘lmadi");
+      setChecking(false);
+    }
   };
+
   return (
-    <Modal title={`${ch.name} ulash`} size="sm" onClose={onClose} footer={<><button className="btn btn-ghost" onClick={onClose}>Bekor qilish</button><button className="btn btn-primary" onClick={connect} disabled={step === "checking"}>{step === "checking" ? "Tekshirilmoqda…" : "Ulash"}</button></>}>
-      <div className="col">
+    <Modal title={`${ch.name} ulash`} size="sm" onClose={onClose} footer={<><button className="btn btn-ghost" onClick={onClose}>Bekor qilish</button><button className="btn btn-primary" onClick={connect} disabled={checking}>{checking ? "Tekshirilmoqda…" : "Tekshirish va ulash"}</button></>}>
+      <form className="col" onSubmit={(e) => { e.preventDefault(); connect(); }}>
         <p className="muted small">{ch.note}</p>
-        <label className="field"><span>{label}</span><input className="input" type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="••••••••••" autoComplete="off" /></label>
-        <div className="notice info"><Icon name="lock" /><span>Ishlab chiqarishda kalitlar serverda shifrlangan holda saqlanadi va faqat ruxsatli rollarga ko‘rinadi. <b>Demo rejimida kalit hech qayerga yuborilmaydi va saqlanmaydi</b> — haqiqiy kalit kiritmang.</span></div>
-      </div>
+        {err && <div className="err-box" role="alert">{err}</div>}
+        {fields.map((f) => (
+          <label className="field" key={f.key}>
+            <span>{f.label}</span>
+            <input className="input" type={f.secret ? "password" : "text"} value={vals[f.key] ?? ""} onChange={(e) => setVals((v) => ({ ...v, [f.key]: e.target.value }))} placeholder={f.placeholder} autoComplete="off" spellCheck={false} />
+            {f.hint && <small>{f.hint}</small>}
+          </label>
+        ))}
+        {real ? (
+          <div className="notice info"><Icon name="lock" /><span>Kalit avval platformada tekshiriladi, so‘ng serverda <b>AES-GCM bilan shifrlab</b> saqlanadi va brauzerga qaytarilmaydi.</span></div>
+        ) : (
+          <div className="notice info"><Icon name="lock" /><span><b>Demo rejim:</b> kalit hech qayerga yuborilmaydi va saqlanmaydi — haqiqiy kalit kiritmang. Haqiqiy ulanish uchun ro‘yxatdan o‘ting.</span></div>
+        )}
+        <button type="submit" hidden />
+      </form>
     </Modal>
   );
 }

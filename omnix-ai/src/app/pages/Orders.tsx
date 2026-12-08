@@ -5,7 +5,8 @@ import { makeRandomOrder } from "../../lib/actions";
 import { toCsv } from "../../lib/importer";
 import { orderTotal, useStore } from "../../lib/store";
 import type { ChannelId, Order, OrderItem, OrderStatus } from "../../lib/types";
-import { download, formatDate, formatSum, nowIso, uid } from "../../lib/utils";
+import {formatDate, formatSum, nowIso, uid } from "../../lib/utils";
+import { download } from "../../lib/download";
 
 const PAGE = 25;
 

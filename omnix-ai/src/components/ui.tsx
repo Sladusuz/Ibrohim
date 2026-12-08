@@ -30,8 +30,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const push = useCallback((text: string, kind: Toast["kind"] = "success") => {
     const id = Date.now() + Math.random();
     setItems((x) => [...x, { id, text, kind }]);
-    setTimeout(() => setItems((x) => x.filter((t) => t.id !== id)), 3800);
+    setTimeout(() => setItems((x) => x.filter((t) => t.id !== id)), 4200);
   }, []);
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ text: string; kind?: Toast["kind"] }>).detail;
+      push(d.text, d.kind);
+    };
+    window.addEventListener("omnix-toast", on);
+    return () => window.removeEventListener("omnix-toast", on);
+  }, [push]);
   return (
     <ToastCtx.Provider value={push}>
       {children}

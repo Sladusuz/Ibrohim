@@ -16,7 +16,7 @@ export const seedChannels = (): Channel[] => [
   { id: "telegram", name: "Telegram", mode: "api", connected: true, markup: 0, note: "Telegram Bot API orqali kanal va botga post joylash." },
   { id: "instagram", name: "Instagram", mode: "api", connected: true, markup: 0, note: "Meta Graph API — Business yoki Creator akkaunt talab etiladi." },
   { id: "facebook", name: "Facebook", mode: "api", connected: false, markup: 0, note: "Meta Graph API — Facebook sahifa ulanishi talab etiladi." },
-  { id: "uzum", name: "Uzum Market", mode: "api", connected: true, markup: 12, note: "Sotuvchi API — qo‘llab-quvvatlanadigan funksiyalar doirasida; kirish ruxsati tasdiqlanishi kerak." },
+  { id: "uzum", name: "Uzum Market", mode: "assisted", connected: true, markup: 12, note: "Yordamchi joylashtirish: shtrix-kod, narx va tavsif bilan tayyor paket; sotuvchi kabinetiga yuklanadi. To‘g‘ridan-to‘g‘ri API — Uzum ruxsatidan so‘ng." },
   { id: "olx", name: "OLX", mode: "assisted", connected: true, markup: 0, note: "Yordamchi joylashtirish: tayyor matn va rasmlar paketi, e’lonni sotuvchi tasdiqlaydi. To‘liq API — rasmiy ruxsatdan so‘ng." },
   { id: "yandex", name: "Yandex Market", mode: "planned", connected: false, markup: 10, note: "Rejalashtirilgan: Partner API kirishi va hamkor tasdig‘i talab etiladi. Hozircha eksport fayli tayyorlanadi." },
 ];
@@ -136,7 +136,7 @@ function seedOrders(products: Product[]): Order[] {
   return orders.sort((a, b) => b.date.localeCompare(a.date));
 }
 
-export const STATE_VERSION = 4;
+export const STATE_VERSION = 5;
 
 export function createSeedState(): State {
   const products = seedProducts();

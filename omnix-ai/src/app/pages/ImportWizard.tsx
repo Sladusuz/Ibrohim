@@ -3,7 +3,8 @@ import { Icon } from "../../components/Icon";
 import { Badge, Modal, useToast } from "../../components/ui";
 import { FIELD_LABEL, TEMPLATE_CSV, buildProducts, guessField, readSheet, type Field } from "../../lib/importer";
 import { useStore } from "../../lib/store";
-import { download, formatNum } from "../../lib/utils";
+import {formatNum } from "../../lib/utils";
+import { download } from "../../lib/download";
 
 export function ImportWizard({ onClose }: { onClose: () => void }) {
   const { state, dispatch } = useStore();

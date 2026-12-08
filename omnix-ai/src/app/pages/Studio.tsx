@@ -3,6 +3,7 @@ import { Icon } from "../../components/Icon";
 import { Badge, go, useToast } from "../../components/ui";
 import { KIND_LABEL, generate, translateCategory, translateName, type ContentKind, type Tone } from "../../lib/ai";
 import { FORMATS, fileToDataUrl, renderFormat, type FormatKey } from "../../lib/image";
+import { api, persistImage } from "../../lib/api";
 import { useStore } from "../../lib/store";
 import type { Lang } from "../../lib/types";
 import { productThumb } from "./Products";
@@ -11,7 +12,7 @@ const KINDS: ContentKind[] = ["marketplace", "instagram", "telegram", "seo"];
 const LANGS: [Lang, string][] = [["uz", "O‘zbekcha"], ["ru", "Русский"], ["en", "English"]];
 
 export function Studio({ query }: { query: URLSearchParams }) {
-  const { state, dispatch, can } = useStore();
+  const { state, dispatch, can, base, mode: storeMode } = useStore();
   const toast = useToast();
   const [pid, setPid] = useState(query.get("id") ?? state.products[0]?.id ?? "");
   const [mode, setMode] = useState<"text" | "translate" | "image">("text");
@@ -38,22 +39,39 @@ export function Studio({ query }: { query: URLSearchParams }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pid, lang]);
 
-  const run = () => {
+  const [model, setModel] = useState("");
+
+  const run = async () => {
     if (!p) return;
     setBusy(true);
-    setTimeout(() => {
-      const out: Partial<Record<ContentKind, string>> = {};
-      const w = new Set<string>();
-      for (const k of KINDS) {
-        const r = generate(k, p, { tone, lang, includePrice, shopHandle: shop });
-        out[k] = r.text;
-        r.warnings.forEach((x) => w.add(x));
-      }
-      setDrafts(out);
-      setWarn([...w]);
-      setBusy(false);
-      toast("Kontent tayyorlandi — ko‘rib chiqing va saqlang");
-    }, 650);
+    const out: Partial<Record<ContentKind, string>> = {};
+    const w = new Set<string>();
+    const local = (k: ContentKind) => {
+      const r = generate(k, p, { tone, lang, includePrice, shopHandle: shop });
+      r.warnings.forEach((x) => w.add(x));
+      return r.text;
+    };
+    let used = "";
+    if (storeMode === "cloud") {
+      const { images: _omit, content: _c, ...facts } = p;
+      void _omit; void _c;
+      const res = await Promise.allSettled(KINDS.map((k) => api<{ text: string; model: string }>("/api/ai/generate", { body: { kind: k, lang, tone, includePrice, shop, product: facts } })));
+      let failed = 0;
+      res.forEach((r, i) => {
+        const k = KINDS[i];
+        if (r.status === "fulfilled") { out[k] = r.value.text; used = r.value.model; }
+        else { out[k] = local(k); failed++; }
+      });
+      if (failed) w.add(`${failed} ta matn uchun AI javob bermadi — shablon matni qo‘yildi.`);
+    } else {
+      await new Promise((r) => setTimeout(r, 500));
+      for (const k of KINDS) out[k] = local(k);
+    }
+    setModel(used ? used.split("/").pop()! : "shablon generator");
+    setDrafts(out);
+    setWarn([...w]);
+    setBusy(false);
+    toast("Kontent tayyorlandi — ko‘rib chiqing va saqlang");
   };
 
   const save = (k: ContentKind) => {
@@ -87,7 +105,7 @@ export function Studio({ query }: { query: URLSearchParams }) {
 
       <div className="notice info">
         <Icon name="shield" />
-        <span><b>Ma’lumotlar yaxlitligi:</b> kontent faqat mahsulot kartasidagi tasdiqlangan maydonlardan tuziladi; asl qadoq va rasm o‘zgartirilmaydi. Demo rejimida shablon generator ishlaydi — ishlab chiqarishda backend orqali OpenAI API ulanadi.</span>
+        <span><b>Ma’lumotlar yaxlitligi:</b> kontent faqat mahsulot kartasidagi tasdiqlangan maydonlardan tuziladi; asl qadoq va rasm o‘zgartirilmaydi. {storeMode === "cloud" ? "Matnlar Cloudflare Workers AI (Llama 3.3) orqali yaratiladi; har bir matnni saqlashdan oldin tekshiring." : "Demo rejimida brauzerdagi shablon generator ishlaydi; ro‘yxatdan o‘tgach haqiqiy AI ishlaydi."}</span>
       </div>
 
       <div className="studio">
@@ -106,7 +124,7 @@ export function Studio({ query }: { query: URLSearchParams }) {
                   <div className="row" style={{ justifyContent: "space-between" }}><span className="muted">Kategoriya</span><b>{p.category}</b></div>
                   {Object.entries(p.attributes).map(([k, v]) => <div key={k} className="row" style={{ justifyContent: "space-between" }}><span className="muted">{k}</span><b>{v}</b></div>)}
                 </div>
-                <button className="btn btn-ghost btn-sm" onClick={() => go(`/app/products?edit=${p.id}`)}><Icon name="edit" size={14} /> Kartani tahrirlash</button>
+                <button className="btn btn-ghost btn-sm" onClick={() => go(`${base}/products?edit=${p.id}`)}><Icon name="edit" size={14} /> Kartani tahrirlash</button>
               </>
             )}
           </div>
@@ -128,6 +146,7 @@ export function Studio({ query }: { query: URLSearchParams }) {
               <span style={{ flex: 1 }} />
               <button className="btn btn-primary" onClick={run} disabled={busy} style={{ marginTop: 22 }}><Icon name="sparkles" size={16} /> {busy ? "Tayyorlanmoqda…" : "Kontent yaratish"}</button>
             </div>
+            {model && <p className="muted small">Model: {model}</p>}
             {warn.length > 0 && <div className="notice light"><Icon name="alert" /><div>{warn.map((w) => <div key={w}>{w}</div>)}</div></div>}
             <div className="split-eq">
               {KINDS.map((k) => (
@@ -169,7 +188,7 @@ function Translations({ pid }: { pid: string }) {
   });
   return (
     <div className="col" style={{ gap: 16 }}>
-      <div className="grid-3" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 16 }}>
+      <div className="grid-3-tr">
         {rows.map((r) => (
           <div className="card" key={r.l}>
             <div className="card-h"><h3>{r.label}</h3>{r.unknown.length ? <Badge cls="b-amber">Tekshirish kerak</Badge> : <Badge cls="b-green">Tayyor</Badge>}</div>
@@ -182,13 +201,13 @@ function Translations({ pid }: { pid: string }) {
           </div>
         ))}
       </div>
-      <p className="muted small">Demo tarjima kosmetika lug‘ati asosida ishlaydi; brend nomlari tarjima qilinmaydi. Ishlab chiqarishda tarjimalar AI orqali bajariladi va tasdiqlashdan o‘tadi.</p>
+      <p className="muted small">Bu sahifa kosmetika lug‘ati asosida tezkor tarjima ko‘rsatadi; brend nomlari tarjima qilinmaydi. To‘liq AI tarjima uchun “Matnlar” bo‘limida tilni tanlab kontent yarating.</p>
     </div>
   );
 }
 
 function ImageTools({ pid }: { pid: string }) {
-  const { state, dispatch, can } = useStore();
+  const { state, dispatch, can, mode } = useStore();
   const toast = useToast();
   const p = state.products.find((x) => x.id === pid)!;
   const [src, setSrc] = useState<string>(p.images[0] ?? "");
@@ -235,9 +254,14 @@ function ImageTools({ pid }: { pid: string }) {
             <input ref={fileRef} type="file" accept="image/*" hidden onChange={async (e) => {
               const f = e.target.files?.[0];
               if (!f) return;
-              const url = await fileToDataUrl(f, 1600);
-              setSrc(url);
-              if (can("products.edit")) dispatch({ type: "product/upsert", product: { ...p, images: [...p.images, url] } });
+              e.target.value = "";
+              try {
+                const url = await persistImage(await fileToDataUrl(f, 1600), mode);
+                setSrc(url);
+                if (can("products.edit")) dispatch({ type: "product/upsert", product: { ...p, images: [...p.images, url] } });
+              } catch (err) {
+                toast(err instanceof Error ? err.message : "Rasmni yuklab bo‘lmadi", "warning");
+              }
             }} />
           </div>
           {!p.images.length && <p className="muted small">Bu mahsulotda rasm yo‘q — mahsulot suratini yuklang (oq yoki bir xil fonli studiya surati eng yaxshi natija beradi).</p>}
@@ -253,7 +277,7 @@ function ImageTools({ pid }: { pid: string }) {
         </div>
         <p className="muted small">Rasm “contain” rejimida joylanadi: mahsulot va qadoq kesilmaydi, cho‘zilmaydi va qayta chizilmaydi. Fon tozalash faqat burchaklardan bog‘langan bir xil rangli fonni oqlaydi.</p>
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 16 }}>
+      <div className="grid-4-img">
         {keys.map((k) => (
           <div className="card" key={k}>
             <div className="card-h"><h3>{k}</h3><small>{FORMATS[k].w}×{FORMATS[k].h}</small></div>
@@ -264,7 +288,15 @@ function ImageTools({ pid }: { pid: string }) {
               <small className="muted">{FORMATS[k].label}</small>
               <div className="row" style={{ gap: 6 }}>
                 <a className={`btn btn-ghost btn-sm ${out[k] ? "" : "disabled"}`} href={out[k]} download={`${p.sku}-${k.replace(":", "x")}.jpg`} style={{ pointerEvents: out[k] ? undefined : "none", opacity: out[k] ? 1 : 0.5 }}><Icon name="download" size={14} /> Yuklab olish</a>
-                <button className="btn btn-ghost btn-sm" disabled={!out[k] || !can("products.edit")} onClick={() => { dispatch({ type: "product/upsert", product: { ...p, images: [...p.images, out[k]!] } }); toast("Rasm mahsulot kartasiga qo‘shildi"); }}>Saqlash</button>
+                <button className="btn btn-ghost btn-sm" disabled={!out[k] || !can("products.edit")} onClick={async () => {
+                  try {
+                    const url = await persistImage(out[k]!, mode);
+                    dispatch({ type: "product/upsert", product: { ...p, images: [...p.images, url] } });
+                    toast("Rasm mahsulot kartasiga qo‘shildi");
+                  } catch (err) {
+                    toast(err instanceof Error ? err.message : "Rasmni saqlab bo‘lmadi", "warning");
+                  }
+                }}>Saqlash</button>
               </div>
             </div>
           </div>

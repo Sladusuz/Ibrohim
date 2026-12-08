@@ -44,18 +44,6 @@ export function seeded(seed: number) {
   return () => (s = (s * 16807) % 2147483647) / 2147483647;
 }
 
-export function download(filename: string, content: string, mime = "text/csv;charset=utf-8") {
-  const blob = new Blob([mime.startsWith("text/csv") ? "﻿" + content : content], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 export function clamp(n: number, a: number, b: number) {
   return Math.min(b, Math.max(a, n));
 }

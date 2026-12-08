@@ -7,7 +7,8 @@ import { toCsv } from "../../lib/importer";
 import { CHANNEL_META } from "../../lib/seed";
 import { useStore } from "../../lib/store";
 import type { ChannelId, Product } from "../../lib/types";
-import { download, formatSum } from "../../lib/utils";
+import {formatSum } from "../../lib/utils";
+import { download } from "../../lib/download";
 import { ImportWizard } from "./ImportWizard";
 import { ProductEditor, emptyProduct } from "./ProductEditor";
 
@@ -16,7 +17,7 @@ export function productThumb(p: Product) {
 }
 
 export function Products({ query }: { query: URLSearchParams }) {
-  const { state, dispatch, can } = useStore();
+  const { state, dispatch, can, base } = useStore();
   const toast = useToast();
   const publish = usePublish();
   const [q, setQ] = useState(query.get("q") ?? "");
@@ -65,7 +66,7 @@ export function Products({ query }: { query: URLSearchParams }) {
 
   const closeEditor = () => {
     setEditing(null);
-    if (query.get("new") || query.get("edit")) go("/app/products");
+    if (query.get("new") || query.get("edit")) go(`${base}/products`);
   };
 
   return (
@@ -100,7 +101,7 @@ export function Products({ query }: { query: URLSearchParams }) {
           <div className="row" style={{ padding: "12px 20px", background: "#eef4ff", borderBottom: "1px solid var(--line)" }}>
             <b>{sel.size} ta tanlandi</b>
             <button className="btn btn-primary btn-sm" onClick={() => setPubOpen(true)}><Icon name="send" size={14} /> Kanallarga joylash</button>
-            <button className="btn btn-ghost btn-sm" onClick={() => go(`/app/studio?id=${selected[0]?.id}`)}><Icon name="sparkles" size={14} /> AI kontent</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => go(`${base}/studio?id=${selected[0]?.id}`)}><Icon name="sparkles" size={14} /> AI kontent</button>
             <button className="btn btn-ghost btn-sm" onClick={() => exportCsv(selected)}><Icon name="download" size={14} /> Eksport</button>
             <button className="btn btn-danger btn-sm" onClick={() => setConfirmDel(true)} disabled={!can("products.edit")}><Icon name="trash" size={14} /> O‘chirish</button>
             <button className="btn btn-ghost btn-sm" onClick={() => setSel(new Set())}>Bekor qilish</button>
@@ -147,7 +148,7 @@ export function Products({ query }: { query: URLSearchParams }) {
                   <td>
                     <div className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
                       <button className="btn btn-ghost btn-sm" onClick={() => setEditing(p)} aria-label="Tahrirlash"><Icon name="edit" size={14} /></button>
-                      <button className="btn btn-ghost btn-sm" onClick={() => go(`/app/studio?id=${p.id}`)} aria-label="AI kontent"><Icon name="sparkles" size={14} /></button>
+                      <button className="btn btn-ghost btn-sm" onClick={() => go(`${base}/studio?id=${p.id}`)} aria-label="AI kontent"><Icon name="sparkles" size={14} /></button>
                     </div>
                   </td>
                 </tr>

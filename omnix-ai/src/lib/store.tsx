@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { ApiError, api, getConnections, putState, type Connection, type MeUser } from "./api";
 import type { Activity, Channel, ChannelId, Listing, Member, Order, OrderStatus, Product, Role, Settings, State } from "./types";
 import { createSeedState, STATE_VERSION } from "./seed";
 import { nowIso, uid } from "./utils";
@@ -60,7 +61,8 @@ type Action =
   | { type: "member/switch"; id: string }
   | { type: "settings/update"; patch: Partial<Settings> }
   | { type: "log"; text: string; kind?: Activity["kind"] }
-  | { type: "reset" };
+  | { type: "reset" }
+  | { type: "replace"; state: State };
 
 function log(state: State, text: string, kind: Activity["kind"] = "info"): State {
   const activity = [{ id: uid("a"), at: nowIso(), text, kind }, ...state.activity].slice(0, 80);
@@ -160,13 +162,13 @@ function reducer(state: State, a: Action): State {
     case "channel/update": {
       const ch = state.channels.find((c) => c.id === a.id);
       const next = { ...state, channels: state.channels.map((c) => (c.id === a.id ? { ...c, ...a.patch } : c)) };
-      if (a.patch.connected !== undefined && ch) return log(next, `${ch.name}: ${a.patch.connected ? "ulandi (demo)" : "uzildi"}`, a.patch.connected ? "success" : "warning");
+      if (a.patch.connected !== undefined && ch) return log(next, `${ch.name}: ${a.patch.connected ? "ulandi" : "uzildi"}`, a.patch.connected ? "success" : "warning");
       return next;
     }
     case "channel/sync": {
       const ch = state.channels.find((c) => c.id === a.id);
       const next = { ...state, channels: state.channels.map((c) => (c.id === a.id ? { ...c, lastSync: nowIso() } : c)) };
-      return log(next, `${ch?.name}: narx va qoldiq sinxronlandi (demo simulyatsiya)`, "success");
+      return log(next, `${ch?.name}: narx va qoldiq sinxronlandi`, "success");
     }
     case "order/create": {
       let next: State = { ...state, orders: [a.order, ...state.orders] };
@@ -210,6 +212,8 @@ function reducer(state: State, a: Action): State {
       return log(state, a.text, a.kind);
     case "reset":
       return createSeedState();
+    case "replace":
+      return a.state;
   }
 }
 
@@ -226,11 +230,27 @@ function load(): State {
   return createSeedState();
 }
 
+export type Mode = "demo" | "cloud";
+
+/** Channels that have a real server-side integration in cloud mode. */
+export const REAL_API: ChannelId[] = ["telegram", "website", "facebook", "instagram"];
+
 interface Ctx {
   state: State;
   dispatch: (a: Action) => void;
   me: Member;
   can: (p: Permission) => boolean;
+  mode: Mode;
+  base: string;
+  cloud?: CloudCtx;
+}
+
+export interface CloudCtx {
+  user: MeUser;
+  connections: Connection[];
+  refreshConnections: () => Promise<void>;
+  saving: "idle" | "saving" | "saved" | "error";
+  logout: () => Promise<void>;
 }
 
 const StoreCtx = createContext<Ctx | null>(null);
@@ -246,8 +266,129 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [state]);
   const value = useMemo<Ctx>(() => {
     const me = state.members.find((m) => m.id === state.currentUserId) ?? state.members[0];
-    return { state, dispatch, me, can: (p) => ROLE_PERMS[me.role].includes(p) };
+    return { state, dispatch, me, can: (p) => ROLE_PERMS[me.role].includes(p), mode: "demo", base: "/demo" };
   }, [state]);
+  return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>;
+}
+
+/** Haqiqiy hisob: holat Cloudflare D1 da saqlanadi, o‘zgarishlar avtomatik sinxronlanadi. */
+export function CloudStoreProvider({ user, initial, version, children }: { user: MeUser; initial: State; version: number; children: ReactNode }) {
+  const [state, dispatch] = useReducer(reducer, initial);
+  const [connections, setConnections] = useState<Connection[]>([]);
+  const [saving, setSaving] = useState<CloudCtx["saving"]>("idle");
+  const ver = useRef(version);
+  const skip = useRef(true);
+  const timer = useRef<number>();
+  const pending = useRef(false);
+  const latest = useRef(state);
+  latest.current = state;
+  const canWrite = user.role !== "viewer";
+
+  const [connLoaded, setConnLoaded] = useState(false);
+  const refreshConnections = useCallback(async () => {
+    try {
+      const r = await getConnections();
+      setConnections(r.connections);
+      setConnLoaded(true);
+    } catch {
+      /* ko‘rsatilmaydi */
+    }
+  }, []);
+  // Keep the stored "connected" flag of real-API channels in step with server credentials.
+  useEffect(() => {
+    if (!connLoaded || !canWrite) return;
+    for (const c of latest.current.channels) {
+      if (!REAL_API.includes(c.id)) continue;
+      const on = connections.some((x) => x.channel === c.id);
+      if (c.connected !== on) dispatch({ type: "channel/update", id: c.id, patch: { connected: on } });
+    }
+  }, [connections, connLoaded, canWrite]);
+  useEffect(() => {
+    refreshConnections();
+  }, [refreshConnections]);
+
+  const inflight = useRef(false);
+  const flush = useCallback(async (): Promise<void> => {
+    if (!canWrite) return;
+    if (inflight.current) {
+      pending.current = true; // re-run when the current request finishes
+      return;
+    }
+    inflight.current = true;
+    pending.current = false;
+    setSaving("saving");
+    try {
+      const r = await putState(latest.current, ver.current);
+      ver.current = r.version;
+      inflight.current = false;
+      if (pending.current) return flush();
+      setSaving("saved");
+    } catch (e) {
+      inflight.current = false;
+      if (e instanceof ApiError && e.status === 409) {
+        const d = e.data as { state: State; version: number };
+        ver.current = d.version;
+        skip.current = true;
+        dispatch({ type: "replace", state: d.state });
+        setSaving("error");
+        window.dispatchEvent(new CustomEvent("omnix-toast", { detail: { text: e.message, kind: "warning" } }));
+      } else {
+        pending.current = true;
+        setSaving("error");
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(flush, 5000); // retry
+        window.dispatchEvent(new CustomEvent("omnix-toast", { detail: { text: `Saqlanmadi (qayta urinilmoqda): ${e instanceof Error ? e.message : e}`, kind: "warning" } }));
+      }
+    }
+  }, [canWrite]);
+
+  useEffect(() => {
+    if (skip.current) {
+      skip.current = false;
+      return;
+    }
+    if (!canWrite) return;
+    window.clearTimeout(timer.current);
+    pending.current = true;
+    setSaving("saving");
+    timer.current = window.setTimeout(flush, 700);
+  }, [state, flush, canWrite]);
+
+  useEffect(() => {
+    const before = (e: BeforeUnloadEvent) => {
+      if (pending.current) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", before);
+    return () => window.removeEventListener("beforeunload", before);
+  }, []);
+
+  const value = useMemo<Ctx>(() => {
+    const me: Member = { id: user.id, name: user.name, email: user.email, role: user.role };
+    return {
+      state,
+      dispatch: (a: Action) => {
+        if (a.type === "reset" || a.type === "member/switch") return;
+        dispatch(a);
+      },
+      me,
+      can: (p) => ROLE_PERMS[user.role].includes(p),
+      mode: "cloud",
+      base: "/app",
+      cloud: {
+        user,
+        connections,
+        refreshConnections,
+        saving,
+        logout: async () => {
+          await api("/api/auth/logout", { method: "POST", body: {} }).catch(() => undefined);
+          window.location.hash = "/login";
+        },
+      },
+    };
+  }, [state, user, connections, refreshConnections, saving]);
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>;
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Icon } from "../components/Icon";
 import { Logo, useToast } from "../components/ui";
+import { api } from "../lib/api";
 
 function useReveal() {
   useEffect(() => {
@@ -79,12 +80,12 @@ const STEPS = [
 ];
 
 const FEATURES = [
-  ["box", "Aqlli mahsulot katalogi", "Nomi, SKU, shtrix-kod, brend, kategoriya, narx, qoldiq, rasmlar va kanalga xos atributlar — yagona kartada. Excel/CSV ommaviy import.", "/app/products"],
-  ["sparkles", "AI kontent studiyasi", "Marketpleys tavsifi, Instagram caption, Telegram post, SEO va UZ · RU · EN tarjimalar. Rasm o‘lchamini moslash va fon tozalash.", "/app/studio"],
-  ["share", "Omnikanal tarqatish", "Rasmiy API mavjud kanallarga avtomatik joylash, qolganlari uchun tayyor paket — integratsiya darajasi ochiq ko‘rsatiladi.", "/app/channels"],
-  ["warehouse", "Aqlli ombor", "Markaziy qoldiq, kanal bo‘yicha taqsimlash, narx sinxronizatsiyasi va kam qoldiq bildirishnomalari.", "/app/inventory"],
-  ["cart", "Buyurtmalar", "Barcha kanallardan buyurtmalar bitta ro‘yxatda; har sotuv qoldiqni hamma joyda yangilaydi.", "/app/orders"],
-  ["chart", "Biznes tahlili", "Kanal bo‘yicha daromad, eng ko‘p sotilganlar, buyurtmalar hajmi, foyda taxmini va zaxira aylanmasi.", "/app/analytics"],
+  ["box", "Aqlli mahsulot katalogi", "Nomi, SKU, shtrix-kod, brend, kategoriya, narx, qoldiq, rasmlar va kanalga xos atributlar — yagona kartada. Excel/CSV ommaviy import.", "/demo/products"],
+  ["sparkles", "AI kontent studiyasi", "Marketpleys tavsifi, Instagram caption, Telegram post, SEO va UZ · RU · EN tarjimalar. Rasm o‘lchamini moslash va fon tozalash.", "/demo/studio"],
+  ["share", "Omnikanal tarqatish", "Rasmiy API mavjud kanallarga avtomatik joylash, qolganlari uchun tayyor paket — integratsiya darajasi ochiq ko‘rsatiladi.", "/demo/channels"],
+  ["warehouse", "Aqlli ombor", "Markaziy qoldiq, kanal bo‘yicha taqsimlash, narx sinxronizatsiyasi va kam qoldiq bildirishnomalari.", "/demo/inventory"],
+  ["cart", "Buyurtmalar", "Barcha kanallardan buyurtmalar bitta ro‘yxatda; har sotuv qoldiqni hamma joyda yangilaydi.", "/demo/orders"],
+  ["chart", "Biznes tahlili", "Kanal bo‘yicha daromad, eng ko‘p sotilganlar, buyurtmalar hajmi, foyda taxmini va zaxira aylanmasi.", "/demo/analytics"],
 ];
 
 const AUDIENCE = [
@@ -123,14 +124,14 @@ const PHASES = [
   ["API validatsiyasi va mahsulot dizayni", "Kanal API’larini tekshirish, UX"],
   ["Markaziy katalog va dashboard", "PIM yadrosi, import"],
   ["Veb-sayt va Telegram integratsiyasi", "Birinchi avtomatik kanallar"],
-  ["Instagram va AI kontent studiyasi", "Meta Graph API, OpenAI"],
-  ["Uzum Market sinxronizatsiyasi", "Qo‘llab-quvvatlanadigan funksiyalar"],
+  ["Instagram va AI kontent studiyasi", "Meta Graph API, Workers AI"],
+  ["Uzum Market sinxronizatsiyasi", "Sotuvchi API ruxsatidan so‘ng"],
   ["Pilot: kosmetika distribyutori", "Hamkor aniqlanadi"],
 ];
 
 const FAQ = [
-  ["OMNIX AI hozir ishga tushganmi?", "Yo‘q. OMNIX AI — MVP bosqichidagi mahsulot. Saytdagi demo-ilova barcha asosiy funksiyalarni namuna ma’lumotlar bilan ko‘rsatadi; haqiqiy kanal integratsiyalari 12 haftalik reja bo‘yicha ishlab chiqiladi."],
-  ["Qaysi kanallar to‘liq avtomatik bo‘ladi?", "Rasmiy API mavjud bo‘lgan kanallar: veb-sayt, Telegram, Instagram/Facebook (Meta Graph API) va Uzum Market (qo‘llab-quvvatlanadigan funksiyalar doirasida, sotuvchi API ruxsati bilan). OLX va Yandex Market uchun hozircha yordamchi joylashtirish — to‘liq API rasmiy ruxsatdan so‘ng."],
+  ["OMNIX AI hozir ishlaydimi?", "Ha, beta bosqichida. Ro‘yxatdan o‘tib, o‘z katalogingizni yuritishingiz, AI bilan kontent yaratishingiz va Telegram, veb-sayt (webhook), Facebook hamda Instagram’ga o‘z kalitlaringiz bilan haqiqiy joylashingiz mumkin. Demo bo‘limi esa ro‘yxatdan o‘tmasdan namuna ma’lumotlarda ishlaydi."],
+  ["Qaysi kanallar to‘liq avtomatik?", "Hozir: Telegram (Bot API), veb-sayt (imzolangan webhook), Facebook sahifa va Instagram Business (Meta Graph API). Uzum Market va OLX uchun yordamchi joylashtirish — tayyor eksport paketi; Yandex Market — eksport fayli. Ularning to‘g‘ridan-to‘g‘ri API’si rasmiy ruxsatdan so‘ng qo‘shiladi."],
   ["AI mahsulot ma’lumotlarini o‘zgartirib yubormaydimi?", "AI faqat mahsulot kartasidagi tasdiqlangan ma’lumotlardan foydalanadi, asl qadoq va rasmni o‘zgartirmaydi. Har bir matn joylashdan oldin ko‘rib chiqilishi va tasdiqlanishi mumkin."],
   ["Ma’lumotlar xavfsizligi qanday ta’minlanadi?", "Kanal kirish kalitlari shifrlangan holda saqlanadi, jamoa a’zolari uchun rollar asosida ruxsatlar (RBAC) qo‘llanadi, barcha ulanishlar HTTPS orqali."],
   ["Narxlar yakuniymi?", "Yo‘q. START $19, BUSINESS $49 va ENTERPRISE $149 — taklif etilayotgan narxlar bo‘lib, bozor validatsiyasidan so‘ng o‘zgarishi mumkin."],
@@ -143,17 +144,23 @@ export function Landing() {
   const [form, setForm] = useState({ name: "", company: "", phone: "", segment: "Marketpleys sotuvchisi" });
   const [sent, setSent] = useState(false);
 
-  const submit = (e: FormEvent) => {
+  const [sending, setSending] = useState(false);
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!form.name.trim() || !form.phone.trim()) {
-      toast("Ism va telefon raqamini kiriting", "warning");
+    if (form.name.trim().length < 2 || form.phone.replace(/\D/g, "").length < 7) {
+      toast("Ism va to‘g‘ri telefon raqamini kiriting", "warning");
       return;
     }
-    const list = JSON.parse(localStorage.getItem("omnix-waitlist") || "[]");
-    list.push({ ...form, at: new Date().toISOString() });
-    localStorage.setItem("omnix-waitlist", JSON.stringify(list));
-    setSent(true);
-    toast("Ariza qabul qilindi (demo: brauzeringizda saqlandi)");
+    setSending(true);
+    try {
+      await api("/api/waitlist", { body: form });
+      setSent(true);
+      toast("Ariza qabul qilindi. Rahmat!");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Yuborib bo‘lmadi", "warning");
+    } finally {
+      setSending(false);
+    }
   };
 
   const maxScen = SCEN[SCEN.length - 1].v;
@@ -169,10 +176,13 @@ export function Landing() {
             <a href="#/#pricing" onClick={(e) => { e.preventDefault(); document.getElementById("pricing")?.scrollIntoView(); }}>Narxlar</a>
             <a href="#/#roadmap" onClick={(e) => { e.preventDefault(); document.getElementById("roadmap")?.scrollIntoView(); }}>Yo‘l xaritasi</a>
             <a href="#/#faq" onClick={(e) => { e.preventDefault(); document.getElementById("faq")?.scrollIntoView(); }}>Savollar</a>
+            <a className="only-sm" href="#/demo/dashboard">Demo</a>
+            <a className="only-sm" href="#/login">Kirish</a>
+            <a className="only-sm" href="#/signup">Ro‘yxatdan o‘tish</a>
           </div>
           <div className="spacer" />
-          <a className="btn btn-dark-ghost hide-sm" href="#/app/dashboard">Demoni ochish</a>
-          <a className="btn btn-primary hide-sm" href="#/" onClick={(e) => { e.preventDefault(); document.getElementById("contact")?.scrollIntoView(); }}>Pilotga yozilish</a>
+          <a className="btn btn-dark-ghost hide-sm" href="#/login">Kirish</a>
+          <a className="btn btn-primary hide-sm" href="#/signup">Bepul boshlash</a>
           <button className="menu-btn" onClick={() => setMenu((m) => !m)} aria-label="Menyu"><Icon name="menu" size={24} /></button>
         </div>
       </nav>
@@ -189,10 +199,10 @@ export function Landing() {
             <p className="sub">Bir marta yuklang — barcha savdo kanallarini boshqaring.</p>
             <p className="lead">OMNIX AI — O‘zbekiston bizneslari uchun markaziy mahsulot katalogi, AI kontent va multikanal savdo avtomatlashtirish platformasi.</p>
             <div className="hero-cta">
-              <a className="btn btn-primary btn-lg" href="#/app/dashboard"><Icon name="play" size={16} /> Interaktiv demoni ochish</a>
-              <a className="btn btn-dark-ghost btn-lg" href="#/" onClick={(e) => { e.preventDefault(); document.getElementById("contact")?.scrollIntoView(); }}>Pilot dasturga ariza</a>
+              <a className="btn btn-primary btn-lg" href="#/signup"><Icon name="zap" size={16} /> Bepul boshlash</a>
+              <a className="btn btn-dark-ghost btn-lg" href="#/demo/dashboard"><Icon name="play" size={16} /> Demoni ko‘rish</a>
             </div>
-            <p className="hero-note">MVP bosqichi · Demo namuna ma’lumotlar bilan ishlaydi · Ro‘yxatdan o‘tish shart emas</p>
+            <p className="hero-note">Beta · Telegram, veb-sayt, Facebook va Instagram’ga haqiqiy joylash · AI kontent · Demo uchun ro‘yxatdan o‘tish shart emas</p>
           </div>
           <Hub />
         </div>
@@ -299,9 +309,9 @@ export function Landing() {
           </div>
           <div className="grid-3">
             {[
-              { t: "API orqali to‘liq avtomatlashtirish", d: "Rasmiy API mavjud kanallar. MVP doirasida ishlab chiqiladi.", ch: ["Veb-sayt", "Telegram (Bot API)", "Instagram · Facebook (Meta Graph API)", "Uzum Market (qo‘llab-quvvatlanadigan funksiyalar)"], c: "#10B981", tag: "MVP rejasida" },
-              { t: "Yordamchi joylashtirish", d: "Kanalga mos matn, rasm va fayl paketi tayyorlanadi — e’lonni sotuvchi tasdiqlaydi.", ch: ["OLX", "Yandex Market (eksport fayli)", "Boshqa marketpleyslar"], c: "#3478F6", tag: "MVP rejasida" },
-              { t: "Hamkor ruxsatini talab qiladi", d: "Rasmiy API kirishi va hamkor tasdig‘idan keyin to‘liq avtomatlashtirish.", ch: ["OLX API", "Yandex Market Partner API", "Markaziy Osiyo marketpleyslari"], c: "#94A3B8", tag: "Kelajakda" },
+              { t: "API orqali to‘liq avtomatlashtirish", d: "O‘z kalitlaringiz bilan ulanadi va bir tugma bilan joylanadi.", ch: ["Veb-sayt (imzolangan webhook)", "Telegram (Bot API)", "Facebook sahifa (Meta Graph API)", "Instagram Business (Meta Graph API)"], c: "#10B981", tag: "Ishlaydi" },
+              { t: "Yordamchi joylashtirish", d: "Kanalga mos matn, narx, shtrix-kod va rasm paketi tayyorlanadi — sotuvchi kabinetiga yuklanadi.", ch: ["Uzum Market", "OLX", "Yandex Market (eksport fayli)"], c: "#3478F6", tag: "Ishlaydi" },
+              { t: "Hamkor ruxsatini talab qiladi", d: "Rasmiy API kirishi va hamkor tasdig‘idan keyin to‘liq avtomatlashtirish.", ch: ["Uzum Seller API", "OLX API", "Yandex Market Partner API"], c: "#94A3B8", tag: "Kelajakda" },
             ].map((g) => (
               <div key={g.t} className="lcard dark-card reveal">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -442,7 +452,7 @@ export function Landing() {
                 <div className="amt">${p.price}<small> / oy</small></div>
                 <p style={{ color: "#a9b6cc" }}>{p.desc}</p>
                 <ul>{p.items.map((i) => <li key={i}>{i}</li>)}</ul>
-                <a className={`btn ${p.hl ? "btn-primary" : "btn-dark-ghost"}`} style={{ marginTop: "auto" }} href="#/" onClick={(e) => { e.preventDefault(); setForm((f) => ({ ...f, segment: f.segment })); document.getElementById("contact")?.scrollIntoView(); }}>Pilotga yozilish</a>
+                <a className={`btn ${p.hl ? "btn-primary" : "btn-dark-ghost"}`} style={{ marginTop: "auto" }} href="#/signup">Bepul boshlash</a>
               </div>
             ))}
           </div>
@@ -522,8 +532,8 @@ export function Landing() {
               <div className="lcard dark-card" style={{ padding: 20 }}>
                 <p className="eyebrow" style={{ fontSize: 11 }}>Tashqi xizmatlar</p>
                 <div className="col" style={{ marginTop: 12 }}>
-                  <div className="row"><div className="ic"><Icon name="cpu" /></div><div><b>OpenAI API</b><p style={{ fontSize: 13 }}>Kontent va tarjima generatsiyasi</p></div></div>
-                  <div className="row"><div className="ic"><Icon name="link" /></div><div><b>API integratsiya modullari</b><p style={{ fontSize: 13 }}>Telegram, Meta, Uzum Market, veb-sayt, ERP</p></div></div>
+                  <div className="row"><div className="ic"><Icon name="cpu" /></div><div><b>Cloudflare Workers AI</b><p style={{ fontSize: 13 }}>Llama 3.3 — kontent va tarjima generatsiyasi</p></div></div>
+                  <div className="row"><div className="ic"><Icon name="link" /></div><div><b>API integratsiya modullari</b><p style={{ fontSize: 13 }}>Telegram, Meta, veb-sayt webhook, ERP</p></div></div>
                 </div>
               </div>
               <div className="lcard dark-card" style={{ padding: 20, borderColor: "rgba(16,185,129,0.4)" }}>
@@ -598,8 +608,8 @@ export function Landing() {
                 <div style={{ padding: 24, textAlign: "center" }}>
                   <div className="ic g" style={{ margin: "0 auto 12px" }}><Icon name="check" /></div>
                   <b style={{ fontSize: 18 }}>Rahmat, {form.name}!</b>
-                  <p style={{ color: "#dbe5f5", marginTop: 8 }}>Arizangiz qabul qilindi. Demo rejimida u faqat brauzeringizda saqlanadi.</p>
-                  <a className="btn btn-dark-ghost" style={{ marginTop: 16 }} href="#/app/dashboard">Demoni ochish</a>
+                  <p style={{ color: "#dbe5f5", marginTop: 8 }}>Arizangiz qabul qilindi — tez orada bog‘lanamiz. Hozirdan <a href="#/signup" style={{ color: "#34d399", fontWeight: 600 }}>bepul hisob yaratishingiz</a> mumkin.</p>
+                  <a className="btn btn-dark-ghost" style={{ marginTop: 16 }} href="#/demo/dashboard">Demoni ochish</a>
                 </div>
               ) : (
                 <>
@@ -610,7 +620,7 @@ export function Landing() {
                   <select className="select" value={form.segment} onChange={(e) => setForm({ ...form, segment: e.target.value })} aria-label="Biznes turi">
                     {AUDIENCE.map(([, t]) => <option key={t}>{t}</option>)}
                   </select>
-                  <button className="btn btn-green btn-lg" type="submit">Ariza yuborish</button>
+                  <button className="btn btn-green btn-lg" type="submit" disabled={sending}>{sending ? "Yuborilmoqda…" : "Ariza yuborish"}</button>
                 </>
               )}
             </form>

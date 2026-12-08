@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { ChannelDot, Modal, useToast } from "../../components/ui";
 import { fileToDataUrl } from "../../lib/image";
+import { persistImage } from "../../lib/api";
 import { useStore } from "../../lib/store";
 import type { ChannelId, Lang, Product } from "../../lib/types";
 import { isValidEan13, nowIso, uid } from "../../lib/utils";
@@ -25,8 +26,9 @@ export function emptyProduct(lang: Lang): Product {
 }
 
 export function ProductEditor({ initial, onClose }: { initial: Product; onClose: () => void }) {
-  const { state, dispatch, can } = useStore();
+  const { state, dispatch, can, mode } = useStore();
   const toast = useToast();
+  const [uploading, setUploading] = useState(false);
   const [p, setP] = useState<Product>(initial);
   const [tab, setTab] = useState<"main" | "media" | "attrs" | "channels">("main");
   const [attrCh, setAttrCh] = useState<ChannelId>("uzum");
@@ -61,11 +63,15 @@ export function ProductEditor({ initial, onClose }: { initial: Product; onClose:
   const addImages = async (files: FileList | null) => {
     if (!files) return;
     const list = Array.from(files).filter((f) => f.type.startsWith("image/")).slice(0, 8 - p.images.length);
+    setUploading(true);
     try {
-      const urls = await Promise.all(list.map((f) => fileToDataUrl(f)));
-      set("images", [...p.images, ...urls]);
-    } catch {
-      toast("Rasmni o‘qib bo‘lmadi", "warning");
+      const urls = await Promise.all(list.map(async (f) => persistImage(await fileToDataUrl(f), mode)));
+      setP((x) => ({ ...x, images: [...x.images, ...urls] }));
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Rasmni o‘qib bo‘lmadi", "warning");
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = "";
     }
   };
 
@@ -150,7 +156,7 @@ export function ProductEditor({ initial, onClose }: { initial: Product; onClose:
             onDrop={(e) => { e.preventDefault(); e.currentTarget.classList.remove("over"); addImages(e.dataTransfer.files); }}
           >
             <Icon name="image" size={28} />
-            <p style={{ marginTop: 8 }}><b>Rasmlarni bu yerga tashlang</b> yoki bosing</p>
+            <p style={{ marginTop: 8 }}>{uploading ? <b>Yuklanmoqda…</b> : <><b>Rasmlarni bu yerga tashlang</b> yoki bosing</>}</p>
             <p className="muted small">JPG, PNG, WEBP · 8 tagacha · asl qadoq ko‘rinishi saqlanadi</p>
             <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => addImages(e.target.files)} />
           </div>

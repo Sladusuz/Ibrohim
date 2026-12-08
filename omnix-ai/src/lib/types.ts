@@ -27,6 +27,8 @@ export interface Listing {
   status: ListingStatus;
   allocated: number;
   updatedAt?: string;
+  /** Last publish result or error from the channel. */
+  detail?: string;
 }
 
 export type Lang = "uz" | "ru" | "en";

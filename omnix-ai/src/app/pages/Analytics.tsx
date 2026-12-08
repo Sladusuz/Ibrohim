@@ -5,7 +5,8 @@ import { CHANNEL_META } from "../../lib/seed";
 import { byChannel, cogs, dailySeries, ordersInRange, pctChange, profit, revenue, topProducts, weeklyCounts } from "../../lib/metrics";
 import { toCsv } from "../../lib/importer";
 import { useStore } from "../../lib/store";
-import { download, formatNum, formatShort, formatSum } from "../../lib/utils";
+import {formatNum, formatShort, formatSum } from "../../lib/utils";
+import { download } from "../../lib/download";
 import { productThumb } from "./Products";
 
 export function Analytics() {

@@ -9,7 +9,7 @@ import type { ListingStatus } from "../../lib/types";
 import { formatNum, formatShort, formatSum, timeAgo } from "../../lib/utils";
 
 export function Dashboard() {
-  const { state, dispatch, can } = useStore();
+  const { state, dispatch, can, base } = useStore();
   const toast = useToast();
   const m = useMemo(() => {
     const cur = ordersInRange(state.orders, 30);
@@ -55,7 +55,7 @@ export function Dashboard() {
         </div>
         <div className="actions">
           <button className="btn btn-ghost" onClick={simulate} disabled={!can("orders.manage")}><Icon name="zap" size={16} /> Buyurtmani simulyatsiya qilish</button>
-          <button className="btn btn-primary" onClick={() => go("/app/products?new=1")} disabled={!can("products.edit")}><Icon name="plus" size={16} /> Mahsulot qo‘shish</button>
+          <button className="btn btn-primary" onClick={() => go(`${base}/products?new=1`)} disabled={!can("products.edit")}><Icon name="plus" size={16} /> Mahsulot qo‘shish</button>
         </div>
       </div>
 
@@ -88,7 +88,7 @@ export function Dashboard() {
           <div className="card-pad"><AreaChart labels={m.series.labels} series={[{ name: "Daromad", color: "#3478F6", values: m.series.rev }]} /></div>
         </div>
         <div className="card">
-          <div className="card-h"><h3>Ulangan kanallar</h3><a className="small" style={{ color: "var(--blue-d)", fontWeight: 600 }} href="#/app/channels">Boshqarish →</a></div>
+          <div className="card-h"><h3>Ulangan kanallar</h3><a className="small" style={{ color: "var(--blue-d)", fontWeight: 600 }} href={`#${base}/channels`}>Boshqarish →</a></div>
           <div className="list">
             {state.channels.map((c) => (
               <div className="li" key={c.id}>
@@ -106,7 +106,7 @@ export function Dashboard() {
 
       <div className="split-3">
         <div className="card">
-          <div className="card-h"><h3>So‘nggi buyurtmalar</h3><a className="small" style={{ color: "var(--blue-d)", fontWeight: 600 }} href="#/app/orders">Barchasi →</a></div>
+          <div className="card-h"><h3>So‘nggi buyurtmalar</h3><a className="small" style={{ color: "var(--blue-d)", fontWeight: 600 }} href={`#${base}/orders`}>Barchasi →</a></div>
           <div className="list">
             {state.orders.slice(0, 6).map((o) => {
               const ch = state.channels.find((c) => c.id === o.channel)!;
@@ -135,7 +135,7 @@ export function Dashboard() {
           </div>
         </div>
         <div className="card">
-          <div className="card-h"><h3>Ogohlantirishlar</h3><a className="small" style={{ color: "var(--blue-d)", fontWeight: 600 }} href="#/app/inventory">Ombor →</a></div>
+          <div className="card-h"><h3>Ogohlantirishlar</h3><a className="small" style={{ color: "var(--blue-d)", fontWeight: 600 }} href={`#${base}/inventory`}>Ombor →</a></div>
           <div className="list">
             {low.length === 0 && <div className="li muted">Kam qoldiqli mahsulot yo‘q</div>}
             {low.slice(0, 5).map((p) => (

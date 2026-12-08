@@ -1,0 +1,17 @@
+name = "omnix-ai"
+main = "worker/index.ts"
+compatibility_date = "2025-01-15"
+compatibility_flags = ["nodejs_compat"]
+account_id = "f18e494b0e258702d00fb7ccfaeab054"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "omnix-ai-db"
+database_id = "87b11690-b79c-4e70-a9dc-84c7e72b794d"
+
+[ai]
+binding = "AI"
+
+[observability]
+enabled = true

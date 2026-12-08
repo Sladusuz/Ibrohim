@@ -1,46 +1,69 @@
-# OMNIX AI — veb-sayt va interaktiv demo
+# OMNIX AI
 
 **One Upload. Every Marketplace.** · *Bir marta yuklang — barcha savdo kanallarini boshqaring.*
 
-O‘zbekiston bizneslari uchun AI asosidagi omnikanal savdo avtomatlashtirish platformasining
-marketing sayti va brauzerda to‘liq ishlaydigan demo-ilovasi (React + TypeScript + Vite).
+O‘zbekiston bizneslari uchun AI asosidagi omnikanal savdo platformasi: markaziy mahsulot katalogi,
+AI kontent, kanallarga joylash, ombor, buyurtmalar va tahlil.
+
+**Jonli sayt:** https://omnix-ai.uchrashuvlar-mini-app.workers.dev
+
+| Manzil | Nima |
+|---|---|
+| `#/` | Marketing sayti (ariza formasi serverga saqlanadi) |
+| `#/signup`, `#/login` | Haqiqiy hisob: ma’lumotlar Cloudflare D1’da |
+| `#/app/...` | Ish maydoni (bulutda saqlanadi, jamoa bilan) |
+| `#/demo/...` | Ro‘yxatdan o‘tmasdan demo (brauzerda, namuna ma’lumotlar) |
+
+## Nima haqiqiy ishlaydi
+
+| Funksiya | Holat |
+|---|---|
+| Ro‘yxatdan o‘tish / kirish | PBKDF2 parol, HttpOnly cookie sessiya, urinishlar cheklovi |
+| Katalog, import (Excel/CSV), ombor, buyurtmalar, tahlil | Bulutda saqlanadi, bir vaqtda tahrirlashda versiya nazorati |
+| AI Studio | Cloudflare Workers AI (Llama 3.3 70B, zaxira: 3.1 8B); xatoda shablon generator |
+| Rasmlar | D1’ga yuklanadi, ochiq URL orqali beriladi (Instagram uchun kerak) |
+| Telegram | Bot API: token va kanal tekshiriladi, rasm + matn joylanadi |
+| Veb-sayt | `product.upsert` JSON webhook, `x-omnix-signature: sha256=<HMAC>` imzo bilan |
+| Facebook sahifa | Graph API: `/photos` yoki `/feed` (Page access token kerak) |
+| Instagram Business | Graph API: `/media` → `/media_publish` (rasm majburiy) |
+| Uzum Market, OLX | Yordamchi: tayyor CSV paket, qo‘lda yuklanadi |
+| Yandex Market | Rejada: Partner API ruxsatidan so‘ng; hozircha eksport |
+| Jamoa (RBAC) | Egasi / Admin / Menejer / Kontent / Ko‘ruvchi; e-pochta orqali taklif |
+| ERP webhook | Test hodisasi haqiqiy POST yuboradi |
+
+Kanal kalitlari serverda AES-GCM bilan shifrlanadi va brauzerga qaytarilmaydi.
+Tashqi manzillarga so‘rovlar faqat ochiq HTTPS manzillarga ruxsat etiladi (SSRF himoyasi).
+
+## Arxitektura
+
+- **Frontend:** React 18 + TypeScript + Vite, hash-routing, o‘z dizayn tizimi, SVG grafiklar.
+- **Backend:** bitta Cloudflare Worker (`worker/index.ts`) — API + SPA fayllari (build paytida
+  `scripts-embed.mjs` orqali workerga joylanadi).
+- **Ma’lumotlar:** Cloudflare D1 (`worker/schema.sql`), AI: Workers AI binding.
 
 ## Ishga tushirish
 
 ```bash
 cd omnix-ai
 npm install
-npm run dev      # http://localhost:5173
-npm run build    # dist/ — istalgan statik hostingga joylash mumkin
+npm run dev                      # faqat frontend (demo rejim): http://localhost:5173
+npm run build                    # tsc + vite build + workerga joylash
+npx wrangler dev                 # API bilan lokal (D1 lokal nusxa)
 ```
 
-## Tarkibi
+### Cloudflare’ga joylash
 
-**Landing sahifa (`#/`)** — muammo, yechim, 5 qadamli jarayon, imkoniyatlar, kanallar
-(API / yordamchi / rejalashtirilgan — ochiq ko‘rsatilgan), auditoriya, TAM/SAM/SOM
-(tadqiqot talab qilinadi), raqobat taqqoslashi, taklif etilayotgan narxlar ($19 / $49 / $149),
-gipotetik MRR ssenariylari, arxitektura, 12 haftalik yo‘l xaritasi, FAQ, pilot arizasi.
+```bash
+npx wrangler d1 create omnix-ai-db            # chiqqan database_id ni wrangler.toml ga yozing
+npm run db:init                               # jadvallarni yaratish
+openssl rand -base64 32 | npx wrangler secret put ENC_KEY   # kalitlarni shifrlash kaliti
+npm run deploy
+```
 
-**Demo-ilova (`#/app/...`)**
+`ENC_KEY` ni o‘zgartirsangiz, saqlangan kanal kalitlari o‘qilmay qoladi — kanallarni qayta ulash kerak bo‘ladi.
 
-| Bo‘lim | Ishlaydigan funksiyalar |
-|---|---|
-| Dashboard | KPI, savdo grafigi, kanallar holati, joylashtirish holati, kam qoldiq, faollik jurnali, buyurtma simulyatsiyasi |
-| Products | Qidiruv/filtr/saralash, mahsulot kartasi (SKU, EAN-13 tekshiruvi, brend, kategoriya, narx, tannarx, qoldiq, til, tavsif, rasmlar, umumiy va kanalga xos atributlar), Excel (.xlsx)/CSV import (ustunlarni avtomatik moslash, tekshiruv, SKU bo‘yicha yangilash), CSV eksport, ommaviy joylash |
-| AI Studio | Marketpleys tavsifi, Instagram, Telegram, SEO — UZ/RU/EN; ohang tanlash; tarjimalar; rasmni 1:1, 3:4, 4:5, 9:16 formatlarga moslash (qadoq kesilmaydi) va fon tozalash |
-| Channels | Ulash/uzish, integratsiya darajasi, narx ustamasi, sinxronlash, joylash, tasdiqlash navbati, yordamchi joylash paketi (CSV) |
-| Orders | Barcha kanallar buyurtmalari, filtr, holat o‘zgartirish, qo‘lda buyurtma, eksport; sotuv qoldiqni hamma kanalda kamaytiradi, bekor qilish qaytaradi |
-| Inventory | Markaziy ombor, kanallar bo‘yicha taqsimlash, avto-taqsimlash, kirim/chiqim, narx sinxronizatsiyasi, kam qoldiq bildirishnomalari |
-| Analytics | Daromad, buyurtmalar, o‘rtacha chek, foyda taxmini, zaxira aylanmasi, kanal bo‘yicha daromad, haftalik hajm, top mahsulotlar, CSV hisobot |
-| Settings | Kompaniya, til, chegara, ERP webhook, jamoa, rollar (RBAC) va ruxsatlar matritsasi, rolni sinash, JSON zaxira, demoni tiklash |
+## Halollik qoidalari
 
-## Muhim eslatmalar
-
-- Barcha raqamlar **namuna (illustrativ)** ma’lumotlar. Mijozlar, hamkorlar, daromad yoki
-  tayyor integratsiyalar haqida da’vo yo‘q.
-- Demo hech qanday tashqi platformaga so‘rov yubormaydi; kanal ulanishi va joylash simulyatsiya.
-  Kiritilgan kalitlar saqlanmaydi. Ma’lumotlar faqat brauzer `localStorage`ida.
-- AI matnlar demo rejimida shablon generator orqali faqat mahsulot kartasidagi maydonlardan tuziladi.
-  Ishlab chiqarishda: Django REST Framework + PostgreSQL + Redis/Celery + OpenAI API (backend orqali),
-  shifrlangan kalitlar va RBAC.
-- Narxlar taklif etilgan, bozor validatsiyasiga bog‘liq. Bozor hajmi tadqiqot talab qiladi.
+Sayt va demo hech qanday mijoz, daromad, hamkorlik yoki bozor statistikasini o‘ylab topmaydi:
+TAM/SAM/SOM — “bozor tadqiqoti talab qilinadi”, narxlar — taklif etilayotgan, MRR — gipotetik ssenariy,
+demo buyurtmalari — namuna (illustrativ) deb belgilangan.
