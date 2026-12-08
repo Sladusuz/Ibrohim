@@ -941,7 +941,8 @@ function serveAsset(path: string): Response {
   const hit = ASSETS[path];
   const file = hit ?? ASSETS["/index.html"];
   const immutable = !!hit && path.startsWith("/assets/");
-  return new Response(file.body, {
+  const body = file.b64 ? Uint8Array.from(atob(file.body), (c) => c.charCodeAt(0)) : file.body;
+  return new Response(body, {
     status: hit || !/\.[a-z0-9]+$/i.test(path) ? 200 : 404,
     headers: { "content-type": file.type, "cache-control": immutable ? "public, max-age=31536000, immutable" : "no-cache", ...SECURITY_HEADERS },
   });

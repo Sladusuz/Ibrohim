@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import type { Channel, ListingStatus, OrderStatus } from "../lib/types";
 import { CHANNEL_META } from "../lib/seed";
 import { Icon } from "./Icon";
+import MARK from "../assets/impro-mark.webp?inline";
+import LOGO_FULL from "../assets/impro-logo.webp?inline";
 
 /* ---------- Hash router ---------- */
 export function useHashRoute() {
@@ -135,10 +137,15 @@ export function Badge({ cls, children, plain }: { cls: string; children: ReactNo
 export function Logo() {
   return (
     <span className="logo">
-      <span className="logo-mark"><span /></span>
+      <img className="logo-mark" src={MARK} alt="" width={34} height={34} />
       Impro AI
     </span>
   );
+}
+
+/** Full brand lockup (shield + IMPRO wordmark) for larger placements. */
+export function LogoFull({ className = "" }: { className?: string }) {
+  return <img className={`logo-full ${className}`} src={LOGO_FULL} alt="Impro" />;
 }
 
 export function Empty({ text, action }: { text: string; action?: ReactNode }) {

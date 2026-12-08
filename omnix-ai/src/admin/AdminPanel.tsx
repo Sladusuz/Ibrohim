@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { AreaChart } from "../components/Charts";
 import { Icon } from "../components/Icon";
-import { Badge, ChannelDot, Logo, Modal, ORDER_LABEL } from "../components/ui";
+import { Badge, ChannelDot, Logo, LogoFull, Modal, ORDER_LABEL } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { download } from "../lib/download";
 import type { ChannelId, OrderStatus } from "../lib/types";
@@ -323,7 +323,7 @@ function AdminLogin({ onOk }: { onOk: () => void }) {
   return (
     <div className="ad-login">
       <form className="auth-card" onSubmit={submit}>
-        <Logo />
+        <LogoFull className="ad-logo" />
         <h1>Admin panel</h1>
         <p className="muted">Faqat platforma egasi uchun. Maxfiy admin kalitini kiriting.</p>
         <label className="field"><span>Admin kaliti</span><input className="input" type="password" autoComplete="current-password" value={key} onChange={(e) => setKey(e.target.value)} autoFocus required /></label>

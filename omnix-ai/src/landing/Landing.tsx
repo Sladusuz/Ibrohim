@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Icon } from "../components/Icon";
-import { ChannelDot, Logo, useToast } from "../components/ui";
+import { ChannelDot, Logo, LogoFull, useToast } from "../components/ui";
 import { api } from "../lib/api";
 import { SAMPLE_PHOTOS } from "../lib/seed";
 import { HeroBackdrop } from "./HeroBackdrop";
@@ -273,7 +273,7 @@ export function Landing() {
         <div className="container">
           <div className="xf-top">
             <div className="xf-brand">
-              <Logo />
+              <LogoFull className="xf-logo" />
               <p>Bir marta yuklang — hamma joyda soting. O‘zbekiston sotuvchilari uchun omnichannel savdo platformasi.</p>
               <div className="xf-chans">{CHANNELS.map((c) => <ChannelDot key={c.id} ch={c} size={26} />)}</div>
             </div>
