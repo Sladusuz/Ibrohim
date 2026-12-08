@@ -3,7 +3,7 @@ import { createSeedState, seedChannels } from "../src/lib/seed";
 import type { ChannelId, Product, Role, State } from "../src/lib/types";
 import { generate, type ContentKind } from "../src/lib/ai";
 import { adminCookie, adminRoute, isAdmin } from "./admin";
-import { ASSETS } from "./assets.generated";
+import { ASSETS, INLINE_SCRIPT_HASHES } from "./assets.generated";
 import { Store, storeDb } from "./store";
 
 export { Store };
@@ -89,6 +89,14 @@ function str(v: unknown, field: string, min = 1, max = 500): string {
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /* ---------------- crypto ---------------- */
+
+/** The bytes must really be the image type they claim to be (no disguised HTML/SVG/scripts). */
+function imageMagicOk(b: Uint8Array, mime: string) {
+  if (mime === "image/jpeg") return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+  if (mime === "image/png") return b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+  if (mime === "image/webp") return String.fromCharCode(...b.slice(0, 4)) === "RIFF" && String.fromCharCode(...b.slice(8, 12)) === "WEBP";
+  return false;
+}
 
 async function hashPassword(password: string, salt: string) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
@@ -737,6 +745,16 @@ async function notifyAdmins(env: Env, html: string) {
   }
 }
 
+/** Every admin login (and failed attempt) is reported to the platform admins in Telegram. */
+async function adminAlert(env: Env, req: Request, kind: "ok" | "fail" | "blocked", via: string) {
+  const ip = req.headers.get("cf-connecting-ip") || "?";
+  const cf = (req as Request & { cf?: { country?: string; city?: string } }).cf;
+  const where = [cf?.city, cf?.country].filter(Boolean).join(", ");
+  const ua = (req.headers.get("user-agent") || "").slice(0, 80);
+  const head = kind === "ok" ? "🔐 <b>Admin panelga kirildi</b>" : kind === "blocked" ? "⛔️ <b>Admin panel: urinishlar bloklandi</b>" : "⚠️ <b>Admin panel: noto‘g‘ri parol</b>";
+  await notifyAdmins(env, `${head}\n🧭 ${escHtml(via)}\n🌐 IP ${escHtml(ip)}${where ? ` · ${escHtml(where)}` : ""}\n📱 ${escHtml(ua)}\n\nSiz bo‘lmasangiz — darhol admin parolini almashtiring.`);
+}
+
 /** Platform numbers for the admin view in the bot. */
 async function adminStats(env: Env) {
   const day = new Date(Date.now() - 864e5).toISOString();
@@ -899,7 +917,11 @@ async function route(ctx: Ctx): Promise<Response> {
     await rateLimit(env, `tgadm-login:${tu.id}`, 6, 900_000);
     await tables(env);
     if (!(await env.DB.prepare("SELECT 1 FROM tg_admins WHERE tg_id = ?").bind(String(tu.id)).first())) throw new HttpError(403, "Bu Telegram hisobi admin emas");
-    if (typeof b.key !== "string" || !safeEqual(await sha256(b.key.trim()), await sha256(env.ADMIN_KEY))) throw new HttpError(401, "Parol noto‘g‘ri");
+    if (typeof b.key !== "string" || !safeEqual(await sha256(b.key.trim()), await sha256(env.ADMIN_KEY))) {
+      await adminAlert(env, req, "fail", `Telegram ${tu.first_name || ""} (${tu.id})`);
+      throw new HttpError(401, "Parol noto‘g‘ri");
+    }
+    await adminAlert(env, req, "ok", `Telegram ${tu.first_name || ""} (${tu.id})`);
     return json({ ok: true }, 200, { "set-cookie": await adminCookie(env.ADMIN_KEY, req) });
   }
   if (p === "/api/admin/bot/setup" && m === "POST") {
@@ -910,7 +932,10 @@ async function route(ctx: Ctx): Promise<Response> {
 
   /* ---- platform owner panel ---- */
   const adm = await adminRoute(req, env.DB, env.ADMIN_KEY, url, (k, n, ms) => rateLimit(env, k, n, ms));
-  if (adm) return adm;
+  if (adm) {
+    if (p === "/api/admin/login" && m === "POST") await adminAlert(env, req, adm.status === 200 ? "ok" : adm.status === 429 ? "blocked" : "fail", "sayt");
+    return adm;
+  }
 
   /* ---- auth ---- */
   if (p === "/api/auth/signup" && m === "POST") {
@@ -951,6 +976,7 @@ async function route(ctx: Ctx): Promise<Response> {
     const b = await body<{ email: string; password: string }>(req, 10_000);
     const email = str(b.email, "E-pochta", 3, 120).toLowerCase();
     const password = str(b.password, "Parol", 1, 200);
+    await rateLimit(env, `login-ip:${req.headers.get("cf-connecting-ip") || "x"}`, 30, 900_000);
     await rateLimit(env, `login:${email}`, 8, 900_000);
     const u = await env.DB.prepare("SELECT id, pass_hash, salt FROM users WHERE email = ?").bind(email).first<{ id: string; pass_hash: string; salt: string }>();
     const ok = u ? safeEqual(await hashPassword(password, u.salt), u.pass_hash) : (await hashPassword(password, "AAAAAAAAAAAAAAAAAAAAAA=="), false);
@@ -998,6 +1024,7 @@ async function route(ctx: Ctx): Promise<Response> {
     if (!mm) throw new HttpError(400, "Faqat JPEG, PNG yoki WEBP rasm");
     const bytes = unb64(mm[2]);
     if (bytes.length > MAX_IMAGE) throw new HttpError(413, "Rasm 1,5 MB dan katta");
+    if (!imageMagicOk(bytes, mm[1])) throw new HttpError(400, "Fayl haqiqiy rasm emas");
     const id = rid(16);
     await env.DB.prepare("INSERT INTO images (id, workspace_id, mime, data, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, u.workspaceId, mm[1], bytes, now()).run();
     return json({ url: `/api/images/${id}.${mm[1].split("/")[1].replace("jpeg", "jpg")}` }, 201);
@@ -1305,13 +1332,48 @@ async function route(ctx: Ctx): Promise<Response> {
   throw new HttpError(404, "Topilmadi");
 }
 
+const CSP = [
+  "default-src 'self'",
+  `script-src 'self' ${INLINE_SCRIPT_HASHES.join(" ")} https://telegram.org`,
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "img-src 'self' data: blob: https:",
+  "connect-src 'self'",
+  "frame-src 'none'",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org",
+  "upgrade-insecure-requests",
+].join("; ");
+
 const SECURITY_HEADERS: Record<string, string> = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "strict-origin-when-cross-origin",
-  "content-security-policy": "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org",
-  "permissions-policy": "camera=(), microphone=(), geolocation=()",
-  "strict-transport-security": "max-age=31536000; includeSubDomains",
+  "content-security-policy": CSP,
+  "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()",
+  "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
+  "cross-origin-opener-policy": "same-origin-allow-popups",
+  "x-permitted-cross-domain-policies": "none",
 };
+
+/** API responses are data, never documents: nothing may run or be framed from them. */
+const API_HEADERS: Record<string, string> = {
+  "x-content-type-options": "nosniff",
+  "content-security-policy": "default-src 'none'; frame-ancestors 'none'; sandbox",
+  "referrer-policy": "no-referrer",
+  "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
+  "cross-origin-resource-policy": "same-site",
+};
+
+function withApiHeaders(res: Response) {
+  const out = new Response(res.body, res);
+  for (const [k, v] of Object.entries(API_HEADERS)) out.headers.set(k, v);
+  // Images are fetched by marketplaces (Meta, Uzum, WB…) from their servers: allow cross-site loading of those only.
+  if ((out.headers.get("content-type") || "").startsWith("image/")) out.headers.set("cross-origin-resource-policy", "cross-origin");
+  return out;
+}
 
 function serveAsset(path: string): Response {
   const hit = ASSETS[path];
@@ -1333,13 +1395,11 @@ export default {
     const ctx: Ctx = { req, env, url };
     try {
       ctx.user = await loadUser(ctx);
-      const res = await route(ctx);
-      res.headers.set("x-content-type-options", "nosniff");
-      return res;
+      return withApiHeaders(await route(ctx));
     } catch (e) {
-      if (e instanceof HttpError) return json({ error: e.message }, e.status);
+      if (e instanceof HttpError) return withApiHeaders(json({ error: e.message }, e.status));
       console.error(e);
-      return json({ error: "Serverda kutilmagan xato" }, 500);
+      return withApiHeaders(json({ error: "Serverda kutilmagan xato" }, 500));
     }
   },
   async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
