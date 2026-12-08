@@ -74,8 +74,8 @@ const CHANNELS: Role[] = ["owner", "admin"];
 const SETTINGS: Role[] = ["owner", "admin"];
 const ROLE_UZ: Record<Role, string> = { owner: "Egasi", admin: "Admin", manager: "Menejer", content: "Kontent", viewer: "Ko‘ruvchi" };
 const STATUS_UZ: Record<OrderStatus, string> = { new: "🆕 Yangi", confirmed: "✔️ Tasdiqlangan", shipped: "🚚 Jo‘natilgan", delivered: "✅ Yetkazilgan", cancelled: "❌ Bekor qilingan" };
-const CH_UZ: Record<string, string> = { website: "Veb-sayt", telegram: "Telegram", instagram: "Instagram", facebook: "Facebook", uzum: "Uzum Market", olx: "OLX", yandex: "Yandex Market", wildberries: "Wildberries" };
-const AI_KINDS: Record<string, string> = { marketplace: "🛒 Marketpleys tavsifi", instagram: "📸 Instagram post", telegram: "✈️ Telegram post", seo: "🔎 SEO matn" };
+const CH_UZ: Record<string, string> = { website: "Veb-sayt", telegram: "Telegram", facebook: "Facebook", uzum: "Uzum Market", olx: "OLX", yandex: "Yandex Market", wildberries: "Wildberries" };
+const AI_KINDS: Record<string, string> = { marketplace: "🛒 Marketpleys tavsifi", social: "📘 Facebook post", telegram: "✈️ Telegram post", seo: "🔎 SEO matn" };
 
 const B = {
   report: "📊 Hisobot",
@@ -258,7 +258,7 @@ async function welcomeGuest(d: PDeps, chat: string, from: Record<string, any>) {
     `Assalomu alaykum, <b>${esc(from.first_name || "do‘st")}</b>! 👋`,
     "",
     "<b>Impro AI</b> — mahsulotni bir marta kiriting, hamma joyda soting:",
-    "Telegram · Instagram · Uzum · Wildberries · Yandex Market · OLX",
+    "Telegram · Facebook · Uzum · Wildberries · Yandex Market · OLX",
     "",
     "✅ <b>Ro‘yxatdan o‘tish 20 soniya</b> — parol va e-pochta shart emas.",
     "Do‘koningiz (kompaniyangiz) nomini yozing 👇",
@@ -343,8 +343,8 @@ function about(d: PDeps, chat: string) {
       "📦 Mahsulotlar — qidirish, narx va qoldiqni o‘zgartirish, o‘chirish",
       "➕ Yangi mahsulot — nomi, narxi, soni va rasmi bilan 30 soniyada",
       "⚠️ Kam qolgan — tugayotgan mahsulotlar va tez to‘ldirish",
-      "✨ AI kontent — marketpleys, Instagram, Telegram, SEO matnlar",
-      "📢 Kanallar — Telegram, Instagram, Uzum, Wildberries, Yandex Market, OLX bir joyda",
+      "✨ AI kontent — marketpleys, Telegram, Facebook, SEO matnlar",
+      "📢 Kanallar — Telegram, Facebook, Uzum, Wildberries, Yandex Market, OLX bir joyda",
       "🚀 Hamma kanallarga joylash — bitta mahsulot, bitta tugma, barcha platformalar",
       "🔔 Yangi buyurtmalar haqida darhol xabar",
       "🚀 Mini App — to‘liq platforma (import, kanallarni ulash, jamoa, tahlil)",
@@ -649,7 +649,7 @@ async function publishAll(d: PDeps, chat: string, l: Link, id: string) {
   need(l, CHANNELS);
   const conns = await d.connections(l.workspaceId);
   if (!conns.length)
-    return send(d, chat, "📢 Hali birorta kanal ulanmagan.\nUzum, Wildberries, Yandex Market, OLX, Telegram, Instagram — barchasini ilovadagi <b>Kanallar</b> bo‘limida bir joyda ulang.", { inline_keyboard: [[webBtn(d, "📢 Kanallarni ulash", "channels")]] });
+    return send(d, chat, "📢 Hali birorta kanal ulanmagan.\nUzum, Wildberries, Yandex Market, OLX, Telegram, Facebook — barchasini ilovadagi <b>Kanallar</b> bo‘limida bir joyda ulang.", { inline_keyboard: [[webBtn(d, "📢 Kanallarni ulash", "channels")]] });
   const wait = await send(d, chat, `⏳ ${conns.length} ta kanalga joylanmoqda: ${conns.map((c) => CH_UZ[c.channel] ?? c.channel).join(", ")}…`);
   let r: EverywhereResult;
   try {
@@ -1214,7 +1214,7 @@ export async function setupBot(tg: PDeps["tg"], origin: string, secret: string) 
   await step("webhook", "setWebhook", { url: `${origin}/api/hook/platform`, secret_token: secret, allowed_updates: ["message", "callback_query"], max_connections: 40 });
   await step("commands", "setMyCommands", { commands: BOT_COMMANDS });
   await step("menu", "setChatMenuButton", { menu_button: { type: "web_app", text: "Impro AI", web_app: { url: `${origin}/?tg=1` } } });
-  await step("description", "setMyDescription", { description: "Impro AI — O‘zbekiston bizneslari uchun AI asosidagi omnikanal savdo platformasi.\n\n📦 Markaziy katalog va ombor\n✨ AI kontent (marketpleys, Instagram, Telegram, SEO)\n📢 Telegram, Instagram, Facebook, Uzum, Wildberries, Yandex Market, OLX\n🧾 Buyurtmalar va darhol bildirishnomalar\n📊 Tahlil\n\n“Start” ni bosing — to‘liq platforma bot ichida ochiladi." });
+  await step("description", "setMyDescription", { description: "Impro AI — O‘zbekiston bizneslari uchun AI asosidagi omnikanal savdo platformasi.\n\n📦 Markaziy katalog va ombor\n✨ AI kontent (marketpleys, Telegram, Facebook, SEO)\n📢 Telegram, Facebook, Uzum, Wildberries, Yandex Market, OLX\n🧾 Buyurtmalar va darhol bildirishnomalar\n📊 Tahlil\n\n“Start” ni bosing — to‘liq platforma bot ichida ochiladi." });
   await step("short", "setMyShortDescription", { short_description: "Bir marta yuklang — barcha savdo kanallarini boshqaring. Katalog, AI kontent, buyurtmalar, ombor va tahlil." });
   return out;
 }

@@ -28,7 +28,6 @@ const CHANNELS: { id: ChannelId; name: string; how: string }[] = [
   { id: "wildberries", name: "Wildberries", how: "Karta · narx · qoldiq · statistika" },
   { id: "yandex", name: "Yandex Market", how: "Katalog · narx · qoldiq · buyurtmalar" },
   { id: "telegram", name: "Telegram", how: "Kanalga post" },
-  { id: "instagram", name: "Instagram", how: "Business post" },
   { id: "facebook", name: "Facebook", how: "Sahifaga post" },
   { id: "website", name: "Veb-sayt", how: "Imzolangan webhook" },
   { id: "olx", name: "OLX", how: "Tayyor e’lon paketi" },
@@ -176,7 +175,7 @@ export function Landing() {
             </a>
             <a className="x-card reveal" href="#/demo/studio">
               <h3>AI kontent studiyasi</h3>
-              <p>Tavsif, Instagram caption, Telegram post va SEO — UZ · RU · EN.</p>
+              <p>Tavsif, Telegram va Facebook post va SEO — UZ · RU · EN.</p>
               <div className="x-ai">
                 <img src={SAMPLE_PHOTOS[3]} alt="" loading="lazy" />
                 <div><b>Tonik niacinamid bilan</b><span>Teri rangini tekislashga yordam beruvchi yengil tonik…</span></div>
@@ -254,7 +253,7 @@ export function Landing() {
                 </div>
                 <label className="xc-f"><Icon name="phone" size={17} /><input type="tel" inputMode="tel" placeholder="+998 90 123 45 67" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} aria-label="Telefon" autoComplete="tel" /></label>
                 <div className="xc-seg" role="radiogroup" aria-label="Faoliyat">
-                  {["Marketpleys sotuvchisi", "Instagram/Telegram do‘kon", "Distribyutor", "Ishlab chiqaruvchi", "Boshqa"].map((x) => (
+                  {["Marketpleys sotuvchisi", "Telegram do‘kon", "Distribyutor", "Ishlab chiqaruvchi", "Boshqa"].map((x) => (
                     <button key={x} type="button" role="radio" aria-checked={form.segment === x} className={form.segment === x ? "on" : ""} onClick={() => setForm({ ...form, segment: x })}>{x}</button>
                   ))}
                 </div>
@@ -310,7 +309,7 @@ export function Landing() {
 }
 
 function HeroVisual() {
-  const chans: ChannelId[] = ["uzum", "wildberries", "yandex", "telegram", "instagram"];
+  const chans: ChannelId[] = ["uzum", "wildberries", "yandex", "olx", "telegram"];
   return (
     <div className="x-hv">
       <div className="x-hv-card x-hv-main">

@@ -99,7 +99,7 @@ export function useMarketplace() {
   return { sync, importOrders };
 }
 
-const CAPTION_KIND: Record<string, ContentKind> = { telegram: "telegram", instagram: "instagram", facebook: "instagram", website: "marketplace" };
+const CAPTION_KIND: Record<string, ContentKind> = { telegram: "telegram", facebook: "social", website: "marketplace" };
 
 function captionFor(p: Product, channel: ChannelId, lang: State["settings"]["defaultLang"], price: number) {
   const kind = CAPTION_KIND[channel] ?? "marketplace";
@@ -108,7 +108,7 @@ function captionFor(p: Product, channel: ChannelId, lang: State["settings"]["def
 
 /**
  * Publishing flow.
- * Demo: API channels are simulated. Cloud: telegram/website/facebook/instagram go through the server;
+ * Demo: API channels are simulated. Cloud: telegram/website/facebook go through the server;
  * assisted channels produce a manual package; planned channels only export.
  */
 export function usePublish() {
@@ -133,7 +133,6 @@ export function usePublish() {
         if (!p.price) missing.push("narx");
         if ((channelId === "uzum" || channelId === "wildberries") && !p.barcode) missing.push("shtrix-kod");
         if (!p.sku) missing.push("SKU");
-        if (channelId === "instagram" && mode === "cloud" && !p.images.some((i) => i.startsWith("/api/images/"))) missing.push("rasm");
         if (missing.length) dispatch({ type: "listing/set", id: p.id, channel: channelId, patch: { status: "error", detail: `Yetishmaydi: ${missing.join(", ")}` } });
         else valid.push(p);
       }
@@ -209,7 +208,7 @@ export function usePublishTargets() {
   return state.channels.filter((c) => c.mode !== "planned" && isConnected(c));
 }
 
-/** One click → every connected channel (Telegram, Instagram, Uzum, Wildberries, Yandex, OLX…), in parallel. */
+/** One click → every connected channel (Telegram, Facebook, Uzum, Wildberries, Yandex, OLX…), in parallel. */
 export function usePublishAll() {
   const targets = usePublishTargets();
   const publish = usePublish();

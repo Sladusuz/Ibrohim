@@ -7,12 +7,12 @@ import type { Lang, Product } from "./types";
  * hech qanday yangi fakt (tarkib, sertifikat, natija) qo‘shilmaydi.
  */
 
-export type ContentKind = "marketplace" | "instagram" | "telegram" | "seo";
+export type ContentKind = "marketplace" | "social" | "telegram" | "seo";
 export type Tone = "neutral" | "friendly" | "premium";
 
 export const KIND_LABEL: Record<ContentKind, string> = {
   marketplace: "Marketpleys tavsifi",
-  instagram: "Instagram caption",
+  social: "Facebook post",
   telegram: "Telegram post",
   seo: "SEO kontent",
 };
@@ -136,20 +136,19 @@ export function generate(kind: ContentKind, p: Product, o: GenOptions): GenResul
       ];
       return { text: tidy(lines), warnings };
     }
-    case "instagram": {
+    case "social": {
       const tags = [
         "#" + p.brand.replace(/\s+/g, "").toLowerCase(),
         "#" + cat.replace(/\s+/g, "").toLowerCase(),
         ...L.tags,
       ];
-      const extra = p.channelAttributes.instagram?.["Hashteglar"];
       const lines = [
         `${hello || L.igHook} ${name}`,
         desc ? desc : "",
         o.includePrice ? `${L.price}: ${price(p.price)} ${L.sum}` : "",
         L.igCta,
         ``,
-        [...tags, ...(extra ? extra.split(/\s+/) : [])].filter((t, i, arr) => arr.indexOf(t) === i).join(" "),
+        tags.filter((t, i, arr) => arr.indexOf(t) === i).join(" "),
       ];
       return { text: tidy(lines), warnings };
     }
@@ -205,7 +204,7 @@ const LOCALE: Record<Lang, {
     specs: "Xususiyatlari", brand: "Brend", category: "Kategoriya", barcode: "Shtrix-kod", price: "Narxi", sum: "so‘m",
     original: "Rasm va qadoq ishlab chiqaruvchining asl ko‘rinishida taqdim etilgan.",
     friendly: "Sizning kundalik parvarishingiz uchun!", premium: "Har kuni sifatni his qiling.", igHook: "Yangi:",
-    igCta: "Buyurtma uchun Direct’ga yozing yoki profil havolasiga o‘ting.", tgCta: "Buyurtma berish:",
+    igCta: "Buyurtma uchun sahifamizga xabar yozing.", tgCta: "Buyurtma berish:",
     tags: ["#gozallik", "#parvarish", "#uzbekistan"], keywords: "Kalit so‘zlar",
     attr: (k) => k, metaTail: (b) => `${b} brendining asl mahsuloti. O‘zbekiston bo‘ylab yetkazib berish shartlari do‘konda ko‘rsatilgan.`,
   },
@@ -213,7 +212,7 @@ const LOCALE: Record<Lang, {
     specs: "Характеристики", brand: "Бренд", category: "Категория", barcode: "Штрихкод", price: "Цена", sum: "сум",
     original: "Фото и упаковка представлены в оригинальном виде производителя.",
     friendly: "Для вашего ежедневного ухода!", premium: "Почувствуйте качество каждый день.", igHook: "Новинка:",
-    igCta: "Для заказа пишите в Direct или переходите по ссылке в профиле.", tgCta: "Заказать:",
+    igCta: "Для заказа напишите нам сообщением на странице.", tgCta: "Заказать:",
     tags: ["#красота", "#уход", "#ташкент"], keywords: "Ключевые слова",
     attr: (k) => ({ "Hajm": "Объём", "Rang": "Цвет", "Ishlab chiqaruvchi mamlakat": "Страна производства" } as Record<string, string>)[k] ?? k,
     metaTail: (b) => `Оригинальная продукция бренда ${b}. Условия доставки по Узбекистану указаны в магазине.`,
@@ -222,7 +221,7 @@ const LOCALE: Record<Lang, {
     specs: "Specifications", brand: "Brand", category: "Category", barcode: "Barcode", price: "Price", sum: "UZS",
     original: "Photos and packaging are shown exactly as provided by the manufacturer.",
     friendly: "Made for your everyday routine!", premium: "Feel the quality every day.", igHook: "New:",
-    igCta: "DM us to order or tap the link in bio.", tgCta: "Order here:",
+    igCta: "Message our page to order.", tgCta: "Order here:",
     tags: ["#beauty", "#skincare", "#uzbekistan"], keywords: "Keywords",
     attr: (k) => ({ "Hajm": "Volume", "Rang": "Color", "Ishlab chiqaruvchi mamlakat": "Country of origin" } as Record<string, string>)[k] ?? k,
     metaTail: (b) => `Original ${b} product. Delivery terms across Uzbekistan are listed in the store.`,

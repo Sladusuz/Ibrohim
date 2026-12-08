@@ -195,7 +195,10 @@ function emptyState(company: string): State {
 async function readState(env: Env, workspaceId: string) {
   const row = await env.DB.prepare("SELECT state, version, name FROM workspaces WHERE id = ?").bind(workspaceId).first<{ state: string; version: number; name: string }>();
   if (!row) throw new HttpError(404, "Ish maydoni topilmadi");
-  return { state: JSON.parse(row.state) as State, version: row.version, name: row.name };
+  const state = JSON.parse(row.state) as State;
+  // Instagram was removed as a channel: hide it from older workspaces.
+  if (Array.isArray(state.channels)) state.channels = state.channels.filter((c) => (c.id as string) !== "instagram");
+  return { state, version: row.version, name: row.name };
 }
 
 async function writeState(env: Env, workspaceId: string, state: State, baseVersion: number) {
@@ -419,10 +422,6 @@ async function verifyChannel(channel: string, c: Creds): Promise<Record<string, 
       const d = await graph(c.pageId, { fields: "name", access_token: c.token });
       return { account: d.name || c.pageId, target: "Facebook sahifa" };
     }
-    case "instagram": {
-      const d = await graph(c.igUserId, { fields: "username", access_token: c.token });
-      return { account: `@${d.username}`, target: "Instagram Business" };
-    }
     default:
       throw new HttpError(400, "Bu kanal uchun API ulanish hali mavjud emas");
   }
@@ -468,13 +467,6 @@ async function publishOne(env: Env, origin: string, channel: string, c: Creds, i
         : await graph(`${c.pageId}/feed`, { message: it.caption, access_token: c.token }, "POST");
       return `post ${d.id}`;
     }
-    case "instagram": {
-      const pub = it.image?.startsWith("/api/images/") ? origin + it.image : null;
-      if (!pub) throw new Error("Instagram uchun mahsulotga yuklangan rasm kerak");
-      const media = await graph(`${c.igUserId}/media`, { image_url: pub, caption: it.caption.slice(0, 2200), access_token: c.token }, "POST");
-      const d = await graph(`${c.igUserId}/media_publish`, { creation_id: media.id!, access_token: c.token }, "POST");
-      return `media ${d.id}`;
-    }
   }
   throw new Error("Kanal qo‘llab-quvvatlanmaydi");
 }
@@ -484,7 +476,7 @@ async function publishOne(env: Env, origin: string, channel: string, c: Creds, i
 const LANG_NAME: Record<string, string> = { uz: "Uzbek (Latin script, use the ‘ character in o‘ and g‘)", ru: "Russian", en: "English" };
 const KIND_PROMPT: Record<string, string> = {
   marketplace: "a marketplace product card description: a title line, 2–3 short sentences, then a bullet list of specifications",
-  instagram: "an Instagram caption: a short hook, 2–3 short lines, a call to action, then 4–6 hashtags built ONLY from the brand, category and product-name words (no unrelated or medical words)",
+  social: "a Facebook page post: a short hook, 2–3 short lines, a call to action, then 4–6 hashtags built ONLY from the brand, category and product-name words (no unrelated or medical words)",
   telegram: "a Telegram channel post: product name on the first line, short description, key specs as lines, price line if provided, ordering line with the shop handle",
   seo: "SEO content with exactly these labelled lines: Title (max 60 chars), Meta description (max 155 chars), H1, URL slug, Keywords (comma-separated)",
 };
@@ -517,7 +509,7 @@ async function publishTo(env: Env, origin: string, ws: string, channel: string, 
       throw e;
     }
   }
-  if (!["telegram", "website", "facebook", "instagram"].includes(channel)) throw new HttpError(400, "Noma’lum kanal");
+  if (!["telegram", "website", "facebook"].includes(channel)) throw new HttpError(400, "Noma’lum kanal");
   const results: PubRes[] = [];
   for (const it of items) {
     try {
@@ -531,7 +523,7 @@ async function publishTo(env: Env, origin: string, ws: string, channel: string, 
   return results;
 }
 
-const CAPTION_KIND: Record<string, ContentKind> = { telegram: "telegram", instagram: "instagram", facebook: "instagram", website: "marketplace" };
+const CAPTION_KIND: Record<string, ContentKind> = { telegram: "telegram", facebook: "social", website: "marketplace" };
 
 /** What a channel still needs before a product can go there (empty = ready). */
 function missingFor(p: Product, ch: string) {
@@ -540,7 +532,7 @@ function missingFor(p: Product, ch: string) {
   if (!p.price) miss.push("narx");
   if (!p.sku) miss.push("SKU");
   if ((ch === "uzum" || ch === "wildberries") && !p.barcode) miss.push("shtrix-kod");
-  if ((ch === "instagram" || (MARKETPLACES as string[]).includes(ch) || ch === "olx") && !p.images.some((i) => i.startsWith("/api/images/"))) miss.push("yuklangan rasm");
+  if (((MARKETPLACES as string[]).includes(ch) || ch === "olx") && !p.images.some((i) => i.startsWith("/api/images/"))) miss.push("yuklangan rasm");
   return miss;
 }
 
@@ -630,7 +622,7 @@ async function publishEverywhere(env: Env, origin: string, ws: string, productId
 async function aiGenerate(env: Env, input: { kind: string; lang: string; tone: string; includePrice: boolean; shop: string; product: Record<string, unknown> }) {
   const p = input.product;
   const fallback = () => {
-    const kind = (["marketplace", "instagram", "telegram", "seo"].includes(input.kind) ? input.kind : "marketplace") as ContentKind;
+    const kind = (["marketplace", "social", "telegram", "seo"].includes(input.kind) ? input.kind : "marketplace") as ContentKind;
     const prod = { name: "", brand: "", category: "", description: "", attributes: {}, ...p, price: Number(p.price) || 0 } as unknown as Product;
     const lang = (["uz", "ru", "en"].includes(input.lang) ? input.lang : "uz") as "uz" | "ru" | "en";
     const tone = (["neutral", "friendly", "premium"].includes(input.tone) ? input.tone : "neutral") as "neutral" | "friendly" | "premium";
@@ -1251,12 +1243,12 @@ async function route(ctx: Ctx): Promise<Response> {
     throw new HttpError(404, "Topilmadi");
   }
 
-  const chc = p.match(/^\/api\/channels\/(telegram|website|facebook|instagram)$/);
+  const chc = p.match(/^\/api\/channels\/(telegram|website|facebook)$/);
   if (chc && m === "POST") {
     const u = need(ctx, ROLE_CHANNELS);
     const b = await body<{ credentials: Creds }>(req, 10_000);
     const c = b.credentials || {};
-    const required: Record<string, string[]> = { telegram: ["botToken", "chatId"], website: ["url", "secret"], facebook: ["pageId", "token"], instagram: ["igUserId", "token"] };
+    const required: Record<string, string[]> = { telegram: ["botToken", "chatId"], website: ["url", "secret"], facebook: ["pageId", "token"] };
     for (const f of required[chc[1]]) if (!c[f] || typeof c[f] !== "string" || c[f].length > 1000) throw new HttpError(400, `${f} kiritilmagan`);
     let meta: Record<string, string>;
     try {

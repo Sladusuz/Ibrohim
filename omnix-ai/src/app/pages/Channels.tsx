@@ -232,7 +232,6 @@ export function Channels() {
 
 const HUB_HINT: Partial<Record<ChannelId, string>> = {
   telegram: "Kanal + buyurtma boti",
-  instagram: "Post va karusel",
   facebook: "Sahifa postlari",
   website: "Webhook orqali",
   uzum: "Narx, qoldiq, buyurtmalar",
@@ -274,10 +273,6 @@ const FIELDS: Record<string, { key: string; label: string; hint?: string; secret
   facebook: [
     { key: "pageId", label: "Facebook sahifa ID", placeholder: "1234567890" },
     { key: "token", label: "Sahifa kirish tokeni (Page access token)", secret: true, hint: "pages_manage_posts ruxsati bilan Meta for Developers’dan oling." },
-  ],
-  instagram: [
-    { key: "igUserId", label: "Instagram Business akkaunt ID", placeholder: "1784…" },
-    { key: "token", label: "Kirish tokeni (Meta)", secret: true, hint: "instagram_content_publish ruxsati kerak. Joylash uchun mahsulotda yuklangan rasm bo‘lishi shart." },
   ],
 };
 

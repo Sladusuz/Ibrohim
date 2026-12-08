@@ -8,7 +8,7 @@ import { useStore } from "../../lib/store";
 import type { Lang } from "../../lib/types";
 import { productThumb } from "./Products";
 
-const KINDS: ContentKind[] = ["marketplace", "instagram", "telegram", "seo"];
+const KINDS: ContentKind[] = ["marketplace", "telegram", "social", "seo"];
 const LANGS: [Lang, string][] = [["uz", "O‘zbekcha"], ["ru", "Русский"], ["en", "English"]];
 
 export function Studio({ query }: { query: URLSearchParams }) {

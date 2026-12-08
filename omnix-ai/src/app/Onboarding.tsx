@@ -6,7 +6,7 @@ import type { ChannelId, Lang } from "../lib/types";
 
 const TYPES: [string, string][] = [
   ["store", "Marketpleys sotuvchisi"],
-  ["megaphone", "Instagram / Telegram do‘kon"],
+  ["megaphone", "Telegram do‘kon"],
   ["truck", "Distribyutor / ulgurji"],
   ["factory", "Ishlab chiqaruvchi"],
   ["home", "Chakana do‘kon"],
@@ -18,7 +18,6 @@ const CH_HINT: Partial<Record<ChannelId, string>> = {
   yandex: "Katalog, narx, qoldiq",
   olx: "E’lon va xaridor xabarlari",
   telegram: "Kanal post + buyurtma boti",
-  instagram: "Rasmli postlar",
   facebook: "Sahifa postlari",
   website: "Webhook orqali sayt",
 };

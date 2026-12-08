@@ -8,11 +8,11 @@ import { SAMPLE_PHOTOS } from "../lib/seed";
 import type { ChannelId } from "../lib/types";
 
 const PERKS: [string, string, string][] = [
-  ["share", "8 ta kanal — bitta katalog", "Uzum, Wildberries, Yandex, OLX, Telegram, Instagram va boshqalar"],
+  ["share", "7 ta kanal — bitta katalog", "Uzum, Wildberries, Yandex, OLX, Telegram, Facebook va veb-sayt"],
   ["sparkles", "AI kontent 3 tilda", "Tavsif, post va SEO matni — UZ · RU · EN"],
   ["cart", "Buyurtmalar avtomatik", "Bot, OLX va marketpleys buyurtmalari bitta panelda"],
 ];
-const CHANS: ChannelId[] = ["uzum", "wildberries", "yandex", "olx", "telegram", "instagram"];
+const CHANS: ChannelId[] = ["uzum", "wildberries", "yandex", "olx", "telegram"];
 
 function strength(p: string) {
   let s = 0;

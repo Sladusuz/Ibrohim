@@ -11,7 +11,6 @@ import { isValidEan13, nowIso, uid } from "../../lib/utils";
 const CHANNEL_ATTR_HINTS: Partial<Record<ChannelId, string[]>> = {
   uzum: ["Kafolat"],
   wildberries: ["subjectID"],
-  instagram: ["Hashteglar", "Mahsulot tegi"],
   telegram: ["Kanal", "Tugma matni"],
   website: ["URL slug", "Meta sarlavha"],
   olx: ["category_id", "state"],
