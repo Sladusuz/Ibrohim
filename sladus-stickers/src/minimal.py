@@ -83,11 +83,30 @@ def smile_icon(out, t, bb):
         lay = blank(); stroke_path(ImageDraw.Draw(lay), pts, 14)
         out.alpha_composite(fade(lay, k))
 
+def typewriter(txt, size, y, logo_y):
+    f = ImageFont.truetype(FONT, size)
+    d0 = ImageDraw.Draw(blank())
+    l, t_, r, b = d0.textbbox((0, 0), txt, font=f)
+    x0 = (C - (r - l)) / 2 - l
+    n = len(txt)
+    def fn(t, i):
+        out = blank()
+        u = seg(t, 0.03, 0.55)
+        shown = int(round(u * n))
+        k = 1 - ease_in_out(seg(t, 0.92, 1.0))
+        lay = blank(); d = ImageDraw.Draw(lay)
+        d.text((x0, y - size / 2), txt[:shown], font=f, fill=INK + (255,))
+        out.alpha_composite(fade(lay, k))
+        logo_small(out, logo_y)
+        return finish(out)
+    return fn
+
 STICKERS = {
     '01_assalomu_alaykum': phrase([('Assalomu', 150), ('alaykum', 150), (' ', 26),
                                    ('va rohmatullohi va barokatuh', 54)], 470, 790),
     '02_yaxshimisiz': phrase([('Yaxshimisiz?', 140)], 430, 790, icon=smile_icon),
     '03_rahmat': phrase([('Rahmat', 190)], 470, 700),
+    '04_telefon': typewriter('+998 99 880 99 90', 100, 470, 640),
 }
 
 if __name__ == '__main__':
