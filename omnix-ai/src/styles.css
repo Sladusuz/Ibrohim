@@ -532,3 +532,33 @@ button.ch-tile { cursor: pointer; font: inherit; color: inherit; }
   .kpi .v { font-size: 21px; }
   .page-head .actions .btn { flex: 1 1 auto; justify-content: center; }
 }
+
+/* Landing — mobile hero rebuilt as normal flow (no overlapping layers) */
+@media (max-width: 760px) {
+  .x-lp .hero.x-hero { padding: 40px 0 44px; }
+  .x-lp .hero h1 { font-size: 40px; line-height: 1.05; }
+  .x-lp .lead { font-size: 16px; }
+  .x-hv { position: static; min-height: 0; margin-top: 28px; display: flex; flex-direction: column; gap: 12px; }
+  .x-hv-main { position: relative; inset: auto; display: flex; flex-direction: column; overflow: hidden; border-radius: 18px; }
+  .x-hv-main img { display: block; width: 100%; height: 210px; flex: none; object-fit: cover; }
+  .x-hv-body { padding: 18px; gap: 6px; }
+  .x-hv-body b { font-size: 18px; }
+  .x-hv-chans { margin-top: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .x-hv-chan { background: var(--silver); border-radius: 10px; padding: 6px 8px; font-size: 12.5px; }
+  .x-hv-float { position: static; animation: none; box-shadow: 0 10px 30px rgba(0,0,0,0.35); border-radius: 14px; }
+  .x-hv-a { display: none; }
+  .x-strip { padding: 22px 0; }
+  .x-strip .container { gap: 14px; }
+  .x-logos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
+  .x-logo { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 8px 10px; font-size: 13px; min-width: 0; }
+  .x-logo span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .x-logo .ch-dot { width: 30px !important; height: 30px !important; font-size: 10px !important; }
+  .x-sec { padding: 56px 0; }
+  .x-head { margin-bottom: 26px; }
+  .x-step { padding: 22px; }
+  .x-step-n { font-size: 36px; }
+  .x-card { min-height: 0; padding: 20px; }
+}
+/* Solid header: stays dark and readable over light sections */
+.x-lp .lp-nav { background: rgba(8, 13, 28, 0.94) !important; backdrop-filter: saturate(160%) blur(14px); -webkit-backdrop-filter: saturate(160%) blur(14px); border-bottom: 1px solid rgba(255,255,255,0.06); }
+.x-pill { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }

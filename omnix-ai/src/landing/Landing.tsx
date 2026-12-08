@@ -103,7 +103,7 @@ export function Landing() {
       <header className="hero x-hero">
         <div className="container">
           <div>
-            <p className="x-pill"><span className="x-live" /> Uzum · Wildberries · Yandex Market · Telegram · Instagram</p>
+            <p className="x-pill"><span className="x-live" /> Uzum · WB · Yandex · OLX · Telegram</p>
             <h1>
               Bir marta yuklang.<br />
               <span className="grad-text">Hamma joyda soting.</span>
