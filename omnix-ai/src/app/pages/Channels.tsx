@@ -170,8 +170,8 @@ export function Channels() {
             <span>OLX’da sotuvchilar uchun “buyurtma” API’si yo‘q: har bir yangi <b>xaridor xabari (chat)</b> e’lon mahsuloti bilan yangi buyurtma sifatida tushadi. Javob berish — <a href="https://www.olx.uz/myaccount/answers/" target="_blank" rel="noreferrer" style={{ textDecoration: "underline" }}>OLX xabarlar</a>.</span>
           </div>
         )}
-        <div className="row" style={{ padding: "14px 20px", borderBottom: "1px solid var(--line)", gap: 24 }}>
-          <label className="row small">Narx ustamasi (komissiya uchun):
+        <div className="row mk-row" style={{ padding: "14px 20px", borderBottom: "1px solid var(--line)", gap: 24 }}>
+          <label className="row small" style={{ flexWrap: "nowrap" }}>Narx ustamasi (komissiya uchun):
             <input className="input" type="number" style={{ width: 90 }} value={ch.markup} disabled={!manage} onChange={(e) => dispatch({ type: "channel/update", id: ch.id, patch: { markup: Number(e.target.value) } })} aria-label="Narx ustamasi" /> %
           </label>
           <span className="small muted">Kanal narxi = asosiy narx × (1 + ustama). Asosiy narx o‘zgarsa, barcha kanallar narxi avtomatik qayta hisoblanadi.</span>

@@ -14,7 +14,10 @@
   </head>
   <body>
     <div id="root"></div>
-    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script>
+      // Telegram Mini App SDK: loaded only when the page is opened from the bot, so normal visits stay fast.
+      if (/tgWebAppData|[?&]tg=1/.test(location.href)) document.write('<script src="https://telegram.org/js/telegram-web-app.js"><\/script>');
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

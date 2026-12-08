@@ -19,8 +19,10 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   } catch {
     throw new ApiError(0, "Internet aloqasi yo‘q yoki server javob bermadi");
   }
-  const data = (await res.json().catch(() => ({}))) as { error?: string };
+  const isJson = (res.headers.get("content-type") || "").includes("json");
+  const data = (isJson ? await res.json().catch(() => ({})) : {}) as { error?: string };
   if (!res.ok) throw new ApiError(res.status, data.error || `Xato: HTTP ${res.status}`, data);
+  if (!isJson) throw new ApiError(502, "Server javobi noto‘g‘ri — sahifani yangilang");
   return data as T;
 }
 

@@ -33,7 +33,8 @@ export function Products({ query }: { query: URLSearchParams }) {
 
   useEffect(() => {
     setQ(query.get("q") ?? "");
-    if (query.get("new")) setEditing(emptyProduct(state.settings.defaultLang));
+    if (query.get("new") && can("products.edit")) setEditing(emptyProduct(state.settings.defaultLang));
+    if (query.get("import") && can("products.edit")) setImporting(true);
     const e = query.get("edit");
     if (e) setEditing(state.products.find((p) => p.id === e) ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps

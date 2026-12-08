@@ -1,5 +1,5 @@
 import { AdminPanel } from "./admin/AdminPanel";
-import { useEffect, useState, type ReactNode } from "react";
+import { Component, useEffect, useState, type ReactNode } from "react";
 import { AppShell, NAV } from "./app/AppShell";
 import { Analytics } from "./app/pages/Analytics";
 import { Channels } from "./app/pages/Channels";
@@ -23,7 +23,7 @@ function pageFor(page: string, query: URLSearchParams) {
     products: <Products query={query} />,
     studio: <Studio query={query} />,
     channels: <Channels />,
-    orders: <Orders />,
+    orders: <Orders query={query} />,
     inventory: <Inventory />,
     analytics: <Analytics />,
     settings: <Settings />,
@@ -93,10 +93,42 @@ function Router() {
   return <CloudGate>{shell}</CloudGate>;
 }
 
+/** A render error on one screen must not blank the whole app. */
+class Boundary extends Component<{ children: ReactNode }, { err: string }> {
+  state = { err: "" };
+  static getDerivedStateFromError(e: unknown) {
+    return { err: e instanceof Error ? e.message : String(e) };
+  }
+  componentDidMount() {
+    window.addEventListener("hashchange", this.reset);
+  }
+  componentWillUnmount() {
+    window.removeEventListener("hashchange", this.reset);
+  }
+  reset = () => this.state.err && this.setState({ err: "" });
+  render() {
+    if (!this.state.err) return this.props.children;
+    return (
+      <div className="center-screen">
+        <div style={{ textAlign: "center", maxWidth: 420, padding: 24 }}>
+          <h2 style={{ fontSize: 20, fontWeight: 800, color: "var(--ink)" }}>Kutilmagan xatolik</h2>
+          <p style={{ margin: "8px 0 16px" }}>Sahifani ko‘rsatib bo‘lmadi. Ma’lumotlaringiz saqlangan.</p>
+          <div className="row" style={{ justifyContent: "center" }}>
+            <button className="btn btn-primary" onClick={() => window.location.reload()}>Qayta yuklash</button>
+            <a className="btn btn-ghost" href="#/" onClick={this.reset}>Bosh sahifa</a>
+          </div>
+        </div>
+      </div>
+    );
+  }
+}
+
 export function App() {
   return (
     <ToastProvider>
-      <Router />
+      <Boundary>
+        <Router />
+      </Boundary>
     </ToastProvider>
   );
 }

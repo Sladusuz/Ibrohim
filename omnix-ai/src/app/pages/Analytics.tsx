@@ -69,11 +69,11 @@ export function Analytics() {
       <div className="split-eq">
         <div className="card">
           <div className="card-h"><h3>Kanal bo‘yicha daromad</h3><small>{days} kun</small></div>
-          <div className="card-pad" style={{ display: "grid", gridTemplateColumns: "160px 1fr", gap: 20, alignItems: "center" }}>
+          <div className="card-pad an-donut">
             <Donut parts={d.ch.map((c) => ({ label: c.name, value: c.value, color: CHANNEL_META[c.id].color }))} />
             <div>
               {d.ch.map((c) => (
-                <div className="hbar-row" key={c.id} style={{ gridTemplateColumns: "110px 1fr 90px" }}>
+                <div className="hbar-row hbar-ch" key={c.id}>
                   <span className="row" style={{ gap: 6 }}><i style={{ width: 10, height: 10, borderRadius: 3, background: CHANNEL_META[c.id].color, display: "inline-block" }} />{c.name}</span>
                   <div className="mini-bar"><div style={{ width: `${(c.value / chMax) * 100}%`, background: CHANNEL_META[c.id].color }} /></div>
                   <b className="num" style={{ textAlign: "right" }}>{formatShort(c.value)}</b>

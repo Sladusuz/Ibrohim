@@ -132,7 +132,7 @@ export function Studio({ query }: { query: URLSearchParams }) {
 
         {p && mode === "text" && (
           <div className="col" style={{ gap: 16 }}>
-            <div className="card card-pad row" style={{ gap: 16 }}>
+            <div className="card card-pad row st-ctrl" style={{ gap: 16 }}>
               <label className="field" style={{ width: 160 }}><span>Til</span>
                 <select className="select" value={lang} onChange={(e) => setLang(e.target.value as Lang)}>{LANGS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
               </label>

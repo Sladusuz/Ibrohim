@@ -34,7 +34,7 @@ export function Inventory() {
 
       <div className="split">
         <div className="card card-pad">
-          <div style={{ display: "grid", gridTemplateColumns: "220px 1fr", gap: 24, alignItems: "center" }}>
+          <div className="inv-hero">
             <div style={{ borderRadius: 18, padding: 20, background: "linear-gradient(135deg,#080F1F,#13244a)", color: "#fff" }}>
               <Icon name="warehouse" size={28} />
               <p style={{ marginTop: 10, color: "#a9b6cc", fontSize: 13 }}>Markaziy ombor</p>
@@ -46,8 +46,8 @@ export function Inventory() {
               {perCh.map(({ c, n }) => (
                 <div key={c.id} className="row" style={{ flexWrap: "nowrap" }}>
                   <ChannelDot ch={c} size={30} />
-                  <div style={{ flex: 1 }}>
-                    <div className="row small" style={{ justifyContent: "space-between" }}><b>{c.name}</b><span>{formatNum(n)} dona</span></div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="row small" style={{ justifyContent: "space-between", flexWrap: "nowrap" }}><b>{c.name}</b><span>{formatNum(n)} dona</span></div>
                     <div className="mini-bar" style={{ marginTop: 4 }}><div style={{ width: `${(n / Math.max(1, total)) * 100}%`, background: CHANNEL_META[c.id].color }} /></div>
                   </div>
                 </div>

@@ -300,6 +300,11 @@ export function Landing() {
           </div>
         </div>
       </footer>
+      <div className="lp-mbar" role="navigation" aria-label="Tezkor tugmalar">
+        <a className="btn btn-dark-ghost" href="#/demo/dashboard"><Icon name="play" size={16} /> Demo</a>
+        <a className="btn btn-dark-ghost" href="#/login">Kirish</a>
+        <a className="btn btn-primary" href="#/signup">Bepul boshlash <Icon name="arrow" size={16} /></a>
+      </div>
     </div>
   );
 }

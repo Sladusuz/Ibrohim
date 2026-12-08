@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { Badge, ChannelDot, Empty, Modal, ORDER_LABEL, useToast } from "../../components/ui";
 import { makeRandomOrder } from "../../lib/actions";
@@ -10,7 +10,7 @@ import { download } from "../../lib/download";
 
 const PAGE = 12;
 
-export function Orders() {
+export function Orders({ query }: { query?: URLSearchParams }) {
   const { state, dispatch, can, mode } = useStore();
   const toast = useToast();
   const [ch, setCh] = useState<"" | ChannelId>("");
@@ -19,6 +19,10 @@ export function Orders() {
   const [page, setPage] = useState(0);
   const [view, setView] = useState<Order | null>(null);
   const [creating, setCreating] = useState(false);
+  const qs = query?.toString() ?? "";
+  useEffect(() => {
+    if (new URLSearchParams(qs).get("new") && can("orders.manage") && state.products.length) setCreating(true);
+  }, [qs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -142,19 +146,19 @@ function CreateOrder({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Modal title="Yangi buyurtma" onClose={onClose} footer={<><b style={{ marginRight: "auto" }}>Jami: {formatSum(total)}</b><button className="btn btn-ghost" onClick={onClose}>Bekor qilish</button><button className="btn btn-primary" onClick={save}>Yaratish</button></>}>
+    <Modal title="Yangi buyurtma" onClose={onClose} footer={<><b className="mf-total">Jami: {formatSum(total)}</b><button className="btn btn-ghost" onClick={onClose}>Bekor qilish</button><button className="btn btn-primary" onClick={save}>Yaratish</button></>}>
       <div className="form-grid">
         <label className="field"><span>Kanal</span><select className="select" value={ch} onChange={(e) => setCh(e.target.value as ChannelId)}>{chans.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
         <label className="field"><span>Mijoz</span><input className="input" value={customer} onChange={(e) => setCustomer(e.target.value)} /></label>
         <label className="field"><span>Telefon</span><input className="input" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+998" /></label>
         <div className="span-3 col">
           {items.map((it, i) => (
-            <div key={i} className="row" style={{ flexWrap: "nowrap" }}>
+            <div key={i} className="row oi-row" style={{ flexWrap: "nowrap" }}>
               <select className="select" value={it.productId} onChange={(e) => { const p = state.products.find((x) => x.id === e.target.value)!; setItems(items.map((x, j) => (j === i ? { ...x, productId: p.id, price: p.price } : x))); }} aria-label="Mahsulot">
                 {state.products.map((p) => <option key={p.id} value={p.id} disabled={p.stock === 0}>{p.name} — {p.stock} dona</option>)}
               </select>
               <input className="input" type="number" min={1} style={{ width: 90 }} value={it.qty} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, qty: Math.max(1, Number(e.target.value)) } : x)))} aria-label="Soni" />
-              <span style={{ width: 140, textAlign: "right" }}>{formatSum(it.qty * it.price)}</span>
+              <span className="oi-sum">{formatSum(it.qty * it.price)}</span>
               <button className="btn btn-ghost btn-sm" disabled={items.length === 1} onClick={() => setItems(items.filter((_, j) => j !== i))} aria-label="O‘chirish"><Icon name="trash" size={14} /></button>
               {problems[i] && <small className="field-err">{problems[i]}</small>}
             </div>
