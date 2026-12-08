@@ -1,0 +1,270 @@
+import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNode } from "react";
+import type { Activity, Channel, ChannelId, Listing, Member, Order, OrderStatus, Product, Role, Settings, State } from "./types";
+import { createSeedState, STATE_VERSION } from "./seed";
+import { nowIso, uid } from "./utils";
+
+const KEY = "omnix-demo-state";
+
+export type Permission =
+  | "products.edit"
+  | "content.edit"
+  | "channels.manage"
+  | "inventory.edit"
+  | "orders.manage"
+  | "settings.manage"
+  | "team.manage";
+
+export const ROLE_LABEL: Record<Role, string> = {
+  owner: "Egasi",
+  admin: "Administrator",
+  manager: "Savdo / ombor menejeri",
+  content: "Kontent menejeri",
+  viewer: "Kuzatuvchi",
+};
+
+export const ROLE_PERMS: Record<Role, Permission[]> = {
+  owner: ["products.edit", "content.edit", "channels.manage", "inventory.edit", "orders.manage", "settings.manage", "team.manage"],
+  admin: ["products.edit", "content.edit", "channels.manage", "inventory.edit", "orders.manage", "settings.manage"],
+  manager: ["products.edit", "inventory.edit", "orders.manage"],
+  content: ["products.edit", "content.edit"],
+  viewer: [],
+};
+
+export const PERM_LABEL: Record<Permission, string> = {
+  "products.edit": "Mahsulotlarni tahrirlash",
+  "content.edit": "AI kontentni saqlash",
+  "channels.manage": "Kanallarni boshqarish",
+  "inventory.edit": "Qoldiq va narxlar",
+  "orders.manage": "Buyurtmalarni boshqarish",
+  "settings.manage": "Sozlamalar",
+  "team.manage": "Jamoa va rollar",
+};
+
+type Action =
+  | { type: "product/upsert"; product: Product }
+  | { type: "product/delete"; ids: string[] }
+  | { type: "product/import"; products: Product[]; mode: "add" | "upsert" }
+  | { type: "product/content"; id: string; key: string; text: string }
+  | { type: "listing/set"; id: string; channel: ChannelId; patch: Partial<Listing> }
+  | { type: "stock/adjust"; id: string; delta: number; reason: string }
+  | { type: "stock/allocate"; id: string; channel: ChannelId; qty: number }
+  | { type: "stock/autoAllocate"; id: string }
+  | { type: "price/set"; id: string; price: number }
+  | { type: "channel/update"; id: ChannelId; patch: Partial<Channel> }
+  | { type: "channel/sync"; id: ChannelId }
+  | { type: "order/create"; order: Order }
+  | { type: "order/status"; id: string; status: OrderStatus }
+  | { type: "member/add"; member: Member }
+  | { type: "member/role"; id: string; role: Role }
+  | { type: "member/remove"; id: string }
+  | { type: "member/switch"; id: string }
+  | { type: "settings/update"; patch: Partial<Settings> }
+  | { type: "log"; text: string; kind?: Activity["kind"] }
+  | { type: "reset" };
+
+function log(state: State, text: string, kind: Activity["kind"] = "info"): State {
+  const activity = [{ id: uid("a"), at: nowIso(), text, kind }, ...state.activity].slice(0, 80);
+  return { ...state, activity };
+}
+
+function mapProduct(state: State, id: string, fn: (p: Product) => Product): State {
+  return { ...state, products: state.products.map((p) => (p.id === id ? { ...fn(p), updatedAt: nowIso() } : p)) };
+}
+
+function allocatedTotal(p: Product, except?: ChannelId) {
+  return Object.entries(p.listings).reduce((s, [c, l]) => (c === except ? s : s + (l?.allocated ?? 0)), 0);
+}
+
+/** Ombordagi qoldiq kamayganda kanal ajratmalarini moslashtiradi (umumiy ajratma ombordan oshmasin). */
+function fitAllocations(p: Product): Product {
+  let over = allocatedTotal(p) - p.stock;
+  if (over <= 0) return p;
+  const listings = { ...p.listings };
+  const sorted = (Object.keys(listings) as ChannelId[]).sort((a, b) => (listings[b]?.allocated ?? 0) - (listings[a]?.allocated ?? 0));
+  for (const c of sorted) {
+    if (over <= 0) break;
+    const l = listings[c]!;
+    const cut = Math.min(l.allocated, over);
+    listings[c] = { ...l, allocated: l.allocated - cut };
+    over -= cut;
+  }
+  return { ...p, listings };
+}
+
+function reducer(state: State, a: Action): State {
+  switch (a.type) {
+    case "product/upsert": {
+      const exists = state.products.some((p) => p.id === a.product.id);
+      const product = fitAllocations({ ...a.product, updatedAt: nowIso() });
+      const products = exists ? state.products.map((p) => (p.id === product.id ? product : p)) : [product, ...state.products];
+      return log({ ...state, products }, `${exists ? "Yangilandi" : "Qo‘shildi"}: ${product.name} (${product.sku})`, "success");
+    }
+    case "product/delete": {
+      const ids = new Set(a.ids);
+      return log({ ...state, products: state.products.filter((p) => !ids.has(p.id)) }, `${a.ids.length} ta mahsulot o‘chirildi`, "warning");
+    }
+    case "product/import": {
+      let products = [...state.products];
+      let added = 0;
+      let updated = 0;
+      for (const np of a.products) {
+        const idx = a.mode === "upsert" ? products.findIndex((p) => p.sku && p.sku === np.sku) : -1;
+        if (idx >= 0) {
+          products[idx] = fitAllocations({ ...products[idx], ...np, id: products[idx].id, listings: products[idx].listings, content: products[idx].content, images: products[idx].images.length ? products[idx].images : np.images, updatedAt: nowIso() });
+          updated++;
+        } else {
+          products = [np, ...products];
+          added++;
+        }
+      }
+      return log({ ...state, products }, `Import: ${added} ta qo‘shildi, ${updated} ta yangilandi`, "success");
+    }
+    case "product/content":
+      return mapProduct(state, a.id, (p) => ({ ...p, content: { ...p.content, [a.key]: a.text } }));
+    case "listing/set":
+      return mapProduct(state, a.id, (p) => ({
+        ...p,
+        listings: { ...p.listings, [a.channel]: { status: "draft", allocated: 0, ...p.listings[a.channel], ...a.patch, updatedAt: nowIso() } },
+      }));
+    case "stock/adjust": {
+      const p = state.products.find((x) => x.id === a.id);
+      if (!p) return state;
+      const next = mapProduct(state, a.id, (x) => fitAllocations({ ...x, stock: Math.max(0, x.stock + a.delta) }));
+      return log(next, `Qoldiq ${a.delta > 0 ? "+" : ""}${a.delta}: ${p.name} — ${a.reason}`, a.delta < 0 ? "warning" : "success");
+    }
+    case "stock/allocate":
+      return mapProduct(state, a.id, (p) => {
+        const free = p.stock - allocatedTotal(p, a.channel);
+        const qty = Math.max(0, Math.min(a.qty, free));
+        return { ...p, listings: { ...p.listings, [a.channel]: { status: "draft", ...p.listings[a.channel], allocated: qty, updatedAt: nowIso() } } };
+      });
+    case "stock/autoAllocate": {
+      const connected = state.channels.filter((c) => c.connected && c.mode !== "planned").map((c) => c.id);
+      return mapProduct(state, a.id, (p) => {
+        const active = connected.filter((c) => p.listings[c]);
+        if (!active.length) return p;
+        const listings = { ...p.listings };
+        const each = Math.floor(p.stock / active.length);
+        let rest = p.stock - each * active.length;
+        for (const c of active) {
+          listings[c] = { ...listings[c]!, allocated: each + (rest-- > 0 ? 1 : 0), updatedAt: nowIso() };
+        }
+        return { ...p, listings };
+      });
+    }
+    case "price/set": {
+      const p = state.products.find((x) => x.id === a.id);
+      const next = mapProduct(state, a.id, (x) => ({ ...x, price: Math.max(0, a.price) }));
+      return log(next, `Narx yangilandi: ${p?.name} → ${a.price.toLocaleString("ru-RU")} so‘m (barcha kanallarga sinxronlash navbatida)`, "info");
+    }
+    case "channel/update": {
+      const ch = state.channels.find((c) => c.id === a.id);
+      const next = { ...state, channels: state.channels.map((c) => (c.id === a.id ? { ...c, ...a.patch } : c)) };
+      if (a.patch.connected !== undefined && ch) return log(next, `${ch.name}: ${a.patch.connected ? "ulandi (demo)" : "uzildi"}`, a.patch.connected ? "success" : "warning");
+      return next;
+    }
+    case "channel/sync": {
+      const ch = state.channels.find((c) => c.id === a.id);
+      const next = { ...state, channels: state.channels.map((c) => (c.id === a.id ? { ...c, lastSync: nowIso() } : c)) };
+      return log(next, `${ch?.name}: narx va qoldiq sinxronlandi (demo simulyatsiya)`, "success");
+    }
+    case "order/create": {
+      let next: State = { ...state, orders: [a.order, ...state.orders] };
+      for (const it of a.order.items) {
+        next = mapProduct(next, it.productId, (p) => {
+          const l = p.listings[a.order.channel];
+          const listings = l ? { ...p.listings, [a.order.channel]: { ...l, allocated: Math.max(0, l.allocated - it.qty) } } : p.listings;
+          return fitAllocations({ ...p, stock: Math.max(0, p.stock - it.qty), listings });
+        });
+      }
+      next = log(next, `Yangi buyurtma #${a.order.number} (${a.order.customer}) — qoldiq barcha kanallarda yangilandi`, "success");
+      for (const it of a.order.items) {
+        const p = next.products.find((x) => x.id === it.productId);
+        if (p && p.stock <= next.settings.lowStock) next = log(next, `Kam qoldiq: ${p.name} — ${p.stock} dona qoldi`, "warning");
+      }
+      return next;
+    }
+    case "order/status": {
+      const o = state.orders.find((x) => x.id === a.id);
+      if (!o || o.status === a.status) return state;
+      let next: State = { ...state, orders: state.orders.map((x) => (x.id === a.id ? { ...x, status: a.status } : x)) };
+      if (a.status === "cancelled" && o.status !== "cancelled") {
+        for (const it of o.items) next = mapProduct(next, it.productId, (p) => ({ ...p, stock: p.stock + it.qty }));
+        next = log(next, `Buyurtma #${o.number} bekor qilindi — mahsulotlar omborga qaytarildi`, "warning");
+      } else {
+        next = log(next, `Buyurtma #${o.number}: holat yangilandi`, "info");
+      }
+      return next;
+    }
+    case "member/add":
+      return log({ ...state, members: [...state.members, a.member] }, `Jamoaga qo‘shildi: ${a.member.name} (${ROLE_LABEL[a.member.role]})`, "success");
+    case "member/role":
+      return { ...state, members: state.members.map((m) => (m.id === a.id ? { ...m, role: a.role } : m)) };
+    case "member/remove":
+      return { ...state, members: state.members.filter((m) => m.id !== a.id) };
+    case "member/switch":
+      return { ...state, currentUserId: a.id };
+    case "settings/update":
+      return { ...state, settings: { ...state.settings, ...a.patch } };
+    case "log":
+      return log(state, a.text, a.kind);
+    case "reset":
+      return createSeedState();
+  }
+}
+
+function load(): State {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) {
+      const s = JSON.parse(raw) as State;
+      if (s.version === STATE_VERSION) return s;
+    }
+  } catch {
+    /* buzilgan saqlama — yangidan boshlaymiz */
+  }
+  return createSeedState();
+}
+
+interface Ctx {
+  state: State;
+  dispatch: (a: Action) => void;
+  me: Member;
+  can: (p: Permission) => boolean;
+}
+
+const StoreCtx = createContext<Ctx | null>(null);
+
+export function StoreProvider({ children }: { children: ReactNode }) {
+  const [state, dispatch] = useReducer(reducer, undefined, load);
+  useEffect(() => {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(state));
+    } catch {
+      /* rasmlar sababli joy tugashi mumkin */
+    }
+  }, [state]);
+  const value = useMemo<Ctx>(() => {
+    const me = state.members.find((m) => m.id === state.currentUserId) ?? state.members[0];
+    return { state, dispatch, me, can: (p) => ROLE_PERMS[me.role].includes(p) };
+  }, [state]);
+  return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>;
+}
+
+export function useStore() {
+  const c = useContext(StoreCtx);
+  if (!c) throw new Error("StoreProvider yo‘q");
+  return c;
+}
+
+export function channelPrice(p: Product, ch: Channel) {
+  return Math.round((p.price * (1 + ch.markup / 100)) / 100) * 100;
+}
+
+export function freeStock(p: Product) {
+  return p.stock - allocatedTotal(p);
+}
+
+export function orderTotal(o: Order) {
+  return o.items.reduce((s, it) => s + it.qty * it.price, 0);
+}

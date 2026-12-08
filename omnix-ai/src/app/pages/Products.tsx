@@ -1,0 +1,199 @@
+import { useEffect, useMemo, useState } from "react";
+import { Icon } from "../../components/Icon";
+import { Badge, Empty, LISTING_LABEL, Modal, go, useToast } from "../../components/ui";
+import { usePublish } from "../../lib/actions";
+import { placeholderSvg } from "../../lib/image";
+import { toCsv } from "../../lib/importer";
+import { CHANNEL_META } from "../../lib/seed";
+import { useStore } from "../../lib/store";
+import type { ChannelId, Product } from "../../lib/types";
+import { download, formatSum } from "../../lib/utils";
+import { ImportWizard } from "./ImportWizard";
+import { ProductEditor, emptyProduct } from "./ProductEditor";
+
+export function productThumb(p: Product) {
+  return p.images[0] ?? placeholderSvg(p.brand || p.name, (p.name.length * 37) % 360);
+}
+
+export function Products({ query }: { query: URLSearchParams }) {
+  const { state, dispatch, can } = useStore();
+  const toast = useToast();
+  const publish = usePublish();
+  const [q, setQ] = useState(query.get("q") ?? "");
+  const [cat, setCat] = useState("");
+  const [brand, setBrand] = useState("");
+  const [stockF, setStockF] = useState<"" | "low" | "out">("");
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [editing, setEditing] = useState<Product | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [pubOpen, setPubOpen] = useState(false);
+  const [confirmDel, setConfirmDel] = useState(false);
+  const [sort, setSort] = useState<"updated" | "name" | "price" | "stock">("updated");
+
+  useEffect(() => {
+    setQ(query.get("q") ?? "");
+    if (query.get("new")) setEditing(emptyProduct(state.settings.defaultLang));
+    const e = query.get("edit");
+    if (e) setEditing(state.products.find((p) => p.id === e) ?? null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query.toString()]);
+
+  const cats = Array.from(new Set(state.products.map((p) => p.category))).sort();
+  const brands = Array.from(new Set(state.products.map((p) => p.brand))).sort();
+
+  const list = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    return state.products
+      .filter((p) => !s || [p.name, p.sku, p.barcode, p.brand].some((x) => x.toLowerCase().includes(s)))
+      .filter((p) => !cat || p.category === cat)
+      .filter((p) => !brand || p.brand === brand)
+      .filter((p) => (stockF === "low" ? p.stock > 0 && p.stock <= state.settings.lowStock : stockF === "out" ? p.stock === 0 : true))
+      .sort((a, b) => (sort === "name" ? a.name.localeCompare(b.name) : sort === "price" ? b.price - a.price : sort === "stock" ? a.stock - b.stock : b.updatedAt.localeCompare(a.updatedAt)));
+  }, [state.products, q, cat, brand, stockF, sort, state.settings.lowStock]);
+
+  const selected = state.products.filter((p) => sel.has(p.id));
+  const allOn = list.length > 0 && list.every((p) => sel.has(p.id));
+
+  const exportCsv = (items: Product[]) => {
+    const csv = toCsv(
+      ["Nomi", "SKU", "Shtrix-kod", "Brend", "Kategoriya", "Narx", "Tannarx", "Qoldiq", "Tavsif", "Til", ...state.channels.map((c) => `${c.name} holati`)],
+      items.map((p) => [p.name, p.sku, p.barcode, p.brand, p.category, p.price, p.cost, p.stock, p.description, p.language, ...state.channels.map((c) => (p.listings[c.id] ? LISTING_LABEL[p.listings[c.id]!.status].text : "—"))]),
+    );
+    download(`omnix-mahsulotlar-${new Date().toISOString().slice(0, 10)}.csv`, csv);
+    toast(`${items.length} ta mahsulot eksport qilindi`);
+  };
+
+  const closeEditor = () => {
+    setEditing(null);
+    if (query.get("new") || query.get("edit")) go("/app/products");
+  };
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>Mahsulotlar</h1>
+          <p>Markaziy katalog — {state.products.length} ta mahsulot, barcha kanallar uchun yagona manba</p>
+        </div>
+        <div className="actions">
+          <button className="btn btn-ghost" onClick={() => exportCsv(list)}><Icon name="download" size={16} /> Eksport</button>
+          <button className="btn btn-ghost" onClick={() => setImporting(true)} disabled={!can("products.edit")}><Icon name="upload" size={16} /> Excel / CSV import</button>
+          <button className="btn btn-primary" onClick={() => setEditing(emptyProduct(state.settings.defaultLang))} disabled={!can("products.edit")}><Icon name="plus" size={16} /> Mahsulot qo‘shish</button>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card-h" style={{ flexWrap: "wrap" }}>
+          <div className="row" style={{ flex: 1 }}>
+            <div style={{ position: "relative", minWidth: 240, flex: 1, maxWidth: 360 }}>
+              <span style={{ position: "absolute", left: 12, top: 11, color: "#94a3b8" }}><Icon name="search" size={18} /></span>
+              <input className="input" style={{ paddingLeft: 38 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nomi, SKU, shtrix-kod, brend" aria-label="Mahsulot qidirish" />
+            </div>
+            <select className="select" style={{ width: 180 }} value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Kategoriya"><option value="">Barcha kategoriyalar</option>{cats.map((c) => <option key={c}>{c}</option>)}</select>
+            <select className="select" style={{ width: 160 }} value={brand} onChange={(e) => setBrand(e.target.value)} aria-label="Brend"><option value="">Barcha brendlar</option>{brands.map((c) => <option key={c}>{c}</option>)}</select>
+            <select className="select" style={{ width: 150 }} value={stockF} onChange={(e) => setStockF(e.target.value as typeof stockF)} aria-label="Qoldiq"><option value="">Har qanday qoldiq</option><option value="low">Kam qoldiq</option><option value="out">Tugagan</option></select>
+            <select className="select" style={{ width: 170 }} value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Saralash"><option value="updated">Oxirgi o‘zgargan</option><option value="name">Nomi (A–Z)</option><option value="price">Narx (qimmat)</option><option value="stock">Qoldiq (kam)</option></select>
+          </div>
+        </div>
+
+        {sel.size > 0 && (
+          <div className="row" style={{ padding: "12px 20px", background: "#eef4ff", borderBottom: "1px solid var(--line)" }}>
+            <b>{sel.size} ta tanlandi</b>
+            <button className="btn btn-primary btn-sm" onClick={() => setPubOpen(true)}><Icon name="send" size={14} /> Kanallarga joylash</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => go(`/app/studio?id=${selected[0]?.id}`)}><Icon name="sparkles" size={14} /> AI kontent</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => exportCsv(selected)}><Icon name="download" size={14} /> Eksport</button>
+            <button className="btn btn-danger btn-sm" onClick={() => setConfirmDel(true)} disabled={!can("products.edit")}><Icon name="trash" size={14} /> O‘chirish</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => setSel(new Set())}>Bekor qilish</button>
+          </div>
+        )}
+
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th style={{ width: 40 }}><input type="checkbox" aria-label="Hammasini tanlash" checked={allOn} onChange={() => setSel(allOn ? new Set() : new Set(list.map((p) => p.id)))} /></th>
+                <th>Mahsulot</th>
+                <th>Kategoriya</th>
+                <th className="num">Narx</th>
+                <th className="num">Qoldiq</th>
+                <th>Kanallar</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((p) => (
+                <tr key={p.id}>
+                  <td><input type="checkbox" aria-label={`${p.name} tanlash`} checked={sel.has(p.id)} onChange={() => setSel((s) => { const n = new Set(s); n.has(p.id) ? n.delete(p.id) : n.add(p.id); return n; })} /></td>
+                  <td>
+                    <div className="pcell" style={{ cursor: "pointer" }} onClick={() => setEditing(p)}>
+                      <img className="thumb" src={productThumb(p)} alt="" />
+                      <div><b>{p.name}</b><small>{p.sku} · {p.brand}{p.barcode ? ` · ${p.barcode}` : ""}</small></div>
+                    </div>
+                  </td>
+                  <td className="muted">{p.category}</td>
+                  <td className="num">{formatSum(p.price)}</td>
+                  <td className="num">
+                    {p.stock === 0 ? <Badge cls="b-red">Tugagan</Badge> : p.stock <= state.settings.lowStock ? <Badge cls="b-amber">{p.stock}</Badge> : p.stock}
+                  </td>
+                  <td>
+                    <div className="chips">
+                      {state.channels.map((c) => {
+                        const l = p.listings[c.id];
+                        const cls = !l ? "off" : l.status === "published" ? "" : "wait";
+                        return <span key={c.id} className={`chip ${cls}`} style={{ background: CHANNEL_META[c.id].color }} title={`${c.name}: ${l ? LISTING_LABEL[l.status].text : "sotilmaydi"}`}>{CHANNEL_META[c.id].short}</span>;
+                      })}
+                    </div>
+                  </td>
+                  <td>
+                    <div className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
+                      <button className="btn btn-ghost btn-sm" onClick={() => setEditing(p)} aria-label="Tahrirlash"><Icon name="edit" size={14} /></button>
+                      <button className="btn btn-ghost btn-sm" onClick={() => go(`/app/studio?id=${p.id}`)} aria-label="AI kontent"><Icon name="sparkles" size={14} /></button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!list.length && <Empty text="Mos mahsulot topilmadi" action={<button className="btn btn-ghost" onClick={() => { setQ(""); setCat(""); setBrand(""); setStockF(""); }}>Filtrlarni tozalash</button>} />}
+        </div>
+        <div className="row small muted" style={{ padding: "12px 20px", borderTop: "1px solid var(--line)", gap: 16 }}>
+          <span>Kanal belgilari:</span>
+          <span><span className="chip" style={{ background: "#3478F6" }}>WEB</span> joylangan</span>
+          <span><span className="chip wait" style={{ background: "#3478F6" }}>WEB</span> jarayonda / tasdiq kutmoqda</span>
+          <span><span className="chip off">WEB</span> sotilmaydi</span>
+        </div>
+      </div>
+
+      {editing && <ProductEditor initial={editing} onClose={closeEditor} />}
+      {importing && <ImportWizard onClose={() => setImporting(false)} />}
+      {pubOpen && <PublishDialog products={selected} onClose={() => setPubOpen(false)} onDone={(ch, approve) => { publish(selected, ch, { approve }); setPubOpen(false); setSel(new Set()); }} />}
+      {confirmDel && (
+        <Modal title="Mahsulotlarni o‘chirish" size="sm" onClose={() => setConfirmDel(false)} footer={<><button className="btn btn-ghost" onClick={() => setConfirmDel(false)}>Bekor qilish</button><button className="btn btn-danger" onClick={() => { dispatch({ type: "product/delete", ids: [...sel] }); setSel(new Set()); setConfirmDel(false); toast(`${sel.size} ta mahsulot o‘chirildi`, "warning"); }}>O‘chirish</button></>}>
+          <p>{sel.size} ta mahsulot katalogdan o‘chiriladi. Bu amalni qaytarib bo‘lmaydi.</p>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function PublishDialog({ products, onClose, onDone }: { products: Product[]; onClose: () => void; onDone: (ch: ChannelId, approve: boolean) => void }) {
+  const { state, can } = useStore();
+  const [ch, setCh] = useState<ChannelId>("telegram");
+  const [approve, setApprove] = useState(false);
+  const c = state.channels.find((x) => x.id === ch)!;
+  return (
+    <Modal title={`${products.length} ta mahsulotni joylash`} size="sm" onClose={onClose} footer={<><button className="btn btn-ghost" onClick={onClose}>Bekor qilish</button><button className="btn btn-primary" disabled={c.mode === "planned" || !c.connected || !can("channels.manage")} onClick={() => onDone(ch, approve)}><Icon name="send" size={16} /> {c.mode === "assisted" ? "Paket tayyorlash" : approve ? "Tasdiqlashga yuborish" : "Joylash"}</button></>}>
+      <div className="col">
+        <label className="field"><span>Kanal</span>
+          <select className="select" value={ch} onChange={(e) => setCh(e.target.value as ChannelId)}>
+            {state.channels.map((x) => <option key={x.id} value={x.id}>{x.name} — {x.mode === "api" ? "API" : x.mode === "assisted" ? "yordamchi" : "rejada"}{!x.connected ? " (ulanmagan)" : ""}</option>)}
+          </select>
+        </label>
+        <div className="notice info"><Icon name="link" /><span>{c.note}</span></div>
+        {c.mode === "api" && <label className="checkbox"><input type="checkbox" checked={approve} onChange={(e) => setApprove(e.target.checked)} /> Avval tasdiqlash uchun tayyorlash (avtomatik yubormaslik)</label>}
+        {!c.connected && c.mode !== "planned" && <div className="notice light"><Icon name="alert" /><span>Kanal ulanmagan — “Kanallar” bo‘limida ulang.</span></div>}
+        {!can("channels.manage") && <div className="notice light"><Icon name="lock" /><span>Rolingizda joylashtirish ruxsati yo‘q.</span></div>}
+      </div>
+    </Modal>
+  );
+}
