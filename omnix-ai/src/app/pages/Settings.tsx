@@ -6,6 +6,7 @@ import type { Lang, Role } from "../../lib/types";
 import { formatDate, uid } from "../../lib/utils";
 import { api, type TeamData } from "../../lib/api";
 import { download } from "../../lib/download";
+import { inTelegram, openTelegramLink } from "../../lib/telegram";
 
 export function Settings() {
   const { state, dispatch, can, me, mode } = useStore();
@@ -75,6 +76,8 @@ export function Settings() {
           </div>
         </div>
       </div>
+
+      {mode === "cloud" && <TelegramBotCard />}
 
       {mode === "cloud" ? <CloudTeam /> : (
       <div className="card">
@@ -242,6 +245,64 @@ function CloudTeam() {
         </select>
         <button className="btn btn-primary" onClick={invite} disabled={!team || busy}><Icon name="plus" size={16} /> Taklif qilish</button>
         <small className="muted">{team ? "Taklif qilingan odam shu e-pochta bilan ro‘yxatdan o‘tganda jamoaga qo‘shiladi." : "Faqat “Egasi” jamoani boshqara oladi"}</small>
+      </div>
+    </div>
+  );
+}
+
+/** Impro AI Telegram bot: link the account so the whole workspace works from the bot too. */
+function TelegramBotCard() {
+  const toast = useToast();
+  const [st, setSt] = useState<{ bot: string; linked: boolean } | null>(null);
+  const [off, setOff] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => {
+    api<{ bot: string; linked: boolean }>("/api/tg/status").then(setSt).catch(() => setOff(true));
+  }, []);
+  useEffect(load, [load]);
+  if (off) return null;
+  const link = async () => {
+    setBusy(true);
+    try {
+      const r = await api<{ url: string }>("/api/tg/link-code", { body: {} });
+      openTelegramLink(r.url);
+      toast("Telegram’da “Start” ni bosing — hisob ulanadi", "info");
+      setTimeout(load, 8000);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Xato", "warning");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const unlink = async () => {
+    setBusy(true);
+    try {
+      await api("/api/tg/unlink", { body: {} });
+      toast("Telegram hisobi uzildi", "info");
+      load();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Xato", "warning");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="card">
+      <div className="card-h"><h3>Telegram bot</h3>{st && <Badge cls={st.linked ? "b-green" : "b-gray"}>{st.linked ? "Ulangan" : "Ulanmagan"}</Badge>}</div>
+      <div className="card-pad col">
+        <p className="muted small">
+          {st?.bot ? <>@{st.bot}</> : "Bot"} — Impro AI ning Telegram’dagi to‘liq versiyasi: hisobot, buyurtmalarni qabul qilish va holatini o‘zgartirish, mahsulot qo‘shish (rasm bilan), narx va qoldiq, kam qolganlar, AI kontent, Telegram kanalga joylash. Yangi buyurtmalar haqida darhol xabar keladi. Menyu tugmasi butun platformani Mini App sifatida ochadi.
+        </p>
+        <div className="row">
+          {st?.linked ? (
+            <>
+              {st.bot && <button className="btn btn-primary" onClick={() => openTelegramLink(`https://t.me/${st.bot}`)}>Botni ochish</button>}
+              <button className="btn btn-ghost" disabled={busy} onClick={unlink}>Uzish</button>
+            </>
+          ) : (
+            <button className="btn btn-primary" disabled={busy || !st} onClick={link}>{inTelegram() ? "Botga ulash" : "Telegram botga ulash"}</button>
+          )}
+        </div>
       </div>
     </div>
   );

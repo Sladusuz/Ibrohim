@@ -12,7 +12,8 @@ import { Studio } from "./app/pages/Studio";
 import { Auth } from "./auth/Auth";
 import { ToastProvider, go, useHashRoute } from "./components/ui";
 import { Landing } from "./landing/Landing";
-import { getMe, getState, type MeUser } from "./lib/api";
+import { getMe, getState, tgWebAppAuth, type MeUser } from "./lib/api";
+import { tgApp } from "./lib/telegram";
 import { CloudStoreProvider, StoreProvider } from "./lib/store";
 import type { State } from "./lib/types";
 
@@ -46,7 +47,9 @@ function CloudGate({ children }: { children: ReactNode }) {
   const [err, setErr] = useState("");
   const load = () => {
     setErr("");
-    getMe()
+    const tg = tgApp();
+    (tg ? tgWebAppAuth(tg.initData).catch(() => null) : Promise.resolve(null))
+      .then(() => getMe())
       .then(async (me) => {
         if (!me.user) return go("/login");
         const st = await getState();

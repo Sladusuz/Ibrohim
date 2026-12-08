@@ -116,3 +116,20 @@ CREATE TABLE IF NOT EXISTS poll_cursor (
   polled_at INTEGER NOT NULL,
   PRIMARY KEY (workspace_id, channel)
 );
+
+-- Platform bot (@improai_bot): Telegram account ↔ Impro user links (also created at runtime)
+CREATE TABLE IF NOT EXISTS tg_links (
+  tg_id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  notify INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_tg_links_ws ON tg_links(workspace_id);
+
+CREATE TABLE IF NOT EXISTS tg_link_codes (
+  code TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);

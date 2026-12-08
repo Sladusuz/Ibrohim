@@ -35,6 +35,7 @@ AI kontent, kanallarga joylash, ombor, buyurtmalar va tahlil.
 | Ko‘p foydalanuvchi | Har bir ro‘yxatdan o‘tgan foydalanuvchi o‘z ish maydoni, kanallari va kalitlariga ega; ma’lumotlar ish maydonlari orasida ajratilgan |
 | Jamoa (RBAC) | Egasi / Admin / Menejer / Kontent / Ko‘ruvchi; e-pochta orqali taklif |
 | ERP webhook | Test hodisasi haqiqiy POST yuboradi |
+| Platforma boti (@improai_bot) | Menyu tugmasi butun saytni **Telegram Mini App** sifatida ochadi (initData orqali avtomatik kirish). Bot menyusi: 📊 hisobot (bugun/7/30/90 kun), 🧾 buyurtmalar (kelganlarni qabul qilish, holat o‘zgartirish, bekor qilishda qoldiq qaytadi), 📦 mahsulotlar (qidiruv, narx, qoldiq, rasm, o‘chirish), ➕ yangi mahsulot (rasm bilan), ⚠️ kam qolganlar, ✨ AI kontent, 📢 kanallar va Telegram kanalga joylash, ⚙️ sozlamalar. Yangi buyurtmalar haqida darhol xabar. Rollar hisobga olinadi |
 
 Marketpleys integratsiyalari rasmiy OpenAPI spetsifikatsiyalari asosida yozilgan va soxta token bilan
 haqiqiy API’larga tekshirilgan (401/403 to‘g‘ri qaytadi). Haqiqiy sotuvchi hisobi bilan sinov hali
@@ -70,6 +71,18 @@ npm run db:init                               # jadvallarni yaratish
 openssl rand -base64 32 | npx wrangler secret put ENC_KEY   # kalitlarni shifrlash kaliti
 npm run deploy
 ```
+
+### Telegram bot (Mini App + menyu)
+
+```bash
+npx wrangler secret put TG_BOT_TOKEN          # @BotFather bergan token
+npm run deploy
+```
+
+So‘ng `#/admin` panelga kiring va brauzer konsolida bir marta:
+`fetch("/api/admin/bot/setup", {method: "POST", headers: {"content-type": "application/json"}}).then(r => r.json()).then(console.log)`
+— webhook, buyruqlar, Mini App menyu tugmasi va bot tavsifi o‘rnatiladi. Jadvallar (`tg_links`, `tg_link_codes`) avtomatik yaratiladi.
+Foydalanuvchi Mini App’da hisobiga kirsa, Telegram hisobi avtomatik ulanadi; yoki saytda **Sozlamalar → Telegram bot → Botga ulash**.
 
 `ENC_KEY` ni o‘zgartirsangiz, saqlangan kanal kalitlari o‘qilmay qoladi — kanallarni qayta ulash kerak bo‘ladi.
 

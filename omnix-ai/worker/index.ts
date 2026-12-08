@@ -1,10 +1,11 @@
 /// <reference types="@cloudflare/workers-types" />
 import { createSeedState, seedChannels } from "../src/lib/seed";
 import type { Role, State } from "../src/lib/types";
-import { adminRoute } from "./admin";
+import { adminRoute, isAdmin } from "./admin";
 import { ASSETS } from "./assets.generated";
 import { handleUpdate } from "./bot";
 import { MARKETPLACES, MpError, fetchOrders, mpToInbox, publishMarketplace, syncMarketplace, verifyMarketplace, wbSubjects, type InboxOrder, type MpId, type MpItem } from "./marketplaces";
+import { ensureTables, getLink, handlePlatformUpdate, notifyOrders, saveLink, setupBot, type PDeps } from "./platform-bot";
 import { OlxError, olxAccount, olxAuthorizeUrl, olxExchange, olxFresh, olxPublish, olxThreads, type OlxCreds } from "./olx";
 
 export interface Env {
@@ -12,6 +13,7 @@ export interface Env {
   AI?: Ai;
   ADMIN_KEY?: string; // platform owner panel (wrangler secret put ADMIN_KEY)
   ENC_KEY: string; // base64, 32 bayt — kanal kalitlarini shifrlash uchun
+  TG_BOT_TOKEN?: string; // platforma boti (@improai_bot): wrangler secret put TG_BOT_TOKEN
 }
 
 type Ctx = { req: Request; env: Env; url: URL; user?: SessionUser };
@@ -117,8 +119,9 @@ function cookie(req: Request, name: string) {
   return m ? decodeURIComponent(m[1]) : null;
 }
 
-const sessionCookie = (token: string, maxAge: number) =>
-  `omx_s=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
+/** Inside the Telegram Mini App (x-tg-webapp header) the page can be framed by web.telegram.org, so the cookie must be cross-site capable. */
+const sessionCookie = (token: string, maxAge: number, req: Request) =>
+  `omx_s=${token}; HttpOnly; Secure; ${req.headers.get("x-tg-webapp") === "1" ? "SameSite=None; Partitioned" : "SameSite=Lax"}; Path=/; Max-Age=${maxAge}`;
 
 async function createSession(env: Env, userId: string, workspaceId: string) {
   const token = rid(32);
@@ -306,7 +309,16 @@ async function addInbox(env: Env, workspaceId: string, orders: InboxOrder[]) {
   const r = await env.DB.batch(
     orders.map((o) => env.DB.prepare("INSERT OR IGNORE INTO inbox (workspace_id, ext_id, channel, data, created_at, taken) VALUES (?, ?, ?, ?, ?, 0)").bind(workspaceId, o.externalId, o.channel, JSON.stringify(o), now())),
   );
-  return r.reduce((n, x) => n + (x.meta.changes || 0), 0);
+  const added = orders.filter((_, i) => (r[i]?.meta.changes || 0) > 0);
+  if (added.length && env.TG_BOT_TOKEN) {
+    try {
+      await tables(env);
+      await notifyOrders({ db: env.DB, tg: (m, p) => tg(env.TG_BOT_TOKEN!, m, p) }, workspaceId, added);
+    } catch (e) {
+      console.error("notify", e instanceof Error ? e.message : e);
+    }
+  }
+  return added.length;
 }
 
 async function olxCreds(env: Env, workspaceId: string) {
@@ -492,6 +504,87 @@ async function aiGenerate(env: Env, input: { kind: string; lang: string; tone: s
   throw new HttpError(503, `AI javob bermadi${last ? `: ${last.slice(0, 120)}` : ""}`);
 }
 
+/* ---------------- platform bot (@improai_bot) + Telegram Mini App ---------------- */
+
+let tablesReady = false;
+async function tables(env: Env) {
+  if (tablesReady) return;
+  await ensureTables(env.DB);
+  tablesReady = true;
+}
+const hookSecret = async (token: string) => (await sha256(`impro-platform-hook:${token}`)).slice(0, 48);
+let botUser = "";
+async function botUsername(env: Env) {
+  if (!botUser && env.TG_BOT_TOKEN) botUser = String((await tg(env.TG_BOT_TOKEN, "getMe", {})).username || "");
+  return botUser;
+}
+
+/** Validates Telegram.WebApp.initData (HMAC with key "WebAppData"), returns the Telegram user. */
+async function verifyInitData(token: string, initData: string) {
+  const params = new URLSearchParams(initData);
+  const hash = params.get("hash") || "";
+  params.delete("hash");
+  const check = [...params.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k}=${v}`).join("\n");
+  const k1 = await crypto.subtle.importKey("raw", new TextEncoder().encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const secret = await crypto.subtle.sign("HMAC", k1, new TextEncoder().encode(token));
+  const k2 = await crypto.subtle.importKey("raw", secret, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = hex(await crypto.subtle.sign("HMAC", k2, new TextEncoder().encode(check)));
+  if (!hash || !safeEqual(sig, hash)) throw new HttpError(401, "Telegram ma’lumotlari tasdiqlanmadi");
+  const authDate = Number(params.get("auth_date") || 0);
+  if (!authDate || Date.now() / 1000 - authDate > 86400) throw new HttpError(401, "Telegram sessiyasi eskirgan — Mini App’ni qayta oching");
+  const user = JSON.parse(params.get("user") || "null") as { id: number; first_name?: string; last_name?: string; username?: string } | null;
+  if (!user?.id) throw new HttpError(400, "Telegram foydalanuvchisi topilmadi");
+  return user;
+}
+
+function platformDeps(env: Env, origin: string, username: string): PDeps {
+  const token = env.TG_BOT_TOKEN!;
+  return {
+    db: env.DB,
+    origin,
+    botUsername: username,
+    tg: (m, p) => tg(token, m, p),
+    fileBytes: async (fileId) => {
+      const f = await tg(token, "getFile", { file_id: fileId });
+      if (!f.file_path || Number(f.file_size || 0) > MAX_IMAGE) return null;
+      const r = await fetch(`https://api.telegram.org/file/bot${token}/${f.file_path}`);
+      if (!r.ok) return null;
+      const bytes = new Uint8Array(await r.arrayBuffer());
+      const ext = String(f.file_path).split(".").pop()?.toLowerCase();
+      return { bytes, mime: ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg" };
+    },
+    readState: async (ws) => {
+      const s = await readState(env, ws);
+      return { state: s.state, version: s.version };
+    },
+    writeState: (ws, state, base) => writeState(env, ws, state, base),
+    ai: (input) => aiGenerate(env, input),
+    publishTelegram: async (ws, p, caption) => {
+      const creds = await channelCreds(env, ws, "telegram");
+      const detail = await publishOne(env, origin, "telegram", creds, { productId: p.id, name: p.name, caption: caption.slice(0, 5000), price: p.price, sku: p.sku, image: p.images[0], product: p });
+      await logPublish(env, ws, "telegram", [{ productId: p.id, ok: true, detail }]);
+      return detail;
+    },
+    connections: async (ws) => {
+      const r = await env.DB.prepare("SELECT channel, meta, updated_at FROM secrets WHERE workspace_id = ?").bind(ws).all<{ channel: string; meta: string; updated_at: string }>();
+      return r.results.map((x) => ({ channel: x.channel, ...(JSON.parse(x.meta) as Record<string, string>), updatedAt: x.updated_at }));
+    },
+    pendingInbox: async (ws) => {
+      const r = await env.DB.prepare("SELECT data FROM inbox WHERE workspace_id = ? AND taken = 0 ORDER BY created_at LIMIT 200").bind(ws).all<{ data: string }>();
+      return r.results.map((x) => JSON.parse(x.data) as InboxOrder);
+    },
+    takeInbox: async (ws, ids) => {
+      if (ids.length) await env.DB.batch(ids.slice(0, 200).map((id) => env.DB.prepare("UPDATE inbox SET taken = 1 WHERE workspace_id = ? AND ext_id = ?").bind(ws, id)));
+    },
+    saveImage: async (ws, bytes, mime) => {
+      if (bytes.length > MAX_IMAGE) throw new HttpError(413, "Rasm 1,5 MB dan katta");
+      const id = rid(16);
+      await env.DB.prepare("INSERT INTO images (id, workspace_id, mime, data, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, ws, mime, bytes, now()).run();
+      return `/api/images/${id}.${mime.split("/")[1].replace("jpeg", "jpg")}`;
+    },
+  };
+}
+
 /* ---------------- routes ---------------- */
 
 async function route(ctx: Ctx): Promise<Response> {
@@ -507,6 +600,61 @@ async function route(ctx: Ctx): Promise<Response> {
   }
 
   if (p === "/api/health") return json({ ok: true, ai: !!env.AI, time: now() });
+
+  /* ---- platform bot + Telegram Mini App ---- */
+  if (p === "/api/hook/platform" && m === "POST") {
+    if (!env.TG_BOT_TOKEN) return json({ ok: true });
+    const sent = req.headers.get("x-telegram-bot-api-secret-token") || "";
+    if (!safeEqual(sent, await hookSecret(env.TG_BOT_TOKEN))) throw new HttpError(403, "Ruxsat yo‘q");
+    const upd = await body<Record<string, unknown>>(req, 200_000);
+    try {
+      await tables(env);
+      await handlePlatformUpdate(platformDeps(env, url.origin, await botUsername(env).catch(() => "")), upd);
+    } catch (e) {
+      console.error("platform bot", e instanceof Error ? e.message : e);
+    }
+    return json({ ok: true });
+  }
+  if (p.startsWith("/api/tg/")) {
+    if (!env.TG_BOT_TOKEN) throw new HttpError(503, "Telegram bot serverda sozlanmagan");
+    await tables(env);
+    if (p === "/api/tg/webapp" && m === "POST") {
+      const b = await body<{ initData: string }>(req, 10_000);
+      await rateLimit(env, `tgwa:${req.headers.get("cf-connecting-ip") || "x"}`, 60, 600_000);
+      const tu = await verifyInitData(env.TG_BOT_TOKEN, str(b.initData, "initData", 10, 8000));
+      const tgId = String(tu.id);
+      if (ctx.user) {
+        const cur = await getLink(env.DB, tgId);
+        if (!cur || cur.userId !== ctx.user.id || cur.workspaceId !== ctx.user.workspaceId) await saveLink(env.DB, tgId, ctx.user.id, ctx.user.workspaceId);
+        return json({ linked: true, loggedIn: true });
+      }
+      const l = await getLink(env.DB, tgId);
+      if (!l) return json({ linked: false, loggedIn: false, name: tu.first_name || "" });
+      const token = await createSession(env, l.userId, l.workspaceId);
+      return json({ linked: true, loggedIn: true }, 200, { "set-cookie": sessionCookie(token, SESSION_DAYS * 86400, req) });
+    }
+    const u = need(ctx);
+    if (p === "/api/tg/status" && m === "GET") {
+      const r = await env.DB.prepare("SELECT tg_id, notify FROM tg_links WHERE user_id = ? AND workspace_id = ?").bind(u.id, u.workspaceId).all<{ tg_id: string; notify: number }>();
+      return json({ bot: await botUsername(env), linked: r.results.length > 0, accounts: r.results.length });
+    }
+    if (p === "/api/tg/link-code" && m === "POST") {
+      const code = rid(12);
+      await env.DB.prepare("DELETE FROM tg_link_codes WHERE expires_at < ?").bind(Date.now()).run();
+      await env.DB.prepare("INSERT INTO tg_link_codes (code, user_id, workspace_id, expires_at) VALUES (?, ?, ?, ?)").bind(code, u.id, u.workspaceId, Date.now() + 15 * 60_000).run();
+      return json({ url: `https://t.me/${await botUsername(env)}?start=link_${code}` });
+    }
+    if (p === "/api/tg/unlink" && m === "POST") {
+      await env.DB.prepare("DELETE FROM tg_links WHERE user_id = ? AND workspace_id = ?").bind(u.id, u.workspaceId).run();
+      return json({ ok: true });
+    }
+    throw new HttpError(404, "Topilmadi");
+  }
+  if (p === "/api/admin/bot/setup" && m === "POST") {
+    if (!(await isAdmin(req, env.ADMIN_KEY))) throw new HttpError(401, "Admin sifatida kiring");
+    if (!env.TG_BOT_TOKEN) throw new HttpError(503, "TG_BOT_TOKEN sozlanmagan");
+    return json(await setupBot((mm, pp) => tg(env.TG_BOT_TOKEN!, mm, pp), url.origin, await hookSecret(env.TG_BOT_TOKEN)));
+  }
 
   /* ---- platform owner panel ---- */
   const adm = await adminRoute(req, env.DB, env.ADMIN_KEY, url, (k, n, ms) => rateLimit(env, k, n, ms));
@@ -543,7 +691,7 @@ async function route(ctx: Ctx): Promise<Response> {
     }
     await env.DB.batch(stmts);
     const token = await createSession(env, userId, wsId);
-    return json({ ok: true }, 201, { "set-cookie": sessionCookie(token, SESSION_DAYS * 86400) });
+    return json({ ok: true }, 201, { "set-cookie": sessionCookie(token, SESSION_DAYS * 86400, req) });
   }
 
   if (p === "/api/auth/login" && m === "POST") {
@@ -558,13 +706,13 @@ async function route(ctx: Ctx): Promise<Response> {
     if (!ms) throw new HttpError(403, "Hisob hech qaysi ish maydoniga biriktirilmagan");
     await env.DB.prepare("DELETE FROM login_attempts WHERE key = ?").bind(`login:${email}`).run();
     const token = await createSession(env, u.id, ms.workspace_id);
-    return json({ ok: true }, 200, { "set-cookie": sessionCookie(token, SESSION_DAYS * 86400) });
+    return json({ ok: true }, 200, { "set-cookie": sessionCookie(token, SESSION_DAYS * 86400, req) });
   }
 
   if (p === "/api/auth/logout" && m === "POST") {
     const token = cookie(req, "omx_s");
     if (token) await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(await sha256(token)).run();
-    return json({ ok: true }, 200, { "set-cookie": sessionCookie("", 0) });
+    return json({ ok: true }, 200, { "set-cookie": sessionCookie("", 0, req) });
   }
 
   if (p === "/api/me" && m === "GET") {
@@ -932,7 +1080,7 @@ async function route(ctx: Ctx): Promise<Response> {
 const SECURITY_HEADERS: Record<string, string> = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "strict-origin-when-cross-origin",
-  "x-frame-options": "SAMEORIGIN",
+  "content-security-policy": "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org",
   "permissions-policy": "camera=(), microphone=(), geolocation=()",
   "strict-transport-security": "max-age=31536000; includeSubDomains",
 };

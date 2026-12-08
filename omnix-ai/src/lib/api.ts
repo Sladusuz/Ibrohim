@@ -1,3 +1,4 @@
+import { inTelegram } from "./telegram";
 import type { Role, State } from "./types";
 
 export class ApiError extends Error {
@@ -12,7 +13,7 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
     res = await fetch(path, {
       method: opts.method ?? (opts.body !== undefined ? "POST" : "GET"),
       credentials: "same-origin",
-      headers: opts.body !== undefined ? { "content-type": "application/json" } : undefined,
+      headers: { ...(opts.body !== undefined ? { "content-type": "application/json" } : {}), ...(inTelegram() ? { "x-tg-webapp": "1" } : {}) },
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     });
   } catch {
@@ -32,6 +33,8 @@ export interface MeUser {
 }
 
 export const getMe = () => api<{ user: MeUser | null; workspace?: { id: string; name: string } }>("/api/me");
+/** Mini App: signs in with the linked Telegram account, or links it to the signed-in user. */
+export const tgWebAppAuth = (initData: string) => api<{ linked: boolean; loggedIn: boolean; name?: string }>("/api/tg/webapp", { body: { initData } });
 export const getState = () => api<{ state: State; version: number }>("/api/state");
 export const putState = (state: State, baseVersion: number) => api<{ version: number }>("/api/state", { method: "PUT", body: { state, baseVersion } });
 
