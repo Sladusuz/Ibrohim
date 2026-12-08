@@ -180,7 +180,7 @@ def encode(tmp, out, fps=FPS, maxkb=250):
     for _ in range(6):
         base = ['ffmpeg', '-y', '-loglevel', 'error', '-framerate', str(fps), '-i', os.path.join(tmp, '%03d.png'),
                 '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-b:v', f'{kbps}k', '-maxrate', f'{int(kbps*1.3)}k',
-                '-deadline', 'good', '-cpu-used', '0', '-row-mt', '1', '-auto-alt-ref', '0', '-an',
+                '-deadline', 'good', '-cpu-used', '2', '-row-mt', '1', '-auto-alt-ref', '0', '-an',
                 '-passlogfile', os.path.join(tmp, 'pass')]
         subprocess.run(base + ['-pass', '1', '-f', 'webm', '/dev/null'], check=True)
         subprocess.run(base + ['-pass', '2', out], check=True)

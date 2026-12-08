@@ -91,9 +91,9 @@ def icon_motion(kind, t):
     return 0, 0, 0, 1, 1
 
 # ---------- sticker ----------
-def make(lines, icon=None, motion='pulse', base=130):
+def make(lines, icon=None, motion='pulse', base=130, style=None):
     blk = Block(lines, base=base, max_h=330 if icon else 430)
-    ic = line_icon(icon, 215) if icon else None
+    ic = (color_icon(icon, 230) if style == 'real' else line_icon(icon, 215)) if icon else None
     ic_h = ic.height if ic else 0
     gap = 34
     logo_h = 0.3 * 240
@@ -105,7 +105,7 @@ def make(lines, icon=None, motion='pulse', base=130):
     n = blk.n
     stag = min(0.012, 0.22 / max(n, 1))
     def fn(t, fi):
-        out = blank()
+        out = blank(); icl = blank(); txl = blank()
         # exit (0.9..1.0): letters fly up & fade, staggered
         if ic:
             pin = seg(t, 0.0, 0.16)
@@ -115,7 +115,7 @@ def make(lines, icon=None, motion='pulse', base=130):
             rot, dx, dy, sx, sy = icon_motion(motion, seg(t, 0.12, 0.9) * 0.78)
             if sc > 0.01:
                 M = T(C / 2 + dx, ic_cy + dy + ic_h / 2) @ Rot(rot) @ S(sc * sx, sc * sy) @ T(-ic.width / 2, -ic.height)
-                paste_local(out, ic, M)
+                paste_local(icl, ic, M)
         for c in blk.chars:
             k = c['i']
             u = seg(t, 0.03 + k * stag, 0.03 + k * stag + 0.11)
@@ -134,12 +134,31 @@ def make(lines, icon=None, motion='pulse', base=130):
             s_y, s_x = 1 - sq, 1 + sq
             M = T(C / 2, txt_top) @ T(0, dy) @ about(c['cx'], c['by'], S(s_x, s_y)) @ T(c['x'], c['y'])
             im = c['im'] if alpha >= 0.999 else _fade(c['im'], alpha)
-            paste_local(out, im, M)
+            paste_local(txl, im, M)
         lp = seg(t, 0.0, 0.12)
         ls = 0.3 * (0.85 + 0.15 * ease_out_back(lp, 3)) if lp < 1 else 0.3
-        draw_logo(out, logo_matrix(scale=ls, cy=logo_y))
+        lgl = blank(); draw_logo(lgl, logo_matrix(scale=ls, cy=logo_y))
+        if style is None:
+            for l in (icl, txl, lgl): out.alpha_composite(l)
+        else:
+            import styles
+            out.alpha_composite(styles.soft_shadow(icl) if style == 'real' else styles.premium(icl))
+            out.alpha_composite(styles.realistic(txl) if style == 'real' else styles.premium(txl))
+            out.alpha_composite(styles.soft_shadow(lgl))
         return finish(out)
     return fn
+
+_CICON = {}
+def color_icon(ch, size=230):
+    if (ch, size) in _CICON: return _CICON[(ch, size)]
+    f = ImageFont.truetype(EMOJI, 109)
+    im = Image.new('RGBA', (170, 160), (0, 0, 0, 0))
+    ImageDraw.Draw(im).text((15, 10), ch, font=f, embedded_color=True)
+    im = im.crop(im.getbbox())
+    sc = size / max(im.size)
+    im = im.resize((round(im.width * sc), round(im.height * sc)), Image.LANCZOS)
+    _CICON[(ch, size)] = im
+    return im
 
 def _fade(im, a):
     r, g, b, al = im.split(); al = al.point(lambda v: int(v * a)); return Image.merge('RGBA', (r, g, b, al))
@@ -157,7 +176,8 @@ def logo_sticker():
             dy = -40 * math.sin(math.pi * ripple) if 0 < ripple < 1 else 0
             L.append({'sx': sc, 'sy': sc, 'dy': dy} if sc > 0.01 else {'hide': 1})
         draw_logo(out, logo_matrix(scale=0.95), L)
-        return finish(out)
+        import styles
+        return finish(styles.soft_shadow(out, op=0.25, blur=14, dy=14))
     return fn
 
 def phone(num):
@@ -165,6 +185,7 @@ def phone(num):
     w = f.getlength(num)
     def fn(t, fi):
         out = blank(); d = ImageDraw.Draw(out)
+        draw_logo(out, logo_matrix(scale=0.3, cy=640))
         shown = int(round(seg(t, 0.02, 0.3) * len(num)))
         a = 1 - ease_in(seg(t, 0.92, 1.0))
         x = (C - w) / 2
@@ -174,7 +195,8 @@ def phone(num):
             dy = -24 * math.sin(math.pi * pop) if pop < 1 else 0
             d.text((x, 450 + dy), ch, font=f, fill=INK + (int(255 * a),))
             x += cw
-        draw_logo(out, logo_matrix(scale=0.3, cy=640))
+        import styles
+        out = styles.premium(out)
         return finish(out)
     return fn
 
@@ -223,7 +245,7 @@ PH = [
  ('41_kechirasiz', ['Kechirasiz'], '🙏', 'pray'),
  ('42_xayr', ['Xayr,', f'ko{A}rishguncha!'], '👋', 'wave'),
 ]
-ALL = {k: make(l, ic, mo) for k, l, ic, mo in PH}
+ALL = {k: make(l, ic, mo, style='prem') for k, l, ic, mo in PH}
 ALL['43_telefon'] = phone('+998 99 880 99 90')
 ALL['44_sladus_logo'] = logo_sticker()
 EMOJI_OF = {k: (ic or '✨') for k, l, ic, mo in PH}
