@@ -1,0 +1,246 @@
+"""Sladus full chat pack: Rixos-style minimal phrases, faster bouncy animation, line icons, small logo."""
+import math, sys, os
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+from scipy import ndimage as nd
+from engine import (C, NF, render, draw_logo, logo_matrix, seg, ease_out, ease_in, ease_in_out,
+                    ease_out_back, elastic, finish, T, S, Rot, about)
+
+FONT = os.path.join(os.path.dirname(__file__), 'fonts', 'PTSerif-Bold.woff')
+EMOJI = '/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf'
+INK = (60, 50, 135)
+def blank(): return Image.new('RGBA', (C, C), (0, 0, 0, 0))
+
+def paste_local(dst, src, M):
+    """affine paste, but only rasterise the destination bbox (fast)."""
+    w, h = src.size
+    pts = M @ np.array([[0, w, w, 0], [0, 0, h, h], [1, 1, 1, 1.0]])
+    x0, y0 = int(math.floor(pts[0].min())) - 2, int(math.floor(pts[1].min())) - 2
+    x1, y1 = int(math.ceil(pts[0].max())) + 2, int(math.ceil(pts[1].max())) + 2
+    x0c, y0c, x1c, y1c = max(x0, 0), max(y0, 0), min(x1, dst.width), min(y1, dst.height)
+    if x1c <= x0c or y1c <= y0c or abs(np.linalg.det(M[:2, :2])) < 1e-4: return
+    inv = np.linalg.inv(np.array([[1, 0, -x0c], [0, 1, -y0c], [0, 0, 1.0]]) @ M)
+    tile = src.transform((x1c - x0c, y1c - y0c), Image.AFFINE, data=tuple(inv[:2].ravel()), resample=Image.BICUBIC)
+    dst.alpha_composite(tile, (x0c, y0c))
+
+# ---------- line-art icons from emoji ----------
+_ICON = {}
+def line_icon(ch, size=200, thr=60):
+    key = (ch, size)
+    if key in _ICON: return _ICON[key]
+    f = ImageFont.truetype(EMOJI, 109)
+    im = Image.new('RGBA', (170, 160), (0, 0, 0, 0))
+    ImageDraw.Draw(im).text((15, 10), ch, font=f, embedded_color=True)
+    im = im.crop(im.getbbox())
+    sc = size / max(im.size)
+    im = im.resize((max(1, round(im.width * sc)), max(1, round(im.height * sc))), Image.LANCZOS)
+    pad = 8
+    big = Image.new('RGBA', (im.width + 2 * pad, im.height + 2 * pad), (0, 0, 0, 0)); big.alpha_composite(im, (pad, pad))
+    a = np.asarray(big).astype(float); al = a[..., 3] / 255
+    lum = (a[..., :3] @ [0.3, 0.59, 0.11]) * al + 255 * (1 - al)
+    lum = nd.gaussian_filter(lum, 1.0)
+    g = np.hypot(nd.sobel(lum, 1), nd.sobel(lum, 0))
+    line = np.clip((g - thr) / 160, 0, 1)
+    line = nd.grey_dilation(line, size=(3, 3))
+    line = nd.gaussian_filter(line, 0.6).clip(0, 1) ** 0.8
+    out = np.dstack([np.full_like(line, INK[0]), np.full_like(line, INK[1]), np.full_like(line, INK[2]), line * 255])
+    res = Image.fromarray(out.astype(np.uint8), 'RGBA')
+    _ICON[key] = res
+    return res
+
+# ---------- text as per-letter sprites ----------
+class Block:
+    def __init__(self, lines, max_w=900, max_h=400, base=130):
+        size = base
+        while True:
+            f = ImageFont.truetype(FONT, size)
+            widths = [f.getlength(l) for l in lines]
+            lh = size * 1.08
+            if (max(widths) <= max_w and lh * len(lines) <= max_h) or size < 40: break
+            size -= 4
+        self.size, self.lh = size, lh
+        asc, desc = f.getmetrics()
+        self.h = lh * len(lines)
+        self.chars = []
+        idx = 0
+        for li, line in enumerate(lines):
+            x = -widths[li] / 2
+            base_y = li * lh + asc * 0.92
+            for k, ch in enumerate(line):
+                adv = f.getlength(line[:k + 1]) - f.getlength(line[:k])
+                if ch != ' ':
+                    pad = 6
+                    im = Image.new('RGBA', (int(adv + 2 * pad + size * 0.3), asc + desc + 2 * pad), (0, 0, 0, 0))
+                    ImageDraw.Draw(im).text((pad, pad), ch, font=f, fill=INK + (255,))
+                    self.chars.append(dict(im=im, x=x - pad, y=base_y - asc - pad, cx=x + adv / 2, by=base_y, i=idx))
+                    idx += 1
+                x += adv
+        self.n = idx
+
+# ---------- icon motions ----------
+def icon_motion(kind, t):
+    """returns rot, dx, dy, sx, sy for continuous action (t in loop)."""
+    w = 2 * math.pi * t
+    if kind == 'wave':   return 18 * math.sin(w * 4), 0, 0, 1, 1
+    if kind == 'shake':  return 0, 12 * math.sin(w * 6), 0, 1, 1
+    if kind == 'nod':    return 0, 0, -14 * abs(math.sin(w * 3)), 1, 1
+    if kind == 'pulse':  s = 1 + 0.09 * max(0, math.sin(w * 4)) ** 2; return 0, 0, 0, s, s
+    if kind == 'tilt':   return 12 * math.sin(w * 2), 0, 0, 1, 1
+    if kind == 'pray':   s = 1 + 0.06 * math.sin(w * 3); return 0, 0, -8 * math.sin(w * 3), s, s
+    if kind == 'jump':   b = abs(math.sin(w * 3)); return 0, 0, -26 * b, 1 + 0.06 * (1 - b), 1 - 0.06 * (1 - b)
+    return 0, 0, 0, 1, 1
+
+# ---------- sticker ----------
+def make(lines, icon=None, motion='pulse', base=130):
+    blk = Block(lines, base=base, max_h=330 if icon else 430)
+    ic = line_icon(icon, 215) if icon else None
+    ic_h = ic.height if ic else 0
+    gap = 34
+    logo_h = 0.3 * 240
+    total = (ic_h + gap if ic else 0) + blk.h + 46 + logo_h
+    top = (C - total) / 2
+    ic_cy = top + ic_h / 2
+    txt_top = top + (ic_h + gap if ic else 0)
+    logo_y = txt_top + blk.h + 46 + logo_h / 2
+    n = blk.n
+    stag = min(0.012, 0.22 / max(n, 1))
+    def fn(t, fi):
+        out = blank()
+        # exit (0.9..1.0): letters fly up & fade, staggered
+        if ic:
+            pin = seg(t, 0.0, 0.16)
+            sc_in = elastic(pin, 0.4) if pin < 1 else 1.0
+            pout = seg(t, 0.9, 0.98)
+            sc = sc_in * (1 - ease_in(pout))
+            rot, dx, dy, sx, sy = icon_motion(motion, seg(t, 0.12, 0.9) * 0.78)
+            if sc > 0.01:
+                M = T(C / 2 + dx, ic_cy + dy + ic_h / 2) @ Rot(rot) @ S(sc * sx, sc * sy) @ T(-ic.width / 2, -ic.height)
+                paste_local(out, ic, M)
+        for c in blk.chars:
+            k = c['i']
+            u = seg(t, 0.03 + k * stag, 0.03 + k * stag + 0.11)
+            if u <= 0: continue
+            e = ease_out_back(u, 2.2)
+            dy = -90 * (1 - e)
+            land = seg(t, 0.03 + k * stag + 0.08, 0.03 + k * stag + 0.15)
+            sq = 0.12 * math.sin(math.pi * land) if 0 < land < 1 else 0
+            # ripple at mid-loop
+            r = seg(t, 0.5 + k * 0.006, 0.5 + k * 0.006 + 0.07)
+            dy += -16 * math.sin(math.pi * r) if 0 < r < 1 else 0
+            v = seg(t, 0.9 + k * stag * 0.4, 0.9 + k * stag * 0.4 + 0.06)
+            dy += -60 * ease_in(v)
+            alpha = min(1, u * 3) * (1 - v)
+            if alpha <= 0.01: continue
+            s_y, s_x = 1 - sq, 1 + sq
+            M = T(C / 2, txt_top) @ T(0, dy) @ about(c['cx'], c['by'], S(s_x, s_y)) @ T(c['x'], c['y'])
+            im = c['im'] if alpha >= 0.999 else _fade(c['im'], alpha)
+            paste_local(out, im, M)
+        lp = seg(t, 0.0, 0.12)
+        ls = 0.3 * (0.85 + 0.15 * ease_out_back(lp, 3)) if lp < 1 else 0.3
+        draw_logo(out, logo_matrix(scale=ls, cy=logo_y))
+        return finish(out)
+    return fn
+
+def _fade(im, a):
+    r, g, b, al = im.split(); al = al.point(lambda v: int(v * a)); return Image.merge('RGBA', (r, g, b, al))
+
+def logo_sticker():
+    from engine import SPR
+    def fn(t, fi):
+        out = blank()
+        L = []
+        for k in range(7):
+            u = seg(t, 0.02 + k * 0.03, 0.2 + k * 0.03)
+            ripple = seg(t, 0.5 + k * 0.03, 0.62 + k * 0.03)
+            v = seg(t, 0.9 + k * 0.01, 0.97 + k * 0.01)
+            sc = elastic(u, 0.4) * (1 - ease_in(v))
+            dy = -40 * math.sin(math.pi * ripple) if 0 < ripple < 1 else 0
+            L.append({'sx': sc, 'sy': sc, 'dy': dy} if sc > 0.01 else {'hide': 1})
+        draw_logo(out, logo_matrix(scale=0.95), L)
+        return finish(out)
+    return fn
+
+def phone(num):
+    f = ImageFont.truetype(FONT, 100)
+    w = f.getlength(num)
+    def fn(t, fi):
+        out = blank(); d = ImageDraw.Draw(out)
+        shown = int(round(seg(t, 0.02, 0.3) * len(num)))
+        a = 1 - ease_in(seg(t, 0.92, 1.0))
+        x = (C - w) / 2
+        for k, ch in enumerate(num[:shown]):
+            cw = f.getlength(num[:k + 1]) - f.getlength(num[:k])
+            pop = seg(t, 0.02 + k / len(num) * 0.28, 0.02 + k / len(num) * 0.28 + 0.05)
+            dy = -24 * math.sin(math.pi * pop) if pop < 1 else 0
+            d.text((x, 450 + dy), ch, font=f, fill=INK + (int(255 * a),))
+            x += cw
+        draw_logo(out, logo_matrix(scale=0.3, cy=640))
+        return finish(out)
+    return fn
+
+A = "’"   # typographic apostrophe for o' g'
+PH = [
+ ('01_assalomu_alaykum', ['Assalomu', 'alaykum'], '👋', 'wave'),
+ ('02_va_alaykum_assalom', ['Va alaykum', 'assalom'], '🤝', 'shake'),
+ ('03_yaxshimisiz', ['Yaxshimisiz?'], '😊', 'tilt'),
+ ('04_sog_salomatmisiz', [f'Sog{A}-salomatmisiz?'], '🙂', 'nod'),
+ ('05_rahmat', ['Rahmat'], '🙏', 'pray'),
+ ('06_katta_rahmat', ['Katta rahmat!'], '❤', 'pulse'),
+ ('07_sizga_ham', ['Sizga ham'], '😊', 'nod'),
+ ('08_arzimaydi', ['Arzimaydi'], '✊', 'nod'),
+ ('09_insha_alloh', ['Insha Alloh'], '🤲', 'pray'),
+ ('10_ma_sha_alloh', ['Ma sha Alloh'], None, None),
+ ('11_alhamdulillah', ['Alhamdulillah'], '🤲', 'pray'),
+ ('12_barakalloh', ['Barakalloh'], None, None),
+ ('13_alloh_rozi_bolsin', ['Alloh rozi', f'bo{A}lsin'], '🤲', 'pray'),
+ ('14_juma_muborak', ['Juma muborak', f'bo{A}lsin'], '🕌', 'pulse'),
+ ('15_bayramingiz_muborak', ['Bayramingiz', f'muborak bo{A}lsin!'], '🌙', 'tilt'),
+ ('16_xayrlarga_vasila', ['Xayrlarga vasila', 'qilsin'], None, None),
+ ('17_duolaringizda', ['Duolaringizda', 'bizni ham', 'eslab turing'], '🤲', 'pray'),
+ ('18_omin', ['Omin!'], None, None),
+ ('19_allohumma_omin', ['Allohumma', 'omin'], '🤲', 'pray'),
+ ('20_nasib_qilsa', ['Nasib qilsa,', 'Insha Alloh'], '☝', 'nod'),
+ ('21_alloh_xayrli_qilsin', ['Alloh xayrli', 'qilsin'], '🤲', 'pray'),
+ ('22_alloh_kifoya_qilsin', ['Alloh kifoya', 'qilsin'], '☝', 'nod'),
+ ('23_qabul_qilsin', ['Alloh dargohida', 'qabul qilsin!'], None, None),
+ ('24_subhanalloh', ['Subhanalloh'], None, None),
+ ('25_astagfirulloh', [f'Astag{A}firulloh'], None, None),
+ ('26_inna_lillahi', ['Inna lillahi', 'va inna ilayhi', f'roji{A}un'], None, None),
+ ('27_xavotirga_orin_yoq', ['Xavotirga', f'o{A}rin yo{A}q'], '👌', 'jump'),
+ ('28_gap_yoq_zor', [f'Gap yo{A}q,', f'zo{A}r!'], '👍', 'jump'),
+ ('29_xop_boladi', [f'Xo{A}p bo{A}ladi'], '👌', 'nod'),
+ ('30_albatta', ['Albatta'], '☝', 'nod'),
+ ('31_maqul', [f'Ma{A}qul'], '🤝', 'shake'),
+ ('32_roziman', ['Roziman'], '👍', 'jump'),
+ ('33_labbay', ['Labbay'], '👂', 'tilt'),
+ ('34_tushunmadim', ['Tushunmadim'], '❓', 'tilt'),
+ ('35_bilmadim_hayronman', ['Bilmadim,', 'hayronman'], '😕', 'nod'),
+ ('36_jaa_galati', [f'Jaa, g{A}alati-ku'], '🤔', 'tilt'),
+ ('37_afsuski_iloji_yoq', ['Afsuski,', f'iloji yo{A}q'], '😔', 'nod'),
+ ('38_uzr_lekin', ['Uzr, lekin...'], '😅', 'tilt'),
+ ('39_menga_uzrli', ['Menga uzrli'], '✋', 'shake'),
+ ('40_majlisdaman', ['Majlisdaman'], '🔇', 'pulse'),
+ ('41_kechirasiz', ['Kechirasiz'], '🙏', 'pray'),
+ ('42_xayr', ['Xayr,', f'ko{A}rishguncha!'], '👋', 'wave'),
+]
+ALL = {k: make(l, ic, mo) for k, l, ic, mo in PH}
+ALL['43_telefon'] = phone('+998 99 880 99 90')
+ALL['44_sladus_logo'] = logo_sticker()
+EMOJI_OF = {k: (ic or '✨') for k, l, ic, mo in PH}
+EMOJI_OF.update({'43_telefon': '📞', '44_sladus_logo': '⭐', '10_ma_sha_alloh': '✨', '12_barakalloh': '🤲',
+                 '16_xayrlarga_vasila': '🤲', '18_omin': '🤲', '23_qabul_qilsin': '🤲', '24_subhanalloh': '✨',
+                 '25_astagfirulloh': '🤲', '26_inna_lillahi': '🖤', '06_katta_rahmat': '❤️', '22_alloh_kifoya_qilsin': '☝️',
+                 '20_nasib_qilsa': '☝️', '30_albatta': '☝️', '39_menga_uzrli': '✋'})
+
+if __name__ == '__main__':
+    if sys.argv[1:2] == ['preview']:
+        names = sys.argv[2:] or list(ALL)
+        t = float(os.environ.get('PT', 0.6))
+        cols = 6; rows = (len(names) + cols - 1) // cols
+        sh = Image.new('RGBA', (220 * cols, 220 * rows), (255, 255, 255, 255))
+        for k, n in enumerate(names):
+            sh.alpha_composite(ALL[n](t, 0).resize((220, 220), Image.LANCZOS), ((k % cols) * 220, (k // cols) * 220))
+        sh.save('build/packpreview.png')
+    else:
+        for n in (sys.argv[1:] or ALL):
+            render(n, ALL[n], outdir='pack')
