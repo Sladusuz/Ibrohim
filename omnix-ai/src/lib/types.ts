@@ -78,6 +78,8 @@ export interface Order {
   externalId?: string;
   address?: string;
   note?: string;
+  /** Status changes, oldest first (absent on older orders). */
+  history?: { status: OrderStatus; at: string }[];
 }
 
 export type Role = "owner" | "admin" | "manager" | "content" | "viewer";
