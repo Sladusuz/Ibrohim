@@ -15,7 +15,7 @@ const rgba = (hex: string, a: number) => {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 };
 
-export function HeroBackdrop() {
+export function HeroBackdrop({ anchor = ".x-hv-main" }: { anchor?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -37,7 +37,7 @@ export function HeroBackdrop() {
       cv.height = h * dpr;
       cv.style.width = `${w}px`;
       cv.style.height = `${h}px`;
-      const card = hero.querySelector(".x-hv-main")?.getBoundingClientRect();
+      const card = hero.querySelector(anchor)?.getBoundingClientRect();
       const box = hero.getBoundingClientRect();
       hub = card ? { x: card.left - box.left + card.width / 2, y: card.top - box.top + card.height / 2 } : { x: w * 0.7, y: h * 0.5 };
       const mobile = w < 760;
@@ -186,7 +186,7 @@ export function HeroBackdrop() {
       io.disconnect();
       document.removeEventListener("visibilitychange", vis);
     };
-  }, []);
+  }, [anchor]);
 
   return <canvas ref={ref} className="x-backdrop" aria-hidden="true" />;
 }

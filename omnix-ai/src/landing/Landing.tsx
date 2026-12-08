@@ -236,35 +236,68 @@ export function Landing() {
               ))}
             </div>
           </div>
-          <form className="cta-form x-form reveal" onSubmit={submit} id="contact">
+          <form className="xc reveal" onSubmit={submit} id="contact">
             {sent ? (
-              <div style={{ textAlign: "center", padding: "24px 0" }}>
-                <div style={{ color: "#34d399" }}><Icon name="check" size={36} /></div>
-                <b style={{ fontSize: 18, display: "block", marginTop: 8 }}>Ariza qabul qilindi</b>
-                <p style={{ color: "#dbe5f5", marginTop: 8 }}>Tez orada bog‘lanamiz. Hozirdan <a href="#/signup" style={{ color: "#34d399", fontWeight: 600 }}>bepul hisob yaratishingiz</a> mumkin.</p>
+              <div className="xc-done">
+                <span className="xc-ok"><Icon name="check" size={28} /></span>
+                <b>Ariza qabul qilindi</b>
+                <p>Tez orada siz bilan bog‘lanamiz. Shu vaqtgacha <a href="#/signup">bepul hisob yarating</a> — 1 daqiqa.</p>
               </div>
             ) : (
               <>
-                <b style={{ fontSize: 18 }}>Ulashda yordam kerakmi?</b>
-                <p style={{ color: "#a9b6cc", fontSize: 14 }}>Raqamingizni qoldiring — marketpleyslarni ulashda yordam beramiz.</p>
-                <input className="input" placeholder="Ismingiz" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} aria-label="Ism" />
-                <input className="input" placeholder="Kompaniya" value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} aria-label="Kompaniya" />
-                <input className="input" type="tel" placeholder="+998 90 123 45 67" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} aria-label="Telefon" />
-                <select className="select" value={form.segment} onChange={(e) => setForm({ ...form, segment: e.target.value })} aria-label="Faoliyat">
-                  {["Marketpleys sotuvchisi", "Instagram/Telegram do‘kon", "Distribyutor", "Ishlab chiqaruvchi", "Boshqa"].map((x) => <option key={x}>{x}</option>)}
-                </select>
-                <button className="btn btn-green btn-lg" type="submit" disabled={sending}>{sending ? "Yuborilmoqda…" : "Yuborish"}</button>
+                <span className="xc-tag"><Icon name="zap" size={14} /> Bepul ulash yordami</span>
+                <h3>Kanallarni birga ulaymiz</h3>
+                <p className="xc-sub">Raqamingizni qoldiring — Uzum, Wildberries, Yandex, OLX va Telegram botni sozlashda yordam beramiz.</p>
+                <div className="xc-row">
+                  <label className="xc-f"><Icon name="user" size={17} /><input placeholder="Ismingiz" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} aria-label="Ism" autoComplete="name" /></label>
+                  <label className="xc-f"><Icon name="building" size={17} /><input placeholder="Kompaniya" value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} aria-label="Kompaniya" autoComplete="organization" /></label>
+                </div>
+                <label className="xc-f"><Icon name="phone" size={17} /><input type="tel" inputMode="tel" placeholder="+998 90 123 45 67" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} aria-label="Telefon" autoComplete="tel" /></label>
+                <div className="xc-seg" role="radiogroup" aria-label="Faoliyat">
+                  {["Marketpleys sotuvchisi", "Instagram/Telegram do‘kon", "Distribyutor", "Ishlab chiqaruvchi", "Boshqa"].map((x) => (
+                    <button key={x} type="button" role="radio" aria-checked={form.segment === x} className={form.segment === x ? "on" : ""} onClick={() => setForm({ ...form, segment: x })}>{x}</button>
+                  ))}
+                </div>
+                <button className="xc-btn" type="submit" disabled={sending}>{sending ? "Yuborilmoqda…" : <>Yordam so‘rash <Icon name="arrow" size={16} /></>}</button>
+                <div className="xc-trust">
+                  <span><Icon name="clock" size={14} /> Tez orada javob beramiz</span>
+                  <span><Icon name="lock" size={14} /> Raqamingiz uchinchi shaxsga berilmaydi</span>
+                </div>
               </>
             )}
           </form>
         </div>
       </section>
 
-      <footer className="lp-foot">
+      <footer className="xf">
         <div className="container">
-          <Logo />
-          <span>© 2026 OMNIX AI · Namuna mahsulot suratlari: Unsplash</span>
-          <span>Marketpleys nomlari va belgilari tegishli egalariga tegishli.</span>
+          <div className="xf-top">
+            <div className="xf-brand">
+              <Logo />
+              <p>Bir marta yuklang — hamma joyda soting. O‘zbekiston sotuvchilari uchun omnichannel savdo platformasi.</p>
+              <div className="xf-chans">{CHANNELS.map((c) => <ChannelDot key={c.id} ch={c} size={26} />)}</div>
+            </div>
+            <div className="xf-col">
+              <b>Mahsulot</b>
+              <a href="#features" onClick={scrollTo("features")}>Imkoniyatlar</a>
+              <a href="#pricing" onClick={scrollTo("pricing")}>Narxlar</a>
+              <a href="#/demo/dashboard">Demo</a>
+            </div>
+            <div className="xf-col">
+              <b>Hisob</b>
+              <a href="#/signup">Ro‘yxatdan o‘tish</a>
+              <a href="#/login">Kirish</a>
+            </div>
+            <div className="xf-col">
+              <b>Yordam</b>
+              <a href="#faq" onClick={scrollTo("faq")}>Savollar</a>
+              <a href="#contact" onClick={scrollTo("contact")}>Ulash yordami</a>
+            </div>
+          </div>
+          <div className="xf-bot">
+            <span>© 2026 OMNIX AI</span>
+            <span>Namuna mahsulot suratlari: Unsplash · Marketpleys nomlari va belgilari tegishli egalariga tegishli</span>
+          </div>
         </div>
       </footer>
     </div>

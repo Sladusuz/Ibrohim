@@ -1,22 +1,61 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Icon } from "../components/Icon";
-import { Logo, go } from "../components/ui";
+import { ChannelDot, Logo, go } from "../components/ui";
+import { HeroBackdrop } from "../landing/HeroBackdrop";
 import { api } from "../lib/api";
+import { SAMPLE_PHOTOS } from "../lib/seed";
+import type { ChannelId } from "../lib/types";
+
+const PERKS: [string, string, string][] = [
+  ["share", "8 ta kanal — bitta katalog", "Uzum, Wildberries, Yandex, OLX, Telegram, Instagram va boshqalar"],
+  ["sparkles", "AI kontent 3 tilda", "Tavsif, post va SEO matni — UZ · RU · EN"],
+  ["cart", "Buyurtmalar avtomatik", "Bot, OLX va marketpleys buyurtmalari bitta panelda"],
+];
+const CHANS: ChannelId[] = ["uzum", "wildberries", "yandex", "olx", "telegram", "instagram"];
+
+function strength(p: string) {
+  let s = 0;
+  if (p.length >= 8) s++;
+  if (p.length >= 12) s++;
+  if (/[A-Z]/.test(p) && /[a-z]/.test(p)) s++;
+  if (/\d/.test(p)) s++;
+  if (/[^A-Za-z0-9]/.test(p)) s++;
+  return Math.min(4, s);
+}
+const STRENGTH = ["Juda zaif", "Zaif", "O‘rtacha", "Yaxshi", "Kuchli"];
+
+function Field({ icon, label, hint, children, extra }: { icon: string; label: string; hint?: ReactNode; children: ReactNode; extra?: ReactNode }) {
+  return (
+    <label className="af">
+      <span className="af-l">{label}</span>
+      <span className="af-box">
+        <Icon name={icon} size={18} />
+        {children}
+        {extra}
+      </span>
+      {hint}
+    </label>
+  );
+}
 
 export function Auth({ kind }: { kind: "login" | "signup" }) {
   const [f, setF] = useState({ name: "", company: "", email: "", password: "", demo: true });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [show, setShow] = useState(false);
   const signup = kind === "signup";
+  const st = strength(f.password);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setErr("");
+    if (signup && f.name.trim().length < 2) return setErr("Ismingizni kiriting");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email.trim())) return setErr("E-pochta manzili noto‘g‘ri");
     if (signup && f.password.length < 8) return setErr("Parol kamida 8 belgidan iborat bo‘lsin");
     setBusy(true);
     try {
-      if (signup) await api("/api/auth/signup", { body: { name: f.name, company: f.company, email: f.email, password: f.password, demo: f.demo } });
-      else await api("/api/auth/login", { body: { email: f.email, password: f.password } });
+      if (signup) await api("/api/auth/signup", { body: { name: f.name, company: f.company, email: f.email.trim(), password: f.password, demo: f.demo } });
+      else await api("/api/auth/login", { body: { email: f.email.trim(), password: f.password } });
       go("/app/dashboard");
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Xato yuz berdi");
@@ -26,46 +65,82 @@ export function Auth({ kind }: { kind: "login" | "signup" }) {
   };
 
   return (
-    <div className="auth">
-      <div className="auth-side">
-        <a href="#/"><Logo /></a>
-        <div>
-          <p className="eyebrow">One Upload. Every Marketplace.</p>
-          <h2 style={{ marginTop: 14 }}>Bir marta yuklang — barcha savdo kanallarini boshqaring.</h2>
-          <div className="col" style={{ marginTop: 28, color: "#dbe5f5" }}>
-            {["Markaziy mahsulot katalogi va Excel/CSV import", "AI kontent: UZ · RU · EN", "Telegram, veb-sayt, Facebook va Instagram’ga joylash", "Ombor, buyurtmalar va tahlil — bitta joyda"].map((t) => (
-              <div key={t} className="row" style={{ flexWrap: "nowrap" }}><span style={{ color: "#34d399" }}><Icon name="check" /></span>{t}</div>
+    <div className="au">
+      <HeroBackdrop anchor=".au-card" />
+      <header className="au-top">
+        <a href="#/" aria-label="Bosh sahifa"><Logo /></a>
+        <a className="au-back" href="#/">← Bosh sahifa</a>
+      </header>
+
+      <div className="au-grid">
+        <aside className="au-side">
+          <p className="x-pill"><span className="x-live" /> Bepul beta · karta talab qilinmaydi</p>
+          <h1>Savdoni bitta joydan <span className="grad-text">boshqaring.</span></h1>
+          <div className="au-perks">
+            {PERKS.map(([ic, t, d]) => (
+              <div key={t} className="au-perk">
+                <span className="au-ic"><Icon name={ic} size={18} /></span>
+                <div><b>{t}</b><small>{d}</small></div>
+              </div>
             ))}
           </div>
-        </div>
-        <p style={{ color: "#7f8da8", fontSize: 13 }}>Ma’lumotlaringiz Cloudflare’da saqlanadi · kanal kalitlari shifrlanadi</p>
-      </div>
-      <div className="auth-main">
-        <form className="auth-card" onSubmit={submit} noValidate>
-          <div className="only-sm"><Logo /></div>
-          <div>
-            <h1>{signup ? "Hisob yaratish" : "Tizimga kirish"}</h1>
-            <p className="muted small" style={{ marginTop: 4 }}>{signup ? "Bepul, 1 daqiqada. Karta talab qilinmaydi." : "OMNIX AI ish maydoningizga kiring."}</p>
+          <div className="au-proof">
+            <img src={SAMPLE_PHOTOS[3]} alt="" />
+            <div className="grow">
+              <b>Yangi buyurtma · Telegram bot</b>
+              <small>Tonik niacinamid × 2 · 144 000 so‘m</small>
+            </div>
+            <span className="au-badge">Yangi</span>
           </div>
-          {err && <div className="err-box" role="alert">{err}</div>}
-          {signup && (
-            <>
-              <label className="field"><span>Ismingiz</span><input className="input" autoComplete="name" required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
-              <label className="field"><span>Kompaniya</span><input className="input" autoComplete="organization" value={f.company} onChange={(e) => setF({ ...f, company: e.target.value })} /></label>
-            </>
-          )}
-          <label className="field"><span>E-pochta</span><input className="input" type="email" autoComplete="email" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></label>
-          <label className="field"><span>Parol</span><input className="input" type="password" autoComplete={signup ? "new-password" : "current-password"} required value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />{signup && <small>Kamida 8 belgi</small>}</label>
-          {signup && (
-            <label className="checkbox"><input type="checkbox" checked={f.demo} onChange={(e) => setF({ ...f, demo: e.target.checked })} /> Namuna ma’lumotlar bilan boshlash (keyin o‘chirish mumkin)</label>
-          )}
-          <button className="btn btn-primary btn-lg" disabled={busy} type="submit">{busy ? "Kuting…" : signup ? "Hisob yaratish" : "Kirish"}</button>
-          <p className="small muted" style={{ textAlign: "center" }}>
-            {signup ? <>Hisobingiz bormi? <a href="#/login" style={{ color: "var(--blue-d)", fontWeight: 600 }}>Kirish</a></> : <>Hisobingiz yo‘qmi? <a href="#/signup" style={{ color: "var(--blue-d)", fontWeight: 600 }}>Ro‘yxatdan o‘tish</a></>}
-          </p>
-          <p className="small muted" style={{ textAlign: "center" }}>yoki <a href="#/demo/dashboard" style={{ color: "var(--blue-d)", fontWeight: 600 }}>ro‘yxatdan o‘tmasdan demoni ko‘ring</a></p>
-          {signup && <p className="small muted" style={{ textAlign: "center" }}>Jamoaga taklif qilingan bo‘lsangiz, taklif kelgan e-pochta bilan ro‘yxatdan o‘ting.</p>}
-        </form>
+          <div className="au-chans">{CHANS.map((c) => <ChannelDot key={c} ch={{ id: c }} size={30} />)}<span>va boshqalar</span></div>
+        </aside>
+
+        <main className="au-main">
+          <form className="au-card" onSubmit={submit} noValidate>
+            <div className="au-tabs" role="tablist">
+              <a role="tab" aria-selected={!signup} className={!signup ? "on" : ""} href="#/login">Kirish</a>
+              <a role="tab" aria-selected={signup} className={signup ? "on" : ""} href="#/signup">Ro‘yxatdan o‘tish</a>
+            </div>
+            <div>
+              <h2>{signup ? "Hisob yarating" : "Xush kelibsiz"}</h2>
+              <p className="au-sub">{signup ? "1 daqiqada. O‘z ish maydoningiz, o‘z kanallaringiz." : "Ish maydoningizga kiring."}</p>
+            </div>
+            {err && <div className="au-err" role="alert"><Icon name="alert" size={16} />{err}</div>}
+            {signup && (
+              <div className="au-row">
+                <Field icon="user" label="Ismingiz"><input autoComplete="name" placeholder="Ism Familiya" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+                <Field icon="building" label="Kompaniya"><input autoComplete="organization" placeholder="Do‘kon nomi" value={f.company} onChange={(e) => setF({ ...f, company: e.target.value })} /></Field>
+              </div>
+            )}
+            <Field icon="mail" label="E-pochta"><input type="email" inputMode="email" autoComplete="email" placeholder="siz@kompaniya.uz" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
+            <Field
+              icon="lock"
+              label="Parol"
+              extra={<button type="button" className="au-eye" onClick={() => setShow((s) => !s)} aria-label={show ? "Parolni yashirish" : "Parolni ko‘rsatish"}><Icon name={show ? "eyeoff" : "eye"} size={18} /></button>}
+              hint={signup && (
+                <span className="au-meter" data-s={f.password ? st : -1}>
+                  <i /><i /><i /><i />
+                  <em>{f.password ? STRENGTH[st] : "Kamida 8 belgi"}</em>
+                </span>
+              )}
+            >
+              <input type={show ? "text" : "password"} autoComplete={signup ? "new-password" : "current-password"} placeholder="••••••••" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
+            </Field>
+            {signup && (
+              <label className="au-switch">
+                <input type="checkbox" checked={f.demo} onChange={(e) => setF({ ...f, demo: e.target.checked })} />
+                <span className="au-tg" />
+                <span><b>Namuna ma’lumotlar bilan boshlash</b><small>12 ta mahsulot va buyurtmalar — keyin bir bosishda o‘chiriladi</small></span>
+              </label>
+            )}
+            <button className="au-btn" disabled={busy} type="submit">
+              {busy ? <span className="au-spin" /> : <>{signup ? "Hisob yaratish" : "Kirish"} <Icon name="arrow" size={16} /></>}
+            </button>
+            <div className="au-or">yoki</div>
+            <a className="au-demo" href="#/demo/dashboard"><Icon name="play" size={14} /> Ro‘yxatdan o‘tmasdan demoni ko‘rish</a>
+            <p className="au-fine"><Icon name="shield" size={14} /> Parol shifrlangan holda saqlanadi · kanal kalitlari AES-GCM bilan himoyalangan{signup ? " · Jamoaga taklif qilingan bo‘lsangiz, o‘sha e-pochtadan foydalaning" : ""}</p>
+          </form>
+        </main>
       </div>
     </div>
   );
