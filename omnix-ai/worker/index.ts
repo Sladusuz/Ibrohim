@@ -2,6 +2,7 @@
 import { createSeedState, seedChannels } from "../src/lib/seed";
 import type { Role, State } from "../src/lib/types";
 import { ASSETS } from "./assets.generated";
+import { MARKETPLACES, MpError, fetchOrders, publishMarketplace, syncMarketplace, verifyMarketplace, wbSubjects, type MpId, type MpItem } from "./marketplaces";
 
 export interface Env {
   DB: D1Database;
@@ -291,6 +292,36 @@ async function postWebhook(url: string, secret: string, payload: unknown) {
   if (!r.ok) throw new Error(`Webhook javobi: HTTP ${r.status}`);
 }
 
+async function channelCreds(env: Env, workspaceId: string, channel: string) {
+  const row = await env.DB.prepare("SELECT iv, data FROM secrets WHERE workspace_id = ? AND channel = ?").bind(workspaceId, channel).first<{ iv: string; data: string }>();
+  if (!row) throw new HttpError(400, "Kanal ulanmagan");
+  return decrypt<Creds>(env, row.iv, row.data);
+}
+
+async function logPublish(env: Env, workspaceId: string, channel: string, results: { productId: string; ok: boolean; detail: string }[]) {
+  if (!results.length) return;
+  await env.DB.batch(results.map((r) => env.DB.prepare("INSERT INTO publish_log (id, workspace_id, channel, product_id, ok, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(rid(8), workspaceId, channel, r.productId, r.ok ? 1 : 0, r.detail.slice(0, 500), now())));
+}
+
+/** Product fields sent by the client → marketplace item. Only images served by this app are public URLs. */
+function toMpItem(it: PublishItem, origin: string): MpItem {
+  const p = (it.product ?? {}) as Record<string, unknown>;
+  const images = (Array.isArray(p.images) ? (p.images as unknown[]) : [it.image]).filter((x): x is string => typeof x === "string" && x.startsWith("/api/images/")).map((x) => origin + x);
+  const attrs = (p.attrs && typeof p.attrs === "object" ? p.attrs : {}) as Record<string, string>;
+  return {
+    productId: String(it.productId),
+    sku: String(it.sku || p.sku || "").slice(0, 72),
+    barcode: String(p.barcode || "").trim(),
+    name: String(it.name || p.name || ""),
+    brand: String(p.brand || ""),
+    description: String(p.description || it.caption || ""),
+    price: Number(it.price) || 0,
+    stock: Math.max(0, Math.floor(Number(p.stock) || 0)),
+    images,
+    attrs,
+  };
+}
+
 async function verifyChannel(channel: string, c: Creds): Promise<Record<string, string>> {
   switch (channel) {
     case "telegram": {
@@ -570,6 +601,55 @@ async function route(ctx: Ctx): Promise<Response> {
     const r = await env.DB.prepare("SELECT channel, meta, updated_at FROM secrets WHERE workspace_id = ?").bind(u.workspaceId).all<{ channel: string; meta: string; updated_at: string }>();
     return json({ connections: r.results.map((x) => ({ channel: x.channel, ...JSON.parse(x.meta), updatedAt: x.updated_at })) });
   }
+  const mpc = p.match(/^\/api\/channels\/(uzum|wildberries|yandex)$/);
+  if (mpc && m === "POST") {
+    const u = need(ctx, ROLE_CHANNELS);
+    const b = await body<{ credentials: Creds }>(req, 10_000);
+    const c = b.credentials || {};
+    for (const [k, v] of Object.entries(c)) if (typeof v !== "string" || v.length > 2000) throw new HttpError(400, `${k} noto‘g‘ri`);
+    let r: Awaited<ReturnType<typeof verifyMarketplace>>;
+    try {
+      r = await verifyMarketplace(mpc[1] as MpId, { ...c, token: (c.token || "").trim() });
+    } catch (e) {
+      throw new HttpError(400, `Ulanish tekshiruvdan o‘tmadi — ${e instanceof Error ? e.message : e}`);
+    }
+    const enc = await encrypt(env, r.creds);
+    await env.DB.prepare("INSERT OR REPLACE INTO secrets (workspace_id, channel, iv, data, meta, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(u.workspaceId, mpc[1], enc.iv, enc.data, JSON.stringify(r.meta), now())
+      .run();
+    return json({ ok: true, ...r.meta });
+  }
+
+  const mpa = p.match(/^\/api\/mp\/(uzum|wildberries|yandex)\/(sync|orders|subjects)$/);
+  if (mpa) {
+    const ch = mpa[1] as MpId;
+    const u = need(ctx, mpa[2] === "subjects" ? ROLE_WRITE : ROLE_CHANNELS);
+    const creds = await channelCreds(env, u.workspaceId, ch);
+    try {
+      if (mpa[2] === "subjects" && m === "GET") {
+        if (ch !== "wildberries") throw new HttpError(404, "Topilmadi");
+        return json({ subjects: await wbSubjects(creds, str(url.searchParams.get("q"), "Qidiruv", 2, 80)) });
+      }
+      if (mpa[2] === "sync" && m === "POST") {
+        const b = await body<{ items: PublishItem[] }>(req, 3_000_000);
+        if (!Array.isArray(b.items) || !b.items.length || b.items.length > 100) throw new HttpError(400, "1–100 ta mahsulot yuboring");
+        const results = await syncMarketplace(ch, creds, b.items.map((it) => toMpItem(it, url.origin)));
+        await logPublish(env, u.workspaceId, ch, results);
+        return json({ results });
+      }
+      if (mpa[2] === "orders" && m === "POST") {
+        await rateLimit(env, `orders:${u.workspaceId}:${ch}`, 20, 3600_000);
+        const b = await body<{ since?: string }>(req, 2_000);
+        const since = b.since && !isNaN(Date.parse(b.since)) ? b.since : new Date(Date.now() - 30 * 86400_000).toISOString();
+        return json({ orders: await fetchOrders(ch, creds, since) });
+      }
+    } catch (e) {
+      if (e instanceof MpError) throw new HttpError(502, e.message);
+      throw e;
+    }
+    throw new HttpError(404, "Topilmadi");
+  }
+
   const chc = p.match(/^\/api\/channels\/(telegram|website|facebook|instagram)$/);
   if (chc && m === "POST") {
     const u = need(ctx, ROLE_CHANNELS);
@@ -604,6 +684,16 @@ async function route(ctx: Ctx): Promise<Response> {
     const row = await env.DB.prepare("SELECT iv, data FROM secrets WHERE workspace_id = ? AND channel = ?").bind(u.workspaceId, b.channel).first<{ iv: string; data: string }>();
     if (!row) throw new HttpError(400, "Kanal ulanmagan");
     const creds = await decrypt<Creds>(env, row.iv, row.data);
+    if ((MARKETPLACES as string[]).includes(b.channel)) {
+      try {
+        const results = await publishMarketplace(b.channel as MpId, creds, b.items.map((it) => toMpItem(it, url.origin)));
+        await logPublish(env, u.workspaceId, b.channel, results);
+        return json({ results });
+      } catch (e) {
+        if (e instanceof MpError) throw new HttpError(502, e.message);
+        throw e;
+      }
+    }
     const results: { productId: string; ok: boolean; detail: string }[] = [];
     for (const it of b.items) {
       try {
