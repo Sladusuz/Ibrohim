@@ -124,7 +124,7 @@ export function Auth({ kind }: { kind: "login" | "signup" }) {
             </div>
             {err && <div className="au-err" role="alert"><Icon name="alert" size={16} />{err}</div>}
             {tg && (
-              <div className="au-tg">
+              <div className="au-tgbox">
                 <b><Icon name="send" size={16} /> Telegram orqali — bir bosishda</b>
                 <small>Parol va e-pochta shart emas: hisobingiz Telegram profilingizga bog‘lanadi.</small>
                 <Field icon="building" label="Do‘kon / kompaniya nomi"><input autoComplete="organization" placeholder="Masalan: Ziyo Textile" value={tgCompany} onChange={(e) => setTgCompany(e.target.value)} /></Field>

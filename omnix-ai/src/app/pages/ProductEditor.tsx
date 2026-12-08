@@ -122,7 +122,7 @@ export function ProductEditor({ initial, onClose }: { initial: Product; onClose:
         <>
           <button className="btn btn-ghost" onClick={onClose}>Bekor qilish</button>
           {targets.length > 0 && can("channels.manage") && (
-            <button className="btn btn-ghost" onClick={() => save(true)} disabled={!can("products.edit")} title={targets.map((t) => t.name).join(", ")}><Icon name="send" size={16} /> Saqlash va {targets.length} ta kanalga joylash</button>
+            <button className="btn btn-ghost mf-wide" onClick={() => save(true)} disabled={!can("products.edit")} title={targets.map((t) => t.name).join(", ")}><Icon name="send" size={16} /> Saqlash va {targets.length} ta kanalga joylash</button>
           )}
           <button className="btn btn-primary" onClick={() => save()} disabled={!can("products.edit")}><Icon name="check" size={16} /> Saqlash</button>
         </>
