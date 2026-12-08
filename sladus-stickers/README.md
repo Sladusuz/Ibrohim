@@ -1,4 +1,11 @@
-# Sladus — Telegram animatsiyali stikerlar to'plami
+# Sladus — Telegram animatsiyali stikerlar
+
+## Salomlashish stikerlari (`salomlashish/`)
+Muloqot uchun: katta animatsiyali yozuv + emoji, pastida Sladus logosi.
+`01_assalomu_alaykum.webm`, `02_yaxshimisiz.webm`, `03_rahmat.webm`, ikonka `00_pack_icon_100.webm`.
+Generatsiya: `PYTHONPATH=src python3 src/greetings.py`. Shrift: Lilita One (SIL OFL), emoji: Noto Color Emoji.
+
+## Logo animatsiyalari (`stickers/`)
 
 13 ta animatsiyali video-stiker + paket ikonkasi. Barchasi Telegram talablariga mos:
 **512×512, VP9 WebM, shaffof fon (alpha), 30 fps, 3.0 s, har biri < 256 KB, ovozsiz.**
