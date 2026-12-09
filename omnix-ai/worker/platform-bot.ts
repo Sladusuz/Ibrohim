@@ -106,11 +106,26 @@ const fmtDate = (iso: string) => {
   const p = (n: number) => String(n).padStart(2, "0");
   return `${p(d.getUTCDate())}.${p(d.getUTCMonth() + 1)} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
 };
+/** Reads numbers the way people type them: 125000, 125 000, 125.000, 125 ming, 1,5 mln, 125000 so‘m, 20 ta. */
 const parseNum = (t: string) => {
-  const s = t.replace(/[\s'’‘,_]/g, "").replace(/so[‘'’`]?m$/i, "");
+  let s = t.toLowerCase().replace(/[\s'’‘`ʻ_]/g, "").replace(/(so[‘'’`ʻ]?m|sum|сум|uzs|dona|ta|шт)\.?$/i, "");
+  let mul = 1;
+  const m = s.match(/^(.*?)(ming|тыс\.?|k|mln|million|млн|mlrd)$/);
+  if (m) {
+    s = m[1];
+    mul = m[2] === "mlrd" ? 1e9 : /^(mln|million|млн)$/.test(m[2]) ? 1e6 : 1e3;
+    if (!/^\d{1,6}([.,]\d{1,3})?$/.test(s)) return NaN;
+    return Math.round(Number(s.replace(",", ".")) * mul);
+  }
+  if (/^\d{1,3}([.,]\d{3})+$/.test(s)) s = s.replace(/[.,]/g, ""); // 125.000 / 1,250,000
   return /^\d{1,12}$/.test(s) ? Number(s) : NaN;
 };
-
+/** Uzbek numbers: 90 123 45 67 → +998901234567. */
+const normPhone = (raw: string) => {
+  const d = raw.replace(/\D/g, "");
+  if (d.length === 9) return `+998${d}`;
+  return d ? `+${d}` : "";
+};
 /* ---------------- keyboards ---------------- */
 
 const appUrl = (d: PDeps, page = "") => `${d.origin}/?tg=1${page ? `&page=${encodeURIComponent(page)}` : ""}`;
@@ -284,12 +299,11 @@ async function guestStep(d: PDeps, chat: string, msg: any, sess: Sess): Promise<
     let phone = "";
     if (msg.contact) {
       if (msg.contact.user_id && String(msg.contact.user_id) !== String(from.id)) return send(d, chat, "Iltimos, o‘zingizning raqamingizni yuboring.");
-      phone = String(msg.contact.phone_number || "").replace(/[^\d+]/g, "");
-      if (phone && !phone.startsWith("+")) phone = `+${phone}`;
+      phone = normPhone(String(msg.contact.phone_number || ""));
     } else if (text !== B.skip) {
       const t = text.replace(/[\s()-]/g, "");
-      if (!/^\+?\d{9,15}$/.test(t)) return send(d, chat, "Raqamni tugma orqali yuboring yoki “⏭ O‘tkazib yuborish” ni bosing.");
-      phone = t.startsWith("+") ? t : `+${t}`;
+      if (!/^\+?\d{9,15}$/.test(t)) return send(d, chat, "Raqamni tugma orqali yuboring (masalan 90 123 45 67) yoki “⏭ O‘tkazib yuborish” ni bosing.");
+      phone = normPhone(t);
     }
     await d.tg("sendChatAction", { chat_id: chat, action: "typing" }).catch(() => undefined);
     await d.register(from, sess.reg?.company || "", phone);
