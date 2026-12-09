@@ -5,6 +5,8 @@ compatibility_flags = ["nodejs_compat"]
 account_id = "f18e494b0e258702d00fb7ccfaeab054"
 workers_dev = true
 
+rules = [{ type = "Text", globs = ["**/*.sql"], fallthrough = true }]
+
 [[d1_databases]]
 binding = "DB"
 database_name = "omnix-ai-db"

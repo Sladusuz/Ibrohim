@@ -99,7 +99,7 @@ export function useMarketplace() {
   return { sync, importOrders };
 }
 
-const CAPTION_KIND: Record<string, ContentKind> = { telegram: "telegram", instagram: "instagram", facebook: "instagram", website: "marketplace" };
+const CAPTION_KIND: Record<string, ContentKind> = { telegram: "telegram", website: "marketplace" };
 
 function captionFor(p: Product, channel: ChannelId, lang: State["settings"]["defaultLang"], price: number) {
   const kind = CAPTION_KIND[channel] ?? "marketplace";
@@ -108,7 +108,7 @@ function captionFor(p: Product, channel: ChannelId, lang: State["settings"]["def
 
 /**
  * Publishing flow.
- * Demo: API channels are simulated. Cloud: telegram/website/facebook/instagram go through the server;
+ * Demo: API channels are simulated. Cloud: telegram/website go through the server;
  * assisted channels produce a manual package; planned channels only export.
  */
 export function usePublish() {
@@ -133,7 +133,6 @@ export function usePublish() {
         if (!p.price) missing.push("narx");
         if ((channelId === "uzum" || channelId === "wildberries") && !p.barcode) missing.push("shtrix-kod");
         if (!p.sku) missing.push("SKU");
-        if (channelId === "instagram" && mode === "cloud" && !p.images.some((i) => i.startsWith("/api/images/"))) missing.push("rasm");
         if (missing.length) dispatch({ type: "listing/set", id: p.id, channel: channelId, patch: { status: "error", detail: `Yetishmaydi: ${missing.join(", ")}` } });
         else valid.push(p);
       }
@@ -199,5 +198,30 @@ export function usePublish() {
       dispatch({ type: "log", text: `${ch.name}: ${ok}/${valid.length} ta mahsulot joylandi`, kind: ok === valid.length ? "success" : "warning" });
     },
     [state.channels, state.settings.defaultLang, dispatch, toast, mode, isConnected],
+  );
+}
+
+/** Connected channels a product can be published to right now. */
+export function usePublishTargets() {
+  const { state } = useStore();
+  const isConnected = useIsConnected();
+  return state.channels.filter((c) => c.mode !== "planned" && isConnected(c));
+}
+
+/** One click → every connected channel (Telegram, Uzum, Wildberries, Yandex, OLX…), in parallel. */
+export function usePublishAll() {
+  const targets = usePublishTargets();
+  const publish = usePublish();
+  const toast = useToast();
+  return useCallback(
+    async (products: Product[], opts: { approve?: boolean } = {}) => {
+      if (!targets.length) {
+        toast("Hech qaysi kanal ulanmagan — avval “Kanallar” bo‘limida ulang", "warning");
+        return;
+      }
+      toast(`${products.length} ta mahsulot ${targets.length} ta kanalga joylanmoqda: ${targets.map((c) => c.name).join(", ")}`, "info");
+      await Promise.all(targets.map((c) => publish(products, c.id, opts)));
+    },
+    [targets, publish, toast],
   );
 }

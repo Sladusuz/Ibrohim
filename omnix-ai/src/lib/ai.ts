@@ -7,12 +7,11 @@ import type { Lang, Product } from "./types";
  * hech qanday yangi fakt (tarkib, sertifikat, natija) qo‘shilmaydi.
  */
 
-export type ContentKind = "marketplace" | "instagram" | "telegram" | "seo";
+export type ContentKind = "marketplace" | "telegram" | "seo";
 export type Tone = "neutral" | "friendly" | "premium";
 
 export const KIND_LABEL: Record<ContentKind, string> = {
   marketplace: "Marketpleys tavsifi",
-  instagram: "Instagram caption",
   telegram: "Telegram post",
   seo: "SEO kontent",
 };
@@ -125,31 +124,14 @@ export function generate(kind: ContentKind, p: Product, o: GenOptions): GenResul
         desc,
         ``,
         `${L.specs}:`,
-        `• ${L.brand}: ${p.brand}`,
-        `• ${L.category}: ${cat}`,
+        p.brand ? `• ${L.brand}: ${p.brand}` : null,
+        cat ? `• ${L.category}: ${cat}` : null,
         ...a.map(([k, v]) => `• ${o.lang === "uz" ? k : L.attr(k)}: ${v}`),
         `• SKU: ${p.sku}`,
-        p.barcode ? `• ${L.barcode}: ${p.barcode}` : "",
+        p.barcode ? `• ${L.barcode}: ${p.barcode}` : null,
         o.includePrice ? `\n${L.price}: ${price(p.price)} ${L.sum}` : "",
         ``,
         L.original,
-      ];
-      return { text: tidy(lines), warnings };
-    }
-    case "instagram": {
-      const tags = [
-        "#" + p.brand.replace(/\s+/g, "").toLowerCase(),
-        "#" + cat.replace(/\s+/g, "").toLowerCase(),
-        ...L.tags,
-      ];
-      const extra = p.channelAttributes.instagram?.["Hashteglar"];
-      const lines = [
-        `${hello || L.igHook} ${name}`,
-        desc ? desc : "",
-        o.includePrice ? `${L.price}: ${price(p.price)} ${L.sum}` : "",
-        L.igCta,
-        ``,
-        [...tags, ...(extra ? extra.split(/\s+/) : [])].filter((t, i, arr) => arr.indexOf(t) === i).join(" "),
       ];
       return { text: tidy(lines), warnings };
     }
@@ -159,17 +141,17 @@ export function generate(kind: ContentKind, p: Product, o: GenOptions): GenResul
         ``,
         desc,
         ``,
-        `▫️ ${L.brand}: ${p.brand}`,
+        p.brand ? `▫️ ${L.brand}: ${p.brand}` : null,
         ...a.map(([k, v]) => `▫️ ${o.lang === "uz" ? k : L.attr(k)}: ${v}`),
         o.includePrice ? `💳 ${L.price}: ${price(p.price)} ${L.sum}` : "",
         ``,
-        `${L.tgCta} ${o.shopHandle || "@[kanal]"}`,
+        o.shopHandle ? `${L.tgCta} ${o.shopHandle}` : "",
       ];
       return { text: tidy(lines), warnings };
     }
     case "seo": {
-      const title = `${name} — ${p.brand} | ${cat}`.slice(0, 70);
-      const meta = `${name}. ${L.metaTail(p.brand)}`.slice(0, 160);
+      const title = [name, p.brand, cat].filter(Boolean).join(" | ").replace(" | ", " — ").slice(0, 70);
+      const meta = (p.brand ? `${name}. ${L.metaTail(p.brand)}` : `${name}. ${L.genericTail}`).slice(0, 160);
       const words = Array.from(new Set([...name.toLowerCase().split(/\s+/), p.brand.toLowerCase(), cat.toLowerCase()].filter((w) => w.length > 2 && !/^\d/.test(w))));
       const slug = (o.lang === "ru" ? translateName(p.name, "en").text : name)
         .toLowerCase()
@@ -188,8 +170,9 @@ export function generate(kind: ContentKind, p: Product, o: GenOptions): GenResul
   }
 }
 
-function tidy(lines: string[]) {
+function tidy(lines: (string | null)[]) {
   return lines
+    .filter((l): l is string => l !== null)
     .filter((l, i, arr) => !(l === "" && arr[i - 1] === ""))
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
@@ -198,22 +181,24 @@ function tidy(lines: string[]) {
 
 const LOCALE: Record<Lang, {
   specs: string; brand: string; category: string; barcode: string; price: string; sum: string; original: string;
-  friendly: string; premium: string; igHook: string; igCta: string; tgCta: string; tags: string[]; keywords: string;
-  attr: (k: string) => string; metaTail: (b: string) => string;
+  friendly: string; premium: string; tgCta: string; tags: string[]; keywords: string;
+  attr: (k: string) => string; metaTail: (b: string) => string; genericTail: string;
 }> = {
   uz: {
     specs: "Xususiyatlari", brand: "Brend", category: "Kategoriya", barcode: "Shtrix-kod", price: "Narxi", sum: "so‘m",
     original: "Rasm va qadoq ishlab chiqaruvchining asl ko‘rinishida taqdim etilgan.",
-    friendly: "Sizning kundalik parvarishingiz uchun!", premium: "Har kuni sifatni his qiling.", igHook: "Yangi:",
-    igCta: "Buyurtma uchun Direct’ga yozing yoki profil havolasiga o‘ting.", tgCta: "Buyurtma berish:",
+    friendly: "Sifatli mahsulot — qulay narxda!", premium: "Har kuni sifatni his qiling.",
+    genericTail: "O‘zbekiston bo‘ylab yetkazib berish shartlari do‘konda ko‘rsatilgan.",
+    tgCta: "Buyurtma berish:",
     tags: ["#gozallik", "#parvarish", "#uzbekistan"], keywords: "Kalit so‘zlar",
     attr: (k) => k, metaTail: (b) => `${b} brendining asl mahsuloti. O‘zbekiston bo‘ylab yetkazib berish shartlari do‘konda ko‘rsatilgan.`,
   },
   ru: {
     specs: "Характеристики", brand: "Бренд", category: "Категория", barcode: "Штрихкод", price: "Цена", sum: "сум",
     original: "Фото и упаковка представлены в оригинальном виде производителя.",
-    friendly: "Для вашего ежедневного ухода!", premium: "Почувствуйте качество каждый день.", igHook: "Новинка:",
-    igCta: "Для заказа пишите в Direct или переходите по ссылке в профиле.", tgCta: "Заказать:",
+    friendly: "Качественный товар по доступной цене!", premium: "Почувствуйте качество каждый день.",
+    genericTail: "Условия доставки по Узбекистану указаны в магазине.",
+    tgCta: "Заказать:",
     tags: ["#красота", "#уход", "#ташкент"], keywords: "Ключевые слова",
     attr: (k) => ({ "Hajm": "Объём", "Rang": "Цвет", "Ishlab chiqaruvchi mamlakat": "Страна производства" } as Record<string, string>)[k] ?? k,
     metaTail: (b) => `Оригинальная продукция бренда ${b}. Условия доставки по Узбекистану указаны в магазине.`,
@@ -221,8 +206,9 @@ const LOCALE: Record<Lang, {
   en: {
     specs: "Specifications", brand: "Brand", category: "Category", barcode: "Barcode", price: "Price", sum: "UZS",
     original: "Photos and packaging are shown exactly as provided by the manufacturer.",
-    friendly: "Made for your everyday routine!", premium: "Feel the quality every day.", igHook: "New:",
-    igCta: "DM us to order or tap the link in bio.", tgCta: "Order here:",
+    friendly: "Quality product at a fair price!", premium: "Feel the quality every day.",
+    genericTail: "Delivery terms across Uzbekistan are listed in the store.",
+    tgCta: "Order here:",
     tags: ["#beauty", "#skincare", "#uzbekistan"], keywords: "Keywords",
     attr: (k) => ({ "Hajm": "Volume", "Rang": "Color", "Ishlab chiqaruvchi mamlakat": "Country of origin" } as Record<string, string>)[k] ?? k,
     metaTail: (b) => `Original ${b} product. Delivery terms across Uzbekistan are listed in the store.`,

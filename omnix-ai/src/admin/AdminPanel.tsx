@@ -1,13 +1,14 @@
+import { tgApp } from "../lib/telegram";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { AreaChart } from "../components/Charts";
 import { Icon } from "../components/Icon";
-import { Badge, ChannelDot, Logo, LogoFull, Modal, ORDER_LABEL } from "../components/ui";
+import { Badge, ChannelDot, Logo, Modal, ORDER_LABEL } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { download } from "../lib/download";
 import type { ChannelId, OrderStatus } from "../lib/types";
 import { formatDate, formatNum, formatShort, formatSum, timeAgo } from "../lib/utils";
 
-const CH_NAME: Record<string, string> = { telegram: "Telegram", website: "Veb-sayt", instagram: "Instagram", facebook: "Facebook", uzum: "Uzum", wildberries: "Wildberries", yandex: "Yandex", olx: "OLX" };
+const CH_NAME: Record<string, string> = { telegram: "Telegram", website: "Veb-sayt", uzum: "Uzum", wildberries: "Wildberries", yandex: "Yandex", olx: "OLX" };
 
 interface UserRow { id: string; email: string; name: string; createdAt: string; lastLogin: string | null; workspaceId: string | null; workspace: string; role: string }
 interface WsRow {
@@ -65,7 +66,7 @@ export function AdminPanel() {
   if (need) return <AdminLogin onOk={load} />;
   if (!data)
     return (
-      <div className="center-screen">
+      <div className="center-screen ad-load">
         {err ? <div style={{ textAlign: "center" }}><p>{err}</p><button className="btn btn-primary" style={{ marginTop: 12 }} onClick={load}>Qayta urinish</button></div> : <><div className="spinner" />Yuklanmoqda…</>}
       </div>
     );
@@ -76,50 +77,71 @@ export function AdminPanel() {
   const shops = data.workspaces.filter((w) => !s || [w.name, w.city, w.phone, w.businessType].some((x) => x.toLowerCase().includes(s))).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const leads = data.waitlist.filter((l) => !s || [l.name, l.company, l.phone].some((x) => x.toLowerCase().includes(s)));
   const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
+  const TABS = [
+    { k: "overview", l: "Umumiy", ic: "chart", n: undefined },
+    { k: "users", l: "Foydalanuvchilar", ic: "users", n: t.users },
+    { k: "shops", l: "Do‘konlar", ic: "store", n: t.workspaces },
+    { k: "leads", l: "Arizalar", ic: "mail", n: t.waitlist },
+  ] as const;
+  const pick = (k: typeof tab) => { setTab(k); setQ(""); window.scrollTo({ top: 0 }); };
+  const exportCsv = () => {
+    if (tab === "users") download("impro-foydalanuvchilar.csv", csv([["Ism", "E-pochta", "Do‘kon", "Rol", "Ro‘yxatdan o‘tgan", "So‘nggi kirish"], ...users.map((u) => [u.name, u.email, u.workspace, ROLE[u.role] ?? u.role, u.createdAt, u.lastLogin])]));
+    if (tab === "shops") download("impro-dokonlar.csv", csv([["Do‘kon", "Faoliyat", "Shahar", "Telefon", "Jamoa", "Mahsulot", "Buyurtma", "Savdo (so‘m)", "Kanallar", "Oxirgi o‘zgarish"], ...shops.map((w) => [w.name, w.businessType, w.city, w.phone, w.team, w.products, w.orders, w.revenue, w.connections.map((c) => CH_NAME[c] ?? c).join(" "), w.updatedAt])]));
+    if (tab === "leads") download("impro-arizalar.csv", csv([["Ism", "Kompaniya", "Telefon", "Yo‘nalish", "Sana"], ...leads.map((l) => [l.name, l.company, l.phone, l.segment, l.created_at])]));
+  };
+  const logout = async () => { await api("/api/admin/logout", { body: {} }).catch(() => {}); setNeed(true); setData(null); };
+  const tgEmail = (e: string) => (e.endsWith("@telegram.impro") ? "Telegram orqali" : e);
 
   return (
     <div className="ad">
       <header className="ad-top">
-        <a href="#/"><Logo /></a>
-        <span className="ad-tag"><Icon name="shield" size={14} /> Platforma egasi</span>
+        <a href="#/" className="ad-brand" aria-label="Bosh sahifa"><Logo /></a>
+        <span className="ad-tag"><Icon name="shield" size={13} /> Admin</span>
         <div className="spacer" />
-        <button className="btn btn-dark-ghost btn-sm" onClick={load} disabled={loading}><Icon name="refresh" size={15} /> {loading ? "Yangilanmoqda…" : "Yangilash"}</button>
-        <button className="btn btn-dark-ghost btn-sm" onClick={async () => { await api("/api/admin/logout", { body: {} }).catch(() => {}); setNeed(true); setData(null); }}>Chiqish</button>
+        <button className="ad-ib" onClick={load} disabled={loading} aria-label="Yangilash" title="Yangilash"><Icon name="refresh" size={18} className={loading ? "spin" : ""} /><span>Yangilash</span></button>
+        <button className="ad-ib" onClick={logout} aria-label="Chiqish" title="Chiqish"><Icon name="logout" size={18} /><span>Chiqish</span></button>
       </header>
 
       <main className="ad-main">
         <div className="ad-head">
-          <div><h1>Admin panel</h1><p>Platformadagi barcha hisoblar, do‘konlar va arizalar · {formatDate(new Date().toISOString(), true)}</p></div>
+          <h1>{tab === "overview" ? "Admin panel" : TABS.find((x) => x.k === tab)!.l}</h1>
+          <p>Yangilangan: {formatDate(new Date().toISOString(), true)}</p>
         </div>
 
-        <div className="ad-tabs" role="tablist">
-          {([["overview", "Umumiy", "chart"], ["users", `Foydalanuvchilar · ${t.users}`, "users"], ["shops", `Do‘konlar · ${t.workspaces}`, "store"], ["leads", `Arizalar · ${t.waitlist}`, "mail"]] as const).map(([k, l, ic]) => (
-            <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => { setTab(k); setQ(""); }}><Icon name={ic} size={16} /> {l}</button>
+        <nav className="ad-tabs" role="tablist">
+          {TABS.map((x) => (
+            <button key={x.k} role="tab" aria-selected={tab === x.k} className={tab === x.k ? "on" : ""} onClick={() => pick(x.k)}>
+              <Icon name={x.ic} size={16} /> {x.l}{x.n !== undefined && <em>{formatNum(x.n)}</em>}
+            </button>
           ))}
-        </div>
+        </nav>
 
         {tab === "overview" && (
           <>
             <div className="ad-kpis">
-              <Kpi l="Ro‘yxatdan o‘tganlar" v={formatNum(t.users)} d={`Bugun +${t.today} · 7 kun +${t.week} · 30 kun +${t.month}`} ic="users" />
-              <Kpi l="Faol (7 kun)" v={formatNum(t.active7)} d={`${pct(t.active7, t.users)}% foydalanuvchi tizimga kirgan`} ic="zap" />
-              <Kpi l="Do‘konlar" v={formatNum(t.workspaces)} d={`${t.onboarded} sozlangan · ${t.withProducts} da mahsulot · ${t.withChannel} da kanal`} ic="store" />
-              <Kpi l="Buyurtmalar (jami)" v={formatNum(t.orders)} d={`30 kunda ${formatNum(t.orders30)} ta · ${formatShort(t.revenue30)} so‘m`} ic="cart" />
-              <Kpi l="Savdo hajmi (jami)" v={`${formatShort(t.revenue)} so‘m`} d="Bekor qilinganlarsiz, barcha do‘konlar" ic="chart" />
-              <Kpi l="Mahsulotlar" v={formatNum(t.products)} d={`Arizalar: ${t.waitlist} ta`} ic="box" />
+              <Kpi l="Foydalanuvchilar" v={formatNum(t.users)} d={`Bugun +${t.today} · 7 kun +${t.week}`} ic="users" onClick={() => pick("users")} />
+              <Kpi l="Do‘konlar" v={formatNum(t.workspaces)} d={`${t.withChannel} tasida kanal ulangan`} ic="store" onClick={() => pick("shops")} />
+              <Kpi l="Buyurtmalar" v={formatNum(t.orders)} d={`30 kunda ${formatNum(t.orders30)} ta`} ic="cart" />
+              <Kpi l="Savdo hajmi" v={formatShort(t.revenue)} d="so‘m, barcha do‘konlar" ic="chart" />
+            </div>
+            <div className="ad-chips">
+              <span><b>{formatNum(t.active7)}</b> faol (7 kun) · {pct(t.active7, t.users)}%</span>
+              <span><b>{formatNum(t.products)}</b> mahsulot</span>
+              <span><b>{formatNum(t.withProducts)}</b> do‘konda mahsulot bor</span>
+              <span className="click" onClick={() => pick("leads")}><b>{formatNum(t.waitlist)}</b> ariza</span>
             </div>
             <div className="split">
               <div className="card">
-                <div className="card-h"><h3>Ro‘yxatdan o‘tish dinamikasi</h3><small>so‘nggi 30 kun</small></div>
+                <div className="card-h"><h3>Ro‘yxatdan o‘tish</h3><small>so‘nggi 30 kun</small></div>
                 <div className="card-pad"><AreaChart labels={data.signups.map((d) => d.day.slice(5).split("-").reverse().join("."))} series={[{ name: "Yangi hisob", color: "#10B981", values: data.signups.map((d) => d.n) }]} format={(n) => String(Math.round(n))} /></div>
               </div>
               <div className="card">
-                <div className="card-h"><h3>Kanallar</h3><small>ulangan do‘konlar · buyurtmalar</small></div>
+                <div className="card-h"><h3>Kanallar</h3><small>ulagan do‘konlar · buyurtmalar</small></div>
                 <div className="list">
                   {Object.keys(CH_NAME).map((c) => (
                     <div className="li" key={c}>
                       <ChannelDot ch={{ id: c as ChannelId }} size={28} />
-                      <div className="grow"><b className="small">{CH_NAME[c]}</b><small>{data.channels[c] ?? 0} ta do‘kon ulagan</small></div>
+                      <div className="grow"><b className="small">{CH_NAME[c]}</b><small>{data.channels[c] ?? 0} ta do‘kon</small></div>
                       <div style={{ textAlign: "right" }}><b className="small">{formatNum(data.byChannel[c]?.orders ?? 0)} ta</b><small className="muted" style={{ display: "block" }}>{formatShort(data.byChannel[c]?.revenue ?? 0)} so‘m</small></div>
                     </div>
                   ))}
@@ -127,15 +149,15 @@ export function AdminPanel() {
               </div>
             </div>
             <div className="card">
-              <div className="card-h"><h3>So‘nggi ro‘yxatdan o‘tganlar</h3><button className="btn btn-ghost btn-sm" onClick={() => setTab("users")}>Barchasi →</button></div>
+              <div className="card-h"><h3>So‘nggi ro‘yxatdan o‘tganlar</h3>{data.users.length > 0 && <button className="btn btn-ghost btn-sm" onClick={() => pick("users")}>Barchasi</button>}</div>
               <div className="list">
-                {data.users.length === 0 && <div className="li muted">Hali hech kim ro‘yxatdan o‘tmagan</div>}
+                {data.users.length === 0 && <Empty ic="users" t="Hali hech kim ro‘yxatdan o‘tmagan" d="Bot yoki sayt orqali ro‘yxatdan o‘tganlar shu yerda chiqadi." />}
                 {data.users.slice(0, 6).map((u) => (
-                  <div className="li" key={u.id}>
+                  <button className="li ad-li" key={u.id} onClick={() => u.workspaceId && setOpen(u.workspaceId)}>
                     <span className="avatar">{u.name.slice(0, 1)}</span>
-                    <div className="grow"><b className="small">{u.name} · {u.workspace || "—"}</b><small>{u.email}</small></div>
+                    <div className="grow"><b className="small">{u.name}</b><small>{u.workspace || "—"} · {tgEmail(u.email)}</small></div>
                     <small className="muted">{timeAgo(u.createdAt)}</small>
-                  </div>
+                  </button>
                 ))}
               </div>
             </div>
@@ -143,91 +165,152 @@ export function AdminPanel() {
         )}
 
         {tab !== "overview" && (
-          <div className="card">
-            <div className="card-h" style={{ flexWrap: "wrap" }}>
-              <div className="row m-filters" style={{ flex: 1 }}>
-                <input className="input" style={{ maxWidth: 340 }} placeholder={tab === "users" ? "Ism, e-pochta, kompaniya" : tab === "shops" ? "Do‘kon, shahar, telefon" : "Ism, kompaniya, telefon"} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Qidirish" />
+          <>
+            <div className="ad-bar">
+              <div className="ad-search">
+                <Icon name="search" size={17} />
+                <input placeholder={tab === "users" ? "Ism, e-pochta, do‘kon" : tab === "shops" ? "Do‘kon, shahar, telefon" : "Ism, kompaniya, telefon"} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Qidirish" />
               </div>
-              <button className="btn btn-ghost btn-sm" onClick={() => {
-                if (tab === "users") download("impro-foydalanuvchilar.csv", csv([["Ism", "E-pochta", "Do‘kon", "Rol", "Ro‘yxatdan o‘tgan", "So‘nggi kirish"], ...users.map((u) => [u.name, u.email, u.workspace, ROLE[u.role] ?? u.role, u.createdAt, u.lastLogin])]));
-                if (tab === "shops") download("impro-dokonlar.csv", csv([["Do‘kon", "Faoliyat", "Shahar", "Telefon", "Jamoa", "Mahsulot", "Buyurtma", "Savdo (so‘m)", "Kanallar", "Oxirgi o‘zgarish"], ...shops.map((w) => [w.name, w.businessType, w.city, w.phone, w.team, w.products, w.orders, w.revenue, w.connections.map((c) => CH_NAME[c] ?? c).join(" "), w.updatedAt])]));
-                if (tab === "leads") download("impro-arizalar.csv", csv([["Ism", "Kompaniya", "Telefon", "Yo‘nalish", "Sana"], ...leads.map((l) => [l.name, l.company, l.phone, l.segment, l.created_at])]));
-              }}><Icon name="download" size={15} /> CSV</button>
+              <button className="ad-ib light" onClick={exportCsv} aria-label="CSV yuklab olish" title="CSV yuklab olish"><Icon name="download" size={18} /><span>CSV</span></button>
             </div>
 
-            {tab === "users" && (
-              <div className="table-wrap">
-                <table className="table ad-t">
-                  <thead><tr><th>Foydalanuvchi</th><th>Do‘kon</th><th>Rol</th><th>Ro‘yxatdan o‘tgan</th><th>So‘nggi kirish</th></tr></thead>
-                  <tbody>
-                    {users.map((u) => (
-                      <tr key={u.id} className={u.workspaceId ? "click" : ""} onClick={() => u.workspaceId && setOpen(u.workspaceId)}>
-                        <td><div className="pcell"><span className="avatar">{u.name.slice(0, 1)}</span><div><b>{u.name}</b><small>{u.email}</small></div></div></td>
-                        <td>{u.workspace || "—"}</td>
-                        <td><Badge cls={u.role === "owner" ? "b-blue" : "b-gray"}>{ROLE[u.role] ?? "—"}</Badge></td>
-                        <td>{formatDate(u.createdAt, true)}</td>
-                        <td className="muted">{u.lastLogin ? timeAgo(u.lastLogin) : "—"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {!users.length && <div className="empty"><p>Foydalanuvchi topilmadi</p></div>}
-              </div>
-            )}
+            {tab === "users" && (users.length ? (
+              <>
+                <div className="ad-cards">
+                  {users.map((u) => (
+                    <button key={u.id} className="ad-card" onClick={() => u.workspaceId && setOpen(u.workspaceId)}>
+                      <span className="avatar">{u.name.slice(0, 1)}</span>
+                      <div className="grow">
+                        <b>{u.name}</b>
+                        <small>{u.workspace || "—"}</small>
+                        <small className="muted">{tgEmail(u.email)}</small>
+                      </div>
+                      <div className="ad-card-r"><Badge cls={u.role === "owner" ? "b-blue" : "b-gray"}>{ROLE[u.role] ?? "—"}</Badge><small>{timeAgo(u.createdAt)}</small></div>
+                    </button>
+                  ))}
+                </div>
+                <div className="card table-wrap ad-desk">
+                  <table className="table ad-t">
+                    <thead><tr><th>Foydalanuvchi</th><th>Do‘kon</th><th>Rol</th><th>Ro‘yxatdan o‘tgan</th><th>So‘nggi kirish</th></tr></thead>
+                    <tbody>
+                      {users.map((u) => (
+                        <tr key={u.id} className={u.workspaceId ? "click" : ""} onClick={() => u.workspaceId && setOpen(u.workspaceId)}>
+                          <td><div className="pcell"><span className="avatar">{u.name.slice(0, 1)}</span><div><b>{u.name}</b><small>{tgEmail(u.email)}</small></div></div></td>
+                          <td>{u.workspace || "—"}</td>
+                          <td><Badge cls={u.role === "owner" ? "b-blue" : "b-gray"}>{ROLE[u.role] ?? "—"}</Badge></td>
+                          <td>{formatDate(u.createdAt, true)}</td>
+                          <td className="muted">{u.lastLogin ? timeAgo(u.lastLogin) : "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            ) : <Empty ic="users" t={s ? "Hech narsa topilmadi" : "Hali foydalanuvchi yo‘q"} d={s ? "Boshqa so‘z bilan qidirib ko‘ring." : "Bot yoki sayt orqali ro‘yxatdan o‘tganlar shu yerda chiqadi."} />)}
 
-            {tab === "shops" && (
-              <div className="table-wrap">
-                <table className="table ad-t">
-                  <thead><tr><th>Do‘kon</th><th>Aloqa</th><th className="num">Mahsulot</th><th className="num">Buyurtma</th><th className="num">Savdo</th><th>Kanallar</th><th>Faollik</th></tr></thead>
-                  <tbody>
-                    {shops.map((w) => (
-                      <tr key={w.id} className="click" onClick={() => setOpen(w.id)}>
-                        <td><b>{w.name}</b><small className="muted" style={{ display: "block" }}>{w.businessType || (w.onboarded ? "—" : "Sozlanmagan")} · {w.team} kishi</small></td>
-                        <td>{w.city || "—"}<small className="muted" style={{ display: "block" }}>{w.phone || "—"}</small></td>
-                        <td className="num">{formatNum(w.products)}<small className="muted" style={{ display: "block" }}>{w.listed} joylangan</small></td>
-                        <td className="num">{formatNum(w.orders)}</td>
-                        <td className="num"><b>{formatShort(w.revenue)}</b></td>
-                        <td><div className="row" style={{ gap: 4 }}>{w.connections.length ? w.connections.map((c) => <span key={c} title={CH_NAME[c]}><ChannelDot ch={{ id: c as ChannelId }} size={22} /></span>) : <span className="muted small">ulanmagan</span>}</div></td>
-                        <td className="muted">{timeAgo(w.updatedAt)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {!shops.length && <div className="empty"><p>Do‘kon topilmadi</p></div>}
-              </div>
-            )}
+            {tab === "shops" && (shops.length ? (
+              <>
+                <div className="ad-cards">
+                  {shops.map((w) => (
+                    <button key={w.id} className="ad-card col-card" onClick={() => setOpen(w.id)}>
+                      <div className="ad-card-h">
+                        <span className="ad-shop-ic"><Icon name="store" size={18} /></span>
+                        <div className="grow"><b>{w.name}</b><small>{[w.businessType, w.city].filter(Boolean).join(" · ") || (w.onboarded ? "—" : "Sozlanmagan")}</small></div>
+                        <small className="muted">{timeAgo(w.updatedAt)}</small>
+                      </div>
+                      <div className="ad-stats">
+                        <div><b>{formatNum(w.products)}</b><small>mahsulot</small></div>
+                        <div><b>{formatNum(w.orders)}</b><small>buyurtma</small></div>
+                        <div><b>{formatShort(w.revenue)}</b><small>savdo</small></div>
+                      </div>
+                      <div className="ad-card-f">
+                        {w.connections.length ? <span className="row" style={{ gap: 4 }}>{w.connections.map((c) => <ChannelDot key={c} ch={{ id: c as ChannelId }} size={22} />)}</span> : <small className="muted">Kanal ulanmagan</small>}
+                        {w.phone && <small className="muted">{w.phone}</small>}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+                <div className="card table-wrap ad-desk">
+                  <table className="table ad-t">
+                    <thead><tr><th>Do‘kon</th><th>Aloqa</th><th className="num">Mahsulot</th><th className="num">Buyurtma</th><th className="num">Savdo</th><th>Kanallar</th><th>Faollik</th></tr></thead>
+                    <tbody>
+                      {shops.map((w) => (
+                        <tr key={w.id} className="click" onClick={() => setOpen(w.id)}>
+                          <td><b>{w.name}</b><small className="muted" style={{ display: "block" }}>{w.businessType || (w.onboarded ? "—" : "Sozlanmagan")} · {w.team} kishi</small></td>
+                          <td>{w.city || "—"}<small className="muted" style={{ display: "block" }}>{w.phone || "—"}</small></td>
+                          <td className="num">{formatNum(w.products)}<small className="muted" style={{ display: "block" }}>{w.listed} joylangan</small></td>
+                          <td className="num">{formatNum(w.orders)}</td>
+                          <td className="num"><b>{formatShort(w.revenue)}</b></td>
+                          <td><div className="row" style={{ gap: 4 }}>{w.connections.length ? w.connections.map((c) => <span key={c} title={CH_NAME[c]}><ChannelDot ch={{ id: c as ChannelId }} size={22} /></span>) : <span className="muted small">ulanmagan</span>}</div></td>
+                          <td className="muted">{timeAgo(w.updatedAt)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            ) : <Empty ic="store" t={s ? "Hech narsa topilmadi" : "Hali do‘kon yo‘q"} d={s ? "Boshqa so‘z bilan qidirib ko‘ring." : "Har bir ro‘yxatdan o‘tgan foydalanuvchi uchun do‘kon ochiladi."} />)}
 
-            {tab === "leads" && (
-              <div className="table-wrap">
-                <table className="table ad-t">
-                  <thead><tr><th>Ism</th><th>Kompaniya</th><th>Telefon</th><th>Yo‘nalish</th><th>Sana</th></tr></thead>
-                  <tbody>
-                    {leads.map((l) => (
-                      <tr key={l.id}>
-                        <td><b>{l.name}</b></td>
-                        <td>{l.company || "—"}</td>
-                        <td><a href={`tel:${l.phone.replace(/[^\d+]/g, "")}`} style={{ color: "var(--blue-d)", fontWeight: 600 }}>{l.phone}</a></td>
-                        <td>{l.segment || "—"}</td>
-                        <td className="muted">{formatDate(l.created_at, true)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {!leads.length && <div className="empty"><p>Hali ariza yo‘q — sayt pastidagi “Yordam so‘rash” formasi shu yerga tushadi</p></div>}
-              </div>
-            )}
-          </div>
+            {tab === "leads" && (leads.length ? (
+              <>
+                <div className="ad-cards">
+                  {leads.map((l) => (
+                    <div key={l.id} className="ad-card">
+                      <span className="avatar">{l.name.slice(0, 1)}</span>
+                      <div className="grow"><b>{l.name}</b><small>{[l.company, l.segment].filter(Boolean).join(" · ") || "—"}</small><small className="muted">{formatDate(l.created_at, true)}</small></div>
+                      <a className="ad-call" href={`tel:${l.phone.replace(/[^\d+]/g, "")}`} aria-label={`Qo‘ng‘iroq: ${l.phone}`}><Icon name="phone" size={18} /></a>
+                    </div>
+                  ))}
+                </div>
+                <div className="card table-wrap ad-desk">
+                  <table className="table ad-t">
+                    <thead><tr><th>Ism</th><th>Kompaniya</th><th>Telefon</th><th>Yo‘nalish</th><th>Sana</th></tr></thead>
+                    <tbody>
+                      {leads.map((l) => (
+                        <tr key={l.id}>
+                          <td><b>{l.name}</b></td>
+                          <td>{l.company || "—"}</td>
+                          <td><a href={`tel:${l.phone.replace(/[^\d+]/g, "")}`} style={{ color: "var(--blue-d)", fontWeight: 600 }}>{l.phone}</a></td>
+                          <td>{l.segment || "—"}</td>
+                          <td className="muted">{formatDate(l.created_at, true)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            ) : <Empty ic="mail" t={s ? "Hech narsa topilmadi" : "Hali ariza yo‘q"} d={s ? "Boshqa so‘z bilan qidirib ko‘ring." : "Saytdagi “Yordam so‘rash” formasi orqali kelgan arizalar shu yerda chiqadi."} />)}
+          </>
         )}
-        <p className="muted small">Kanal kalitlari va parollar bu panelda ko‘rsatilmaydi — ular shifrlangan holda saqlanadi.</p>
+        <p className="ad-fine"><Icon name="lock" size={13} /> Kanal kalitlari va parollar bu yerda ko‘rsatilmaydi — ular shifrlangan.</p>
       </main>
+
+      <nav className="ad-bnav" aria-label="Admin bo‘limlari">
+        {TABS.map((x) => (
+          <button key={x.k} className={tab === x.k ? "on" : ""} onClick={() => pick(x.k)} aria-current={tab === x.k ? "page" : undefined}>
+            <span className="ad-bn-ic"><Icon name={x.ic} size={21} />{x.n ? <i>{x.n > 99 ? "99+" : x.n}</i> : null}</span>
+            <span>{x.k === "users" ? "Odamlar" : x.l}</span>
+          </button>
+        ))}
+      </nav>
       {open && <ShopModal id={open} onClose={() => setOpen(null)} />}
     </div>
   );
 }
 
-function Kpi({ l, v, d, ic }: { l: string; v: string; d: string; ic: string }) {
+function Empty({ ic, t, d }: { ic: string; t: string; d: string }) {
   return (
-    <div className="card kpi ad-kpi">
+    <div className="ad-empty">
+      <span><Icon name={ic} size={22} /></span>
+      <b>{t}</b>
+      <small>{d}</small>
+    </div>
+  );
+}
+
+function Kpi({ l, v, d, ic, onClick }: { l: string; v: string; d: string; ic: string; onClick?: () => void }) {
+  return (
+    <div className={`card kpi ad-kpi${onClick ? " click" : ""}`} onClick={onClick} role={onClick ? "button" : undefined}>
       <span className="ad-kpi-ic"><Icon name={ic} size={18} /></span>
       <div className="l">{l}</div>
       <div className="v">{v}</div>
@@ -305,14 +388,18 @@ function ShopModal({ id, onClose }: { id: string; onClose: () => void }) {
 
 function AdminLogin({ onOk }: { onOk: () => void }) {
   const [key, setKey] = useState("");
+  const [show, setShow] = useState(false);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const tg = tgApp();
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setErr("");
     try {
-      await api("/api/admin/login", { body: { key: key.trim() } });
+      // In Telegram both the admin's Telegram account and the password are checked.
+      if (tg) await api("/api/admin/tg-login", { body: { initData: tg.initData, key: key.trim() } });
+      else await api("/api/admin/login", { body: { key: key.trim() } });
       onOk();
     } catch (x) {
       setErr(x instanceof Error ? x.message : "Xato");
@@ -322,13 +409,19 @@ function AdminLogin({ onOk }: { onOk: () => void }) {
   };
   return (
     <div className="ad-login">
-      <form className="auth-card" onSubmit={submit}>
-        <LogoFull className="ad-logo" />
+      <form className="ad-lcard" onSubmit={submit}>
+        <span className="ad-lock"><Icon name="shield" size={26} /></span>
         <h1>Admin panel</h1>
-        <p className="muted">Faqat platforma egasi uchun. Maxfiy admin kalitini kiriting.</p>
-        <label className="field"><span>Admin kaliti</span><input className="input" type="password" autoComplete="current-password" value={key} onChange={(e) => setKey(e.target.value)} autoFocus required /></label>
-        {err && <div className="err-box" role="alert">{err}</div>}
-        <button className="btn btn-primary btn-lg" disabled={busy || key.trim().length < 8}>{busy ? "Tekshirilmoqda…" : "Kirish"}</button>
+        <p>Faqat platforma egasi uchun. Davom etish uchun admin parolini kiriting.</p>
+        {tg && <div className="ad-lok"><Icon name="check" size={15} /> Telegram hisobi tekshiriladi + parol</div>}
+        <label className="ad-lfield">
+          <Icon name="lock" size={18} />
+          <input type={show ? "text" : "password"} autoComplete="current-password" placeholder="Admin paroli" value={key} onChange={(e) => setKey(e.target.value)} autoFocus required aria-label="Admin paroli" />
+          <button type="button" onClick={() => setShow((v) => !v)} aria-label={show ? "Yashirish" : "Ko‘rsatish"}><Icon name={show ? "eyeoff" : "eye"} size={18} /></button>
+        </label>
+        {err && <div className="ad-lerr" role="alert"><Icon name="alert" size={15} /> {err}</div>}
+        <button className="btn btn-primary btn-lg ad-lbtn" disabled={busy || key.trim().length < 8}>{busy ? "Tekshirilmoqda…" : "Kirish"}</button>
+        <small className="ad-lfine">{tg ? "Sessiya 30 daqiqadan so‘ng tugaydi — parol qayta so‘raladi." : "Sessiya 12 soatdan so‘ng tugaydi."}</small>
       </form>
     </div>
   );

@@ -4,18 +4,17 @@ import { ChannelDot, Modal, useToast } from "../../components/ui";
 import { fileToDataUrl } from "../../lib/image";
 import { api, persistImage } from "../../lib/api";
 import { useStore } from "../../lib/store";
+import { usePublishAll, usePublishTargets } from "../../lib/actions";
 import type { ChannelId, Lang, Product } from "../../lib/types";
 import { isValidEan13, nowIso, uid } from "../../lib/utils";
 
 const CHANNEL_ATTR_HINTS: Partial<Record<ChannelId, string[]>> = {
   uzum: ["Kafolat"],
   wildberries: ["subjectID"],
-  instagram: ["Hashteglar", "Mahsulot tegi"],
   telegram: ["Kanal", "Tugma matni"],
   website: ["URL slug", "Meta sarlavha"],
   olx: ["category_id", "state"],
   yandex: ["category", "marketCategoryId"],
-  facebook: ["Katalog ID"],
 };
 
 export function emptyProduct(lang: Lang): Product {
@@ -54,11 +53,15 @@ export function ProductEditor({ initial, onClose }: { initial: Product; onClose:
     return !Object.keys(e).length;
   };
 
-  const save = () => {
+  const targets = usePublishTargets();
+  const publishAll = usePublishAll();
+  const save = (everywhere = false) => {
     if (!validate()) return toast("Formadagi xatolarni tuzating", "warning");
-    dispatch({ type: "product/upsert", product: { ...p, name: p.name.trim(), sku: p.sku.trim() } });
+    const product = { ...p, name: p.name.trim(), sku: p.sku.trim() };
+    dispatch({ type: "product/upsert", product });
     toast(isNew ? "Mahsulot qo‘shildi" : "O‘zgarishlar saqlandi");
     onClose();
+    if (everywhere) void publishAll([product]);
   };
 
   const addImages = async (files: FileList | null) => {
@@ -116,7 +119,10 @@ export function ProductEditor({ initial, onClose }: { initial: Product; onClose:
       footer={
         <>
           <button className="btn btn-ghost" onClick={onClose}>Bekor qilish</button>
-          <button className="btn btn-primary" onClick={save} disabled={!can("products.edit")}><Icon name="check" size={16} /> Saqlash</button>
+          {targets.length > 0 && can("channels.manage") && (
+            <button className="btn btn-ghost mf-wide" onClick={() => save(true)} disabled={!can("products.edit")} title={targets.map((t) => t.name).join(", ")}><Icon name="send" size={16} /> Saqlash va {targets.length} ta kanalga joylash</button>
+          )}
+          <button className="btn btn-primary" onClick={() => save()} disabled={!can("products.edit")}><Icon name="check" size={16} /> Saqlash</button>
         </>
       }
     >
@@ -195,7 +201,7 @@ export function ProductEditor({ initial, onClose }: { initial: Product; onClose:
 
       {tab === "channels" && (
         <div className="col">
-          <p className="muted small">Mahsulot qaysi kanallarda sotilishini tanlang. Joylashtirish “Mahsulotlar” ro‘yxatidan yoki “Kanallar” bo‘limidan amalga oshiriladi.</p>
+          <p className="muted small">Mahsulot qaysi kanallarda sotilishini tanlang. Bir bosishda hammasiga joylash uchun pastdagi <b>“Saqlash va … ta kanalga joylash”</b> tugmasini bosing.</p>
           {state.channels.map((c) => {
             const on = !!p.listings[c.id];
             return (

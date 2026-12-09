@@ -7,7 +7,8 @@ import { Onboarding } from "./Onboarding";
 export const NAV = [
   { path: "dashboard", label: "Bosh sahifa", sub: "Dashboard", icon: "home" },
   { path: "products", label: "Mahsulotlar", sub: "Products", icon: "box" },
-  { path: "studio", label: "AI Studio", sub: "AI kontent", icon: "sparkles" },
+  { path: "assistant", label: "AI yordamchi", sub: "Hamma platformaga", icon: "sparkles" },
+  { path: "studio", label: "AI Studio", sub: "AI kontent", icon: "edit" },
   { path: "channels", label: "Kanallar", sub: "Channels", icon: "share" },
   { path: "orders", label: "Buyurtmalar", sub: "Orders", icon: "cart" },
   { path: "inventory", label: "Ombor", sub: "Inventory", icon: "warehouse" },
@@ -15,16 +16,17 @@ export const NAV = [
   { path: "settings", label: "Sozlamalar", sub: "Settings", icon: "settings" },
 ];
 
-/** Mobile bottom bar: the four daily screens + profile menu. */
-const TABS = [
+/** Mobile bottom bar: two daily screens, a central quick-action button, products and the full menu. */
+const TABS_L = [
   { path: "dashboard", label: "Asosiy", icon: "home" },
-  { path: "orders", label: "Buyurtma", icon: "cart" },
-  { path: "products", label: "Mahsulot", icon: "box" },
-  { path: "inventory", label: "Ombor", icon: "warehouse" },
+  { path: "orders", label: "Buyurtmalar", icon: "cart" },
 ];
+const TABS_R = [{ path: "products", label: "Mahsulotlar", icon: "box" }];
 const MORE = [
+  { path: "inventory", label: "Ombor", sub: "Qoldiq va narxlar", icon: "warehouse" },
   { path: "channels", label: "Kanallar", sub: "Ulash va joylash", icon: "link" },
-  { path: "studio", label: "AI Studio", sub: "Tavsif va postlar", icon: "sparkles" },
+  { path: "assistant", label: "AI yordamchi", sub: "Uzum, WB, tarjima, rasm", icon: "sparkles" },
+  { path: "studio", label: "AI Studio", sub: "Tavsif va postlar", icon: "edit" },
   { path: "analytics", label: "Tahlil", sub: "Savdo hisobotlari", icon: "chart" },
   { path: "settings", label: "Sozlamalar", sub: "Profil va jamoa", icon: "settings" },
 ];
@@ -33,6 +35,7 @@ export function AppShell({ page, children }: { page: string; children: ReactNode
   const { state, me, base, mode, cloud, can } = useStore();
   const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [quick, setQuick] = useState(false);
   const [q, setQ] = useState("");
   const low = state.products.filter((p) => p.stock <= state.settings.lowStock).length;
   const newOrders = state.orders.filter((o) => o.status === "new").length;
@@ -45,14 +48,32 @@ export function AppShell({ page, children }: { page: string; children: ReactNode
   }, [onboarding]);
   useEffect(() => {
     setSheet(false);
+    setQuick(false);
     setOpen(false);
   }, [page]);
   useEffect(() => {
-    if (!sheet) return;
-    const k = (e: KeyboardEvent) => e.key === "Escape" && setSheet(false);
+    if (!sheet && !quick) return;
+    const k = (e: KeyboardEvent) => e.key === "Escape" && (setSheet(false), setQuick(false));
     window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [sheet]);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", k);
+      document.body.style.overflow = prev;
+    };
+  }, [sheet, quick]);
+  const act = (path: string) => {
+    setQuick(false);
+    go(`${base}/${path}${path.includes("?") ? "&" : "?"}t=${Date.now().toString(36)}`);
+  };
+  const QUICK = [
+    { label: "Mahsulot qo‘shish", sub: "Nom, narx, rasm", icon: "plus", path: "products?new=1", ok: can("products.edit") },
+    { label: "Buyurtma qo‘shish", sub: "Qo‘ng‘iroq yoki do‘kondan", icon: "cart", path: "orders?new=1", ok: can("orders.manage") && state.products.length > 0 },
+    { label: "Excel / CSV import", sub: "Ko‘p mahsulot birdan", icon: "upload", path: "products?import=1", ok: can("products.edit") },
+    { label: "AI yordamchi", sub: "Yozing — hamma platformaga", icon: "sparkles", path: "assistant", ok: can("products.edit") },
+    { label: "Kanallarga joylash", sub: "Telegram, Uzum, WB…", icon: "share", path: "channels", ok: true },
+    { label: "Qoldiqni yangilash", sub: "Ombor va narxlar", icon: "warehouse", path: "inventory", ok: true },
+  ];
 
   const badge = (path: string) =>
     path === "inventory" && low > 0 ? <span className="cnt">{low}</span> : path === "orders" && newOrders > 0 ? <span className="cnt cnt-blue">{newOrders}</span> : null;
@@ -113,23 +134,51 @@ export function AppShell({ page, children }: { page: string; children: ReactNode
               <span className="muted">{ROLE_LABEL[me.role]}</span>
             </span>
           </a>
+          <a className="tb-ic only-sm" href={`#${base}/products`} aria-label="Qidiruv"><Icon name="search" size={20} /></a>
           <button className="avatar only-sm" onClick={() => setSheet(true)} aria-label="Profil menyusi">{me.name.slice(0, 1)}</button>
         </div>
         <div className="content">{children}</div>
       </div>
 
       <nav className="bnav" aria-label="Asosiy menyu">
-        {TABS.map((t) => (
-          <a key={t.path} href={`#${base}/${t.path}`} className={page === t.path && !sheet ? "on" : ""}>
+        {TABS_L.map((t) => (
+          <a key={t.path} href={`#${base}/${t.path}`} className={page === t.path && !sheet && !quick ? "on" : ""} aria-current={page === t.path ? "page" : undefined}>
             <span className="bn-ic"><Icon name={t.icon} size={22} />{badge(t.path)}</span>
             <em>{t.label}</em>
           </a>
         ))}
-        <button type="button" className={sheet || MORE.some((m) => m.path === page) ? "on" : ""} onClick={() => setSheet((v) => !v)} aria-expanded={sheet}>
-          <span className="bn-ic"><Icon name="user" size={22} /></span>
-          <em>Profil</em>
+        <button type="button" className={`bn-fab ${quick ? "open" : ""}`} onClick={() => { setSheet(false); setQuick((v) => !v); }} aria-expanded={quick} aria-label="Tezkor amallar">
+          <span><Icon name="plus" size={26} /></span>
+        </button>
+        {TABS_R.map((t) => (
+          <a key={t.path} href={`#${base}/${t.path}`} className={page === t.path && !sheet && !quick ? "on" : ""} aria-current={page === t.path ? "page" : undefined}>
+            <span className="bn-ic"><Icon name={t.icon} size={22} />{badge(t.path)}</span>
+            <em>{t.label}</em>
+          </a>
+        ))}
+        <button type="button" className={sheet || (MORE.some((m) => m.path === page) && !quick) ? "on" : ""} onClick={() => { setQuick(false); setSheet((v) => !v); }} aria-expanded={sheet} aria-label="Menyu">
+          <span className="bn-ic"><Icon name="grid" size={22} />{low > 0 && <span className="cnt">{low}</span>}</span>
+          <em>Menyu</em>
         </button>
       </nav>
+
+      {quick && (
+        <div className="bsheet-bg" onClick={() => setQuick(false)}>
+          <div className="bsheet" role="dialog" aria-label="Tezkor amallar" onClick={(e) => e.stopPropagation()}>
+            <i className="bs-grab" />
+            <div className="bs-title"><b>Tezkor amallar</b><small>Eng ko‘p ishlatiladigan ishlar — bir bosishda</small></div>
+            <div className="bs-grid bs-quick">
+              {QUICK.filter((x) => x.ok).map((x) => (
+                <button key={x.label} type="button" onClick={() => act(x.path)}>
+                  <span><Icon name={x.icon} size={20} /></span>
+                  <b>{x.label}</b>
+                  <small>{x.sub}</small>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {sheet && (
         <div className="bsheet-bg" onClick={() => setSheet(false)}>
@@ -146,7 +195,7 @@ export function AppShell({ page, children }: { page: string; children: ReactNode
             <div className="bs-grid">
               {MORE.map((m) => (
                 <a key={m.path} href={`#${base}/${m.path}`} className={page === m.path ? "on" : ""} onClick={() => setSheet(false)}>
-                  <span><Icon name={m.icon} size={20} /></span>
+                  <span><Icon name={m.icon} size={20} />{badge(m.path)}</span>
                   <b>{m.label}</b>
                   <small>{m.sub}</small>
                 </a>

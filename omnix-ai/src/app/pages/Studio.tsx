@@ -8,7 +8,7 @@ import { useStore } from "../../lib/store";
 import type { Lang } from "../../lib/types";
 import { productThumb } from "./Products";
 
-const KINDS: ContentKind[] = ["marketplace", "instagram", "telegram", "seo"];
+const KINDS: ContentKind[] = ["marketplace", "telegram", "seo"];
 const LANGS: [Lang, string][] = [["uz", "O‘zbekcha"], ["ru", "Русский"], ["en", "English"]];
 
 export function Studio({ query }: { query: URLSearchParams }) {
@@ -117,7 +117,7 @@ export function Studio({ query }: { query: URLSearchParams }) {
             </select>
             {p && (
               <>
-                <img src={productThumb(p)} alt={p.name} style={{ width: "100%", aspectRatio: "1", objectFit: "contain", borderRadius: 14, background: "#f8fafc", border: "1px solid var(--line)" }} />
+                <img className="st-src-img" src={productThumb(p)} alt={p.name} style={{ width: "100%", aspectRatio: "1", objectFit: "contain", borderRadius: 14, background: "#f8fafc", border: "1px solid var(--line)" }} />
                 <div className="small col" style={{ gap: 6 }}>
                   <div className="row" style={{ justifyContent: "space-between" }}><span className="muted">SKU</span><b>{p.sku}</b></div>
                   <div className="row" style={{ justifyContent: "space-between" }}><span className="muted">Brend</span><b>{p.brand}</b></div>
@@ -132,7 +132,7 @@ export function Studio({ query }: { query: URLSearchParams }) {
 
         {p && mode === "text" && (
           <div className="col" style={{ gap: 16 }}>
-            <div className="card card-pad row" style={{ gap: 16 }}>
+            <div className="card card-pad row st-ctrl" style={{ gap: 16 }}>
               <label className="field" style={{ width: 160 }}><span>Til</span>
                 <select className="select" value={lang} onChange={(e) => setLang(e.target.value as Lang)}>{LANGS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
               </label>

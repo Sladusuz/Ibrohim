@@ -1,9 +1,9 @@
 /** Brauzerda ishlaydigan rasm vositalari: o‘lcham moslash (qadoqni kesmasdan) va oddiy fon tozalash. */
 
 export const FORMATS = {
-  "1:1": { w: 1080, h: 1080, label: "1:1 — Instagram, marketpleys" },
+  "1:1": { w: 1080, h: 1080, label: "1:1 — marketpleys, Telegram" },
   "3:4": { w: 1080, h: 1440, label: "3:4 — Uzum Market kartochkasi" },
-  "4:5": { w: 1080, h: 1350, label: "4:5 — Instagram post" },
+  "4:5": { w: 1080, h: 1350, label: "4:5 — vertikal post" },
   "9:16": { w: 1080, h: 1920, label: "9:16 — Stories, Reels" },
 } as const;
 

@@ -2,16 +2,17 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { Icon } from "../components/Icon";
 import { ChannelDot, Logo, go } from "../components/ui";
 import { HeroBackdrop } from "../landing/HeroBackdrop";
-import { api } from "../lib/api";
+import { api, tgRegister } from "../lib/api";
+import { tgApp } from "../lib/telegram";
 import { SAMPLE_PHOTOS } from "../lib/seed";
 import type { ChannelId } from "../lib/types";
 
 const PERKS: [string, string, string][] = [
-  ["share", "8 ta kanal — bitta katalog", "Uzum, Wildberries, Yandex, OLX, Telegram, Instagram va boshqalar"],
+  ["share", "6 ta kanal — bitta katalog", "Uzum, Wildberries, Yandex, OLX, Telegram va veb-sayt"],
   ["sparkles", "AI kontent 3 tilda", "Tavsif, post va SEO matni — UZ · RU · EN"],
   ["cart", "Buyurtmalar avtomatik", "Bot, OLX va marketpleys buyurtmalari bitta panelda"],
 ];
-const CHANS: ChannelId[] = ["uzum", "wildberries", "yandex", "olx", "telegram", "instagram"];
+const CHANS: ChannelId[] = ["uzum", "wildberries", "yandex", "olx", "telegram"];
 
 function strength(p: string) {
   let s = 0;
@@ -45,6 +46,22 @@ export function Auth({ kind }: { kind: "login" | "signup" }) {
   const [show, setShow] = useState(false);
   const signup = kind === "signup";
   const st = strength(f.password);
+  const tg = tgApp();
+  const [tgCompany, setTgCompany] = useState("");
+
+  const tgStart = async () => {
+    if (!tg) return;
+    setErr("");
+    setBusy(true);
+    try {
+      await tgRegister(tg.initData, tgCompany.trim());
+      go("/app/dashboard");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Xato yuz berdi");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -106,6 +123,17 @@ export function Auth({ kind }: { kind: "login" | "signup" }) {
               <p className="au-sub">{signup ? "Shaxsiy ish maydoningiz bo‘sh holda ochiladi — keyin biznesingizga moslab sozlaysiz." : "Ish maydoningizga kiring."}</p>
             </div>
             {err && <div className="au-err" role="alert"><Icon name="alert" size={16} />{err}</div>}
+            {tg && (
+              <div className="au-tgbox">
+                <b><Icon name="send" size={16} /> Telegram orqali — bir bosishda</b>
+                <small>Parol va e-pochta shart emas: hisobingiz Telegram profilingizga bog‘lanadi.</small>
+                <Field icon="building" label="Do‘kon / kompaniya nomi"><input autoComplete="organization" placeholder="Masalan: Ziyo Textile" value={tgCompany} onChange={(e) => setTgCompany(e.target.value)} /></Field>
+                <button type="button" className="au-btn" disabled={busy} onClick={tgStart}>
+                  {busy ? <span className="au-spin" /> : <>Davom etish <Icon name="arrow" size={16} /></>}
+                </button>
+                <div className="au-or">yoki e-pochta bilan</div>
+              </div>
+            )}
             {signup && (
               <div className="au-row">
                 <Field icon="user" label="Ismingiz"><input autoComplete="name" placeholder="Ism Familiya" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>

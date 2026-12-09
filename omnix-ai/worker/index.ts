@@ -1,17 +1,25 @@
 /// <reference types="@cloudflare/workers-types" />
 import { createSeedState, seedChannels } from "../src/lib/seed";
-import type { Role, State } from "../src/lib/types";
-import { adminRoute } from "./admin";
-import { ASSETS } from "./assets.generated";
+import type { ChannelId, Product, Role, State } from "../src/lib/types";
+import { generate, type ContentKind } from "../src/lib/ai";
+import { adminCookie, adminRoute, isAdmin } from "./admin";
+import { ASSETS, INLINE_SCRIPT_HASHES } from "./assets.generated";
+import { Store, storeDb } from "./store";
+
+export { Store };
 import { handleUpdate } from "./bot";
 import { MARKETPLACES, MpError, fetchOrders, mpToInbox, publishMarketplace, syncMarketplace, verifyMarketplace, wbSubjects, type InboxOrder, type MpId, type MpItem } from "./marketplaces";
+import { ensureTables, getLink, handlePlatformUpdate, notifyOrders, saveLink, setupBot, type PDeps } from "./platform-bot";
 import { OlxError, olxAccount, olxAuthorizeUrl, olxExchange, olxFresh, olxPublish, olxThreads, type OlxCreds } from "./olx";
 
 export interface Env {
-  DB: D1Database;
+  DB: D1Database; // D1, or a Durable Object SQLite store via STORE (see store.ts)
+  STORE?: DurableObjectNamespace;
   AI?: Ai;
   ADMIN_KEY?: string; // platform owner panel (wrangler secret put ADMIN_KEY)
   ENC_KEY: string; // base64, 32 bayt — kanal kalitlarini shifrlash uchun
+  TG_BOT_TOKEN?: string; // platforma boti (@improai_bot): wrangler secret put TG_BOT_TOKEN
+  TG_API?: string; // faqat lokal test: soxta Telegram API manzili
 }
 
 type Ctx = { req: Request; env: Env; url: URL; user?: SessionUser };
@@ -82,6 +90,14 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /* ---------------- crypto ---------------- */
 
+/** The bytes must really be the image type they claim to be (no disguised HTML/SVG/scripts). */
+function imageMagicOk(b: Uint8Array, mime: string) {
+  if (mime === "image/jpeg") return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+  if (mime === "image/png") return b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+  if (mime === "image/webp") return String.fromCharCode(...b.slice(0, 4)) === "RIFF" && String.fromCharCode(...b.slice(8, 12)) === "WEBP";
+  return false;
+}
+
 async function hashPassword(password: string, salt: string) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: unb64(salt), iterations: 100_000, hash: "SHA-256" }, key, 256);
@@ -117,8 +133,9 @@ function cookie(req: Request, name: string) {
   return m ? decodeURIComponent(m[1]) : null;
 }
 
-const sessionCookie = (token: string, maxAge: number) =>
-  `omx_s=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
+/** Inside the Telegram Mini App (x-tg-webapp header) the page can be framed by web.telegram.org, so the cookie must be cross-site capable. */
+const sessionCookie = (token: string, maxAge: number, req: Request) =>
+  `omx_s=${token}; HttpOnly; Secure; ${req.headers.get("x-tg-webapp") === "1" ? "SameSite=None; Partitioned" : "SameSite=Lax"}; Path=/; Max-Age=${maxAge}`;
 
 async function createSession(env: Env, userId: string, workspaceId: string) {
   const token = rid(32);
@@ -178,7 +195,10 @@ function emptyState(company: string): State {
 async function readState(env: Env, workspaceId: string) {
   const row = await env.DB.prepare("SELECT state, version, name FROM workspaces WHERE id = ?").bind(workspaceId).first<{ state: string; version: number; name: string }>();
   if (!row) throw new HttpError(404, "Ish maydoni topilmadi");
-  return { state: JSON.parse(row.state) as State, version: row.version, name: row.name };
+  const state = JSON.parse(row.state) as State;
+  // Instagram and Facebook were removed as channels: hide them from older workspaces.
+  if (Array.isArray(state.channels)) state.channels = state.channels.filter((c) => !["instagram", "facebook"].includes(c.id as string));
+  return { state, version: row.version, name: row.name };
 }
 
 async function writeState(env: Env, workspaceId: string, state: State, baseVersion: number) {
@@ -227,9 +247,12 @@ async function imageBytes(env: Env, src: string): Promise<{ bytes: Uint8Array; m
   return row ? { bytes: new Uint8Array(row.data), mime: row.mime } : null;
 }
 
+/** Telegram Bot API base; TG_API overrides it for local end-to-end tests only. */
+let TG_BASE = "https://api.telegram.org";
+
 async function tg(token: string, method: string, payload: Record<string, unknown> | FormData) {
   const isForm = payload instanceof FormData;
-  const r = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+  const r = await fetch(`${TG_BASE}/bot${token}/${method}`, {
     method: "POST",
     headers: isForm ? undefined : { "content-type": "application/json" },
     body: isForm ? payload : JSON.stringify(payload),
@@ -237,17 +260,6 @@ async function tg(token: string, method: string, payload: Record<string, unknown
   const d = (await r.json().catch(() => ({}))) as { ok?: boolean; description?: string; result?: Record<string, unknown> };
   if (!d.ok) throw new Error(`Telegram: ${d.description || r.status}`);
   return d.result!;
-}
-
-async function graph(path: string, params: Record<string, string>, method: "GET" | "POST" = "GET") {
-  const u = new URL(`https://graph.facebook.com/v19.0/${path}`);
-  const init: RequestInit = { method };
-  if (method === "GET") Object.entries(params).forEach(([k, v]) => u.searchParams.set(k, v));
-  else init.body = new URLSearchParams(params);
-  const r = await fetch(u, init);
-  const d = (await r.json().catch(() => ({}))) as { error?: { message: string }; id?: string; name?: string; username?: string };
-  if (!r.ok || d.error) throw new Error(`Meta: ${d.error?.message || r.status}`);
-  return d;
 }
 
 async function hmac(secret: string, data: string) {
@@ -306,7 +318,16 @@ async function addInbox(env: Env, workspaceId: string, orders: InboxOrder[]) {
   const r = await env.DB.batch(
     orders.map((o) => env.DB.prepare("INSERT OR IGNORE INTO inbox (workspace_id, ext_id, channel, data, created_at, taken) VALUES (?, ?, ?, ?, ?, 0)").bind(workspaceId, o.externalId, o.channel, JSON.stringify(o), now())),
   );
-  return r.reduce((n, x) => n + (x.meta.changes || 0), 0);
+  const added = orders.filter((_, i) => (r[i]?.meta.changes || 0) > 0);
+  if (added.length && env.TG_BOT_TOKEN) {
+    try {
+      await tables(env);
+      await notifyOrders({ db: env.DB, tg: (m, p) => tg(env.TG_BOT_TOKEN!, m, p) }, workspaceId, added);
+    } catch (e) {
+      console.error("notify", e instanceof Error ? e.message : e);
+    }
+  }
+  return added.length;
 }
 
 async function olxCreds(env: Env, workspaceId: string) {
@@ -387,14 +408,6 @@ async function verifyChannel(channel: string, c: Creds): Promise<Record<string, 
       await postWebhook(c.url, c.secret, { event: "ping", at: now() });
       return { account: new URL(c.url).hostname, target: "webhook" };
     }
-    case "facebook": {
-      const d = await graph(c.pageId, { fields: "name", access_token: c.token });
-      return { account: d.name || c.pageId, target: "Facebook sahifa" };
-    }
-    case "instagram": {
-      const d = await graph(c.igUserId, { fields: "username", access_token: c.token });
-      return { account: `@${d.username}`, target: "Instagram Business" };
-    }
     default:
       throw new HttpError(400, "Bu kanal uchun API ulanish hali mavjud emas");
   }
@@ -433,20 +446,6 @@ async function publishOne(env: Env, origin: string, channel: string, c: Creds, i
       });
       return "webhook 2xx";
     }
-    case "facebook": {
-      const pub = it.image?.startsWith("/api/images/") ? origin + it.image : null;
-      const d = pub
-        ? await graph(`${c.pageId}/photos`, { url: pub, caption: it.caption, access_token: c.token }, "POST")
-        : await graph(`${c.pageId}/feed`, { message: it.caption, access_token: c.token }, "POST");
-      return `post ${d.id}`;
-    }
-    case "instagram": {
-      const pub = it.image?.startsWith("/api/images/") ? origin + it.image : null;
-      if (!pub) throw new Error("Instagram uchun mahsulotga yuklangan rasm kerak");
-      const media = await graph(`${c.igUserId}/media`, { image_url: pub, caption: it.caption.slice(0, 2200), access_token: c.token }, "POST");
-      const d = await graph(`${c.igUserId}/media_publish`, { creation_id: media.id!, access_token: c.token }, "POST");
-      return `media ${d.id}`;
-    }
   }
   throw new Error("Kanal qo‘llab-quvvatlanmaydi");
 }
@@ -456,15 +455,158 @@ async function publishOne(env: Env, origin: string, channel: string, c: Creds, i
 const LANG_NAME: Record<string, string> = { uz: "Uzbek (Latin script, use the ‘ character in o‘ and g‘)", ru: "Russian", en: "English" };
 const KIND_PROMPT: Record<string, string> = {
   marketplace: "a marketplace product card description: a title line, 2–3 short sentences, then a bullet list of specifications",
-  instagram: "an Instagram caption: a short hook, 2–3 short lines, a call to action, then 4–6 hashtags built ONLY from the brand, category and product-name words (no unrelated or medical words)",
   telegram: "a Telegram channel post: product name on the first line, short description, key specs as lines, price line if provided, ordering line with the shop handle",
   seo: "SEO content with exactly these labelled lines: Title (max 60 chars), Meta description (max 155 chars), H1, URL slug, Keywords (comma-separated)",
 };
 const TONE: Record<string, string> = { neutral: "neutral and informative", friendly: "warm and friendly", premium: "premium and elegant" };
 
+type PubRes = { productId: string; ok: boolean; detail: string };
+
+/** Publishes items to one connected channel of a workspace and logs the result. */
+async function publishTo(env: Env, origin: string, ws: string, channel: string, items: PublishItem[]): Promise<PubRes[]> {
+  const row = await env.DB.prepare("SELECT iv, data FROM secrets WHERE workspace_id = ? AND channel = ?").bind(ws, channel).first<{ iv: string; data: string }>();
+  if (!row) throw new HttpError(400, "Kanal ulanmagan");
+  const creds = await decrypt<Creds>(env, row.iv, row.data);
+  if (channel === "olx") {
+    try {
+      const results = await olxPublish(await olxCreds(env, ws), items.map((it) => toMpItem(it, origin)));
+      await logPublish(env, ws, "olx", results);
+      return results;
+    } catch (e) {
+      if (e instanceof OlxError) throw new HttpError(502, e.message);
+      throw e;
+    }
+  }
+  if ((MARKETPLACES as string[]).includes(channel)) {
+    try {
+      const results = await publishMarketplace(channel as MpId, creds, items.map((it) => toMpItem(it, origin)));
+      await logPublish(env, ws, channel, results);
+      return results;
+    } catch (e) {
+      if (e instanceof MpError) throw new HttpError(502, e.message);
+      throw e;
+    }
+  }
+  if (!["telegram", "website"].includes(channel)) throw new HttpError(400, "Noma’lum kanal");
+  const results: PubRes[] = [];
+  for (const it of items) {
+    try {
+      const detail = await publishOne(env, origin, channel, creds, { ...it, caption: String(it.caption || it.name).slice(0, 5000) });
+      results.push({ productId: it.productId, ok: true, detail });
+    } catch (e) {
+      results.push({ productId: it.productId, ok: false, detail: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  await logPublish(env, ws, channel, results);
+  return results;
+}
+
+const CAPTION_KIND: Record<string, ContentKind> = { telegram: "telegram", website: "marketplace" };
+
+/** What a channel still needs before a product can go there (empty = ready). */
+function missingFor(p: Product, ch: string) {
+  const miss: string[] = [];
+  if (!p.name) miss.push("nom");
+  if (!p.price) miss.push("narx");
+  if (!p.sku) miss.push("SKU");
+  if ((ch === "uzum" || ch === "wildberries") && !p.barcode) miss.push("shtrix-kod");
+  if (((MARKETPLACES as string[]).includes(ch) || ch === "olx") && !p.images.some((i) => i.startsWith("/api/images/"))) miss.push("yuklangan rasm");
+  return miss;
+}
+
+export interface EverywhereResult {
+  channels: { channel: string; name: string; ok: number; failed: number; detail: string }[];
+  products: number;
+}
+
+/**
+ * One product (or several) to every connected channel at once: builds each channel's price,
+ * caption and listing payload from the workspace state, publishes, and records the listing statuses.
+ */
+async function publishEverywhere(env: Env, origin: string, ws: string, productIds: string[]): Promise<EverywhereResult> {
+  const { state } = await readState(env, ws);
+  const products = productIds.map((id) => state.products.find((x) => x.id === id)).filter((x): x is Product => !!x);
+  if (!products.length) throw new HttpError(404, "Mahsulot topilmadi");
+  const conn = await env.DB.prepare("SELECT channel FROM secrets WHERE workspace_id = ?").bind(ws).all<{ channel: string }>();
+  const connected = conn.results.map((r) => r.channel).filter((c) => state.channels.some((x) => x.id === c));
+  if (!connected.length) throw new HttpError(400, "Hech qaysi kanal ulanmagan — avval “Kanallar” bo‘limida ulang");
+  const lang = state.settings.defaultLang || "uz";
+  const out: EverywhereResult = { channels: [], products: products.length };
+  const updates: { id: string; channel: string; status: "published" | "error"; detail: string }[] = [];
+  await Promise.all(
+    connected.map(async (channel) => {
+      const ch = state.channels.find((x) => x.id === channel)!;
+      const items: PublishItem[] = [];
+      let failed = 0;
+      let firstErr = "";
+      for (const p of products) {
+        const miss = missingFor(p, channel);
+        if (miss.length) {
+          failed++;
+          firstErr ||= `Yetishmaydi: ${miss.join(", ")}`;
+          updates.push({ id: p.id, channel, status: "error", detail: `Yetishmaydi: ${miss.join(", ")}` });
+          continue;
+        }
+        const price = Math.round((p.price * (1 + (ch.markup || 0) / 100)) / 100) * 100;
+        const kind = CAPTION_KIND[channel] ?? "marketplace";
+        const caption = p.content[`${kind}_${lang}`] ?? p.content[`${kind}_uz`] ?? generate(kind, { ...p, price }, { tone: "neutral", lang, includePrice: true, shopHandle: "" }).text;
+        items.push({
+          productId: p.id, name: p.name, sku: p.sku, price, caption,
+          image: p.images.find((x) => x.startsWith("/api/images/")) ?? p.images[0],
+          product: {
+            id: p.id, sku: p.sku, name: p.name, brand: p.brand, category: p.category, barcode: p.barcode,
+            stock: p.listings[channel as ChannelId]?.allocated || p.stock, description: p.description, attributes: p.attributes,
+            images: p.images.filter((x) => x.startsWith("/api/images/")), attrs: p.channelAttributes[channel as ChannelId] ?? {},
+          },
+        });
+      }
+      let ok = 0;
+      if (items.length) {
+        try {
+          for (const r of await publishTo(env, origin, ws, channel, items)) {
+            if (r.ok) ok++;
+            else { failed++; firstErr ||= r.detail; }
+            updates.push({ id: r.productId, channel, status: r.ok ? "published" : "error", detail: r.detail.slice(0, 300) });
+          }
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          failed += items.length;
+          firstErr ||= msg;
+          for (const it of items) updates.push({ id: it.productId, channel, status: "error", detail: msg.slice(0, 300) });
+        }
+      }
+      out.channels.push({ channel, name: ch.name, ok, failed, detail: firstErr.slice(0, 200) });
+    }),
+  );
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const cur = await readState(env, ws);
+    const s = cur.state;
+    const ts = now();
+    s.products = s.products.map((p) => {
+      const mine = updates.filter((u) => u.id === p.id);
+      if (!mine.length) return p;
+      const listings = { ...p.listings };
+      for (const u of mine) listings[u.channel as ChannelId] = { allocated: 0, ...listings[u.channel as ChannelId], status: u.status, detail: u.detail, updatedAt: ts };
+      return { ...p, listings };
+    });
+    const okN = out.channels.reduce((a, c) => a + c.ok, 0);
+    s.activity = [{ id: rid(8), at: ts, text: `Hamma kanallarga joylash: ${okN} ta muvaffaqiyatli (${out.channels.map((c) => c.name).join(", ")})`, kind: (okN ? "success" : "warning") as "success" | "warning" }, ...(s.activity || [])].slice(0, 200);
+    if ((await writeState(env, ws, s, cur.version)) !== null) break;
+  }
+  out.channels.sort((a, b) => a.name.localeCompare(b.name));
+  return out;
+}
+
 async function aiGenerate(env: Env, input: { kind: string; lang: string; tone: string; includePrice: boolean; shop: string; product: Record<string, unknown> }) {
-  if (!env.AI) throw new HttpError(503, "AI xizmati ulanmagan");
   const p = input.product;
+  const fallback = () => {
+    const kind = (["marketplace", "telegram", "seo"].includes(input.kind) ? input.kind : "marketplace") as ContentKind;
+    const prod = { name: "", brand: "", category: "", description: "", attributes: {}, ...p, price: Number(p.price) || 0 } as unknown as Product;
+    const lang = (["uz", "ru", "en"].includes(input.lang) ? input.lang : "uz") as "uz" | "ru" | "en";
+    const tone = (["neutral", "friendly", "premium"].includes(input.tone) ? input.tone : "neutral") as "neutral" | "friendly" | "premium";
+    return { text: generate(kind, prod, { tone, lang, includePrice: input.includePrice, shopHandle: input.shop || "" }).text, model: "template" };
+  };
+  if (!env.AI) return fallback();
   const facts = {
     name: p.name, brand: p.brand, category: p.category, sku: p.sku, barcode: p.barcode,
     description: p.description, attributes: p.attributes,
@@ -490,7 +632,319 @@ async function aiGenerate(env: Env, input: { kind: string; lang: string; tone: s
       last = e instanceof Error ? e.message : String(e);
     }
   }
-  throw new HttpError(503, `AI javob bermadi${last ? `: ${last.slice(0, 120)}` : ""}`);
+  console.warn("AI unavailable, template used:", last.slice(0, 200));
+  return fallback();
+}
+
+/* ---------------- AI assistant: free text → complete, platform-ready product card ---------------- */
+
+export const AI_LANGS: Record<string, string> = {
+  uz: "Uzbek (Latin script, use ‘ in o‘ and g‘)", ru: "Russian", en: "English", kk: "Kazakh (Cyrillic)", ky: "Kyrgyz", tg: "Tajik",
+  tr: "Turkish", zh: "Chinese (Simplified)", ar: "Arabic", de: "German", ko: "Korean", uzc: "Uzbek (Cyrillic script)",
+};
+
+const AS_BASE = [
+  "You are an expert e-commerce product manager and copywriter for sellers in Uzbekistan (Uzum Market, Wildberries, Yandex Market, OLX.uz, Telegram, own website).",
+  "STRICT FACTS: use ONLY facts the seller gave. Never invent ingredients, materials, composition, usage instructions, effects, certificates, country, warranty, discounts or numbers. Do not write phrases like 'for daily use' or 'manufacturer:' unless the seller said so. Unknown → leave it out; never output placeholders like 'unknown', 'noma’lum', 'N/A' or '-'. Never claim the product is safe, effective, hypoallergenic, natural, best or ideal unless the seller said it.",
+  "QUALITY: persuasive but honest; explain who the product is for and the benefit that follows directly from the given facts. Never repeat the same sentence. No markdown, no '#', no lists with '-' in titles, no quotes around values.",
+  "Fill EVERY key of the JSON schema with a non-empty value. Return ONLY valid JSON.",
+].join(" ");
+
+const AS_SYSTEM_UZ = AS_BASE + " LANGUAGE: every text value MUST be in Uzbek, Latin script, with ‘ in o‘ and g‘ (even if the seller wrote in another language). Rules: name_uz and uzum_title_uz = brand + product type + key attribute (volume/size/colour), max 90 chars, no emojis, no CAPS. uzum_short_uz max 300 chars, 1–2 sentences. uzum_desc_uz 3–5 short paragraphs separated by blank lines, without the price. olx_title max 70 chars; olx_desc friendly, includes price if known. telegram_post: 4–8 short lines, 2–5 tasteful emojis, price if known, ends with a call to action. seo_title max 60 chars; meta max 155 chars; site_desc 2–4 paragraphs. category: short Uzbek category (e.g. 'Yuz uchun krem'). attributes: only facts the seller gave, Uzbek keys (e.g. Hajm, Rang, O‘lcham, Material). price: number in UZS, 0 if not given. missing: up to 4 short Uzbek questions about facts marketplaces usually require that the seller did not give.";
+
+const AS_SYSTEM_RU = AS_BASE + " LANGUAGE: every text value MUST be in Russian (Cyrillic), even if the seller wrote in Uzbek. Rules: uzum_title_ru = бренд + тип товара + ключевой параметр, max 90 chars, no emojis. uzum_short_ru max 300 chars. uzum_desc_ru 3–5 short paragraphs separated by blank lines. wb_title max 60 chars, no brand duplication, no emojis. wb_desc up to 1500 chars, no emojis, no links. ym_title max 120 chars: тип товара + бренд + модель/параметр. ym_desc 2–4 paragraphs. Do not put the price in any Russian text (marketplaces show price separately).";
+
+const S = { type: "string" } as const;
+const AS_SCHEMA_UZ = {
+  type: "object",
+  properties: {
+    name_uz: S, brand: S, category: S, price: { type: "number" },
+    attributes: { type: "object", additionalProperties: S },
+    uzum_title_uz: S, uzum_short_uz: S, uzum_desc_uz: S, olx_title: S, olx_desc: S, telegram_post: S, seo_title: S, meta: S, site_desc: S,
+    missing: { type: "array", items: S },
+  },
+  required: ["name_uz", "brand", "category", "price", "attributes", "uzum_title_uz", "uzum_short_uz", "uzum_desc_uz", "olx_title", "olx_desc", "telegram_post", "seo_title", "meta", "site_desc", "missing"],
+};
+const AS_SCHEMA_RU = {
+  type: "object",
+  properties: { uzum_title_ru: S, uzum_short_ru: S, uzum_desc_ru: S, wb_title: S, wb_desc: S, ym_title: S, ym_desc: S },
+  required: ["uzum_title_ru", "uzum_short_ru", "uzum_desc_ru", "wb_title", "wb_desc", "ym_title", "ym_desc"],
+};
+
+const CYR = /[А-Яа-яЁё]/g;
+const isRu = (t: string) => (t.match(CYR)?.length ?? 0) > t.replace(/\s/g, "").length * 0.4;
+const isUzLatin = (t: string) => !!t && !isRu(t);
+/** First non-empty value that passes the language check. */
+const first = (ok: (t: string) => boolean, ...v: unknown[]) => v.map((x) => String(x ?? "").trim()).find((x) => x && ok(x)) ?? "";
+function priceFrom(text: string) {
+  const m = text.match(/(\d[\d\s.,]{1,12})\s*(so‘m|so'm|soʻm|сум|sum|uzs|so`m)/i) || text.match(/narx[a-z‘']*\s*[:\-]?\s*(\d[\d\s.,]{2,12})/i);
+  return m ? Number(m[1].replace(/\D/g, "")) || 0 : 0;
+}
+
+function pickJson(raw: unknown): Record<string, any> | null {
+  if (raw && typeof raw === "object") return raw as Record<string, any>;
+  const t = String(raw ?? "");
+  const a = t.indexOf("{"), b = t.lastIndexOf("}");
+  if (a < 0 || b <= a) return null;
+  try { return JSON.parse(t.slice(a, b + 1)); } catch { return null; }
+}
+
+const clip = (v: unknown, n: number) => String(v ?? "").replace(/\s+\n/g, "\n").trim().slice(0, n);
+
+async function aiJson(env: Env, system: string, user: string, schema: object, maxTokens: number) {
+  const models = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-3.1-8b-instruct-fast"];
+  let last = "";
+  for (const model of models) {
+    for (const structured of [true, false]) {
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const r = (await (env.AI as any).run(model, {
+          messages: [{ role: "system", content: system }, { role: "user", content: user }],
+          max_tokens: maxTokens, temperature: 0.2,
+          ...(structured ? { response_format: { type: "json_schema", json_schema: schema } } : {}),
+        })) as { response?: unknown };
+        const j = pickJson(r.response);
+        if (j) return { j, model };
+      } catch (e) {
+        last = e instanceof Error ? e.message : String(e);
+      }
+    }
+  }
+  console.warn("AI JSON failed:", last.slice(0, 200));
+  throw new HttpError(503, "AI hozir javob bermadi. Birozdan keyin qayta urinib ko‘ring.");
+}
+
+async function aiAssistant(env: Env, input: { text: string; langs: string[]; shop?: string; facts?: Record<string, unknown> }) {
+  if (!env.AI) throw new HttpError(503, "AI ulanmagan");
+  const text = clip(input.text, 4000);
+  if (text.length < 3 && !input.facts) throw new HttpError(400, "Mahsulot haqida bir-ikki gap yozing");
+  const user = `Seller's message (may be in any language):\n"""${text}"""\n${input.facts ? `Existing product facts JSON:\n${JSON.stringify(input.facts).slice(0, 3000)}\n` : ""}${input.shop ? `Telegram shop handle: ${input.shop}\n` : ""}`;
+  const extra = [...new Set(input.langs || [])].filter((l) => AI_LANGS[l] && l !== "uz" && l !== "ru").slice(0, 6);
+
+  // Uzbek and Russian are written in parallel (smaller schemas fill far more reliably than one big one).
+  const uzP = aiJson(env, AS_SYSTEM_UZ, user + "Write the Uzbek product card.", AS_SCHEMA_UZ, 2200);
+  const ruP = aiJson(env, AS_SYSTEM_RU, user + "Write the Russian marketplace texts.", AS_SCHEMA_RU, 2200).catch(() => null);
+  const { j: u, model } = await uzP;
+  const trP = extra.length
+    ? aiTranslate(env, { name: first(isUzLatin, u.uzum_title_uz, u.name_uz), desc: first(isUzLatin, u.uzum_desc_uz, u.site_desc) || text }, extra).catch(() => ({}))
+    : Promise.resolve({});
+  const [ruR, translations] = await Promise.all([ruP, trP]);
+  const r = (ruR?.j ?? {}) as Record<string, unknown>;
+
+  const attrs: Record<string, string> = {};
+  const ao = u.attributes && typeof u.attributes === "object" ? (u.attributes as Record<string, unknown>) : {};
+  const junk = /^[:\s-]*(unknown|n\/?a|none|null|noma[’'‘`]?lum|неизвестно|нет данных|-+|—)?[\s.]*$/i;
+  for (const [k, v] of Object.entries(ao).slice(0, 20)) if (k.trim() && !junk.test(String(v ?? ""))) attrs[clip(k, 40)] = clip(v, 120);
+
+  const titleUz = first(isUzLatin, u.uzum_title_uz, u.name_uz, u.olx_title, u.seo_title) || clip(text.split(/[.,\n]/)[0], 90);
+  const descUz = first(isUzLatin, u.uzum_desc_uz, u.site_desc, u.olx_desc) || text;
+  const shortUz = first(isUzLatin, u.uzum_short_uz, u.meta) || clip(descUz, 300);
+  const titleRu = first(isRu, r.uzum_title_ru, r.ym_title, r.wb_title);
+  const descRu = first(isRu, r.uzum_desc_ru, r.ym_desc, r.wb_desc);
+  const card = {
+    name: clip(first(isUzLatin, u.name_uz) || titleUz, 140), brand: clip(u.brand, 60), category: clip(u.category, 80),
+    price: Math.max(0, Math.round(Number(u.price) || 0)) || priceFrom(text), attributes: attrs,
+    uzum: { title_uz: clip(titleUz, 90), title_ru: clip(titleRu, 90), short_uz: clip(shortUz, 350), short_ru: clip(first(isRu, r.uzum_short_ru) || descRu, 350), desc_uz: clip(descUz, 4000), desc_ru: clip(descRu, 4000) },
+    wildberries: { title: clip(first(isRu, r.wb_title, r.uzum_title_ru), 60), desc: clip(first(isRu, r.wb_desc, r.uzum_desc_ru), 1500) },
+    yandex: { title: clip(first(isRu, r.ym_title, r.uzum_title_ru), 120), desc: clip(first(isRu, r.ym_desc, r.uzum_desc_ru), 3000) },
+    olx: { title: clip(first(isUzLatin, u.olx_title) || titleUz, 70), desc: clip(first(isUzLatin, u.olx_desc) || descUz, 3000) },
+    telegram: { post: clip(first(isUzLatin, u.telegram_post) || `${titleUz}\n\n${shortUz}`, 1000) },
+    website: { seo_title: clip(first(isUzLatin, u.seo_title) || titleUz, 60), meta: clip(first(isUzLatin, u.meta) || shortUz, 155), desc: clip(first(isUzLatin, u.site_desc) || descUz, 4000) },
+    missing: (Array.isArray(u.missing) ? u.missing : []).map((x: unknown) => clip(String(x ?? "").replace(/:?\s*unknown\s*/gi, " "), 160).trim()).filter((x: string) => x.length > 3).slice(0, 4),
+  };
+  if (!ruR) card.missing.unshift("Ruscha matnlar tayyorlanmadi — “Qayta yaratish”ni bosing.");
+  return { card, translations: translations as Record<string, { name: string; desc: string }>, model };
+}
+
+async function aiTranslate(env: Env, src: { name: string; desc: string }, langs: string[]) {
+  const props: Record<string, unknown> = {};
+  for (const l of langs) props[l] = { type: "object", properties: { name: { type: "string" }, desc: { type: "string" } }, required: ["name", "desc"] };
+  const system = "You are a professional e-commerce translator. Translate the product name and description faithfully and naturally, keeping brand names, numbers and units unchanged. Do not add or remove facts. Return ONLY JSON.";
+  const user = `Translate into: ${langs.map((l) => `${l} = ${AI_LANGS[l]}`).join("; ")}.\nSource JSON:\n${JSON.stringify(src)}`;
+  const { j } = await aiJson(env, system, user, { type: "object", properties: props, required: langs }, 400 + langs.length * 700);
+  const out: Record<string, { name: string; desc: string }> = {};
+  for (const l of langs) {
+    const v = j[l] as Record<string, unknown> | undefined;
+    if (v && (v.name || v.desc)) out[l] = { name: clip(v.name, 160), desc: clip(v.desc, 4000) };
+  }
+  return out;
+}
+
+async function aiTranslateText(env: Env, text: string, to: string) {
+  if (!env.AI) throw new HttpError(503, "AI ulanmagan");
+  if (!AI_LANGS[to]) throw new HttpError(400, "Til noto‘g‘ri");
+  const { j } = await aiJson(env, "You are a professional translator. Translate faithfully and naturally; keep brand names, numbers, units, emojis and line breaks. Return ONLY JSON {\"text\": \"...\"}.", `Translate into ${AI_LANGS[to]}:\n"""${clip(text, 4000)}"""`, { type: "object", properties: { text: { type: "string" } }, required: ["text"] }, 1800);
+  return { text: clip(j.text, 6000) };
+}
+
+/* ---------------- platform bot (@improai_bot) + Telegram Mini App ---------------- */
+
+let tablesReady = false;
+async function tables(env: Env) {
+  if (tablesReady) return;
+  await ensureTables(env.DB);
+  tablesReady = true;
+}
+const hookSecret = async (token: string) => (await sha256(`impro-platform-hook:${token}`)).slice(0, 48);
+let botUser = "";
+async function botUsername(env: Env) {
+  if (!botUser && env.TG_BOT_TOKEN) botUser = String((await tg(env.TG_BOT_TOKEN, "getMe", {})).username || "");
+  return botUser;
+}
+
+/** Validates Telegram.WebApp.initData (HMAC with key "WebAppData"), returns the Telegram user. */
+async function verifyInitData(token: string, initData: string) {
+  const params = new URLSearchParams(initData);
+  const hash = params.get("hash") || "";
+  params.delete("hash");
+  const check = [...params.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k}=${v}`).join("\n");
+  const k1 = await crypto.subtle.importKey("raw", new TextEncoder().encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const secret = await crypto.subtle.sign("HMAC", k1, new TextEncoder().encode(token));
+  const k2 = await crypto.subtle.importKey("raw", secret, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = hex(await crypto.subtle.sign("HMAC", k2, new TextEncoder().encode(check)));
+  if (!hash || !safeEqual(sig, hash)) throw new HttpError(401, "Telegram ma’lumotlari tasdiqlanmadi");
+  const authDate = Number(params.get("auth_date") || 0);
+  if (!authDate || Date.now() / 1000 - authDate > 86400) throw new HttpError(401, "Telegram sessiyasi eskirgan — Mini App’ni qayta oching");
+  const user = JSON.parse(params.get("user") || "null") as { id: number; first_name?: string; last_name?: string; username?: string } | null;
+  if (!user?.id) throw new HttpError(400, "Telegram foydalanuvchisi topilmadi");
+  return user;
+}
+
+type TgUser = { id: number; first_name?: string; last_name?: string; username?: string };
+
+/** Telegram-only account: a user, an owner workspace and the bot link in one step. */
+async function registerTg(env: Env, tu: TgUser, companyRaw: string, phone = "") {
+  const tgId = String(tu.id);
+  const existing = await getLink(env.DB, tgId);
+  if (existing) return { userId: existing.userId, workspaceId: existing.workspaceId, created: false };
+  const email = `tg${tgId}@telegram.impro`;
+  const name = [tu.first_name, tu.last_name].filter(Boolean).join(" ").slice(0, 80) || (tu.username ? `@${tu.username}` : `Telegram ${tgId}`);
+  const company = companyRaw.trim().slice(0, 100) || `${name} do‘koni`;
+  const old = await env.DB.prepare("SELECT u.id, m.workspace_id FROM users u JOIN memberships m ON m.user_id = u.id WHERE u.email = ? LIMIT 1").bind(email).first<{ id: string; workspace_id: string }>();
+  if (old) {
+    await saveLink(env.DB, tgId, old.id, old.workspace_id);
+    return { userId: old.id, workspaceId: old.workspace_id, created: false };
+  }
+  const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
+  const userId = `u_${rid(8)}`;
+  const wsId = `w_${rid(8)}`;
+  const t = now();
+  const state = emptyState(company);
+  state.settings.company = company;
+  if (phone) (state.settings as { phone?: string }).phone = phone.slice(0, 40);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO users (id, email, name, pass_hash, salt, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(userId, email, name, await hashPassword(rid(24), salt), salt, t),
+    env.DB.prepare("INSERT INTO workspaces (id, name, owner_id, state, version, updated_at) VALUES (?, ?, ?, ?, 1, ?)").bind(wsId, company, userId, JSON.stringify(state), t),
+    env.DB.prepare("INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'owner')").bind(wsId, userId),
+    env.DB.prepare("INSERT OR REPLACE INTO tg_links (tg_id, user_id, workspace_id, notify, created_at) VALUES (?, ?, ?, 1, ?)").bind(tgId, userId, wsId, t),
+  ]);
+  await notifyAdmins(env, `🆕 <b>Yangi ro‘yxatdan o‘tish</b> (Telegram)\n👤 ${escHtml(name)}${tu.username ? ` · @${escHtml(tu.username)}` : ""}\n🏪 ${escHtml(company)}${phone ? `\n📱 ${escHtml(phone)}` : ""}`);
+  return { userId, workspaceId: wsId, created: true };
+}
+
+const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** Sends a short message to every platform admin who registered in the bot. Never throws. */
+async function notifyAdmins(env: Env, html: string) {
+  if (!env.TG_BOT_TOKEN) return;
+  try {
+    await tables(env);
+    const r = await env.DB.prepare("SELECT tg_id FROM tg_admins LIMIT 20").all<{ tg_id: string }>();
+    for (const a of r.results) await tg(env.TG_BOT_TOKEN, "sendMessage", { chat_id: a.tg_id, text: html, parse_mode: "HTML" }).catch(() => undefined);
+  } catch {
+    /* notification is best-effort */
+  }
+}
+
+/** Every admin login (and failed attempt) is reported to the platform admins in Telegram. */
+async function adminAlert(env: Env, req: Request, kind: "ok" | "fail" | "blocked", via: string) {
+  const ip = req.headers.get("cf-connecting-ip") || "?";
+  const cf = (req as Request & { cf?: { country?: string; city?: string } }).cf;
+  const where = [cf?.city, cf?.country].filter(Boolean).join(", ");
+  const ua = (req.headers.get("user-agent") || "").slice(0, 80);
+  const head = kind === "ok" ? "🔐 <b>Admin panelga kirildi</b>" : kind === "blocked" ? "⛔️ <b>Admin panel: urinishlar bloklandi</b>" : "⚠️ <b>Admin panel: noto‘g‘ri parol</b>";
+  await notifyAdmins(env, `${head}\n🧭 ${escHtml(via)}\n🌐 IP ${escHtml(ip)}${where ? ` · ${escHtml(where)}` : ""}\n📱 ${escHtml(ua)}\n\nSiz bo‘lmasangiz — darhol admin parolini almashtiring.`);
+}
+
+/** Platform numbers for the admin view in the bot. */
+async function adminStats(env: Env) {
+  const day = new Date(Date.now() - 864e5).toISOString();
+  const week = new Date(Date.now() - 7 * 864e5).toISOString();
+  const one = async (sql: string, ...a: unknown[]) => (await env.DB.prepare(sql).bind(...a).first<{ n: number }>())?.n ?? 0;
+  const [users, users1, users7, wss, tgUsers, conns, leads, pubs] = await Promise.all([
+    one("SELECT COUNT(*) AS n FROM users"),
+    one("SELECT COUNT(*) AS n FROM users WHERE created_at > ?", day),
+    one("SELECT COUNT(*) AS n FROM users WHERE created_at > ?", week),
+    one("SELECT COUNT(*) AS n FROM workspaces"),
+    one("SELECT COUNT(*) AS n FROM tg_links"),
+    one("SELECT COUNT(*) AS n FROM secrets"),
+    one("SELECT COUNT(*) AS n FROM waitlist"),
+    one("SELECT COUNT(*) AS n FROM publish_log WHERE ok = 1"),
+  ]);
+  const recent = await env.DB.prepare("SELECT u.name, u.email, u.created_at, w.name AS company FROM users u LEFT JOIN workspaces w ON w.owner_id = u.id ORDER BY u.created_at DESC LIMIT 8").all<{ name: string; email: string; created_at: string; company: string | null }>();
+  const lead = await env.DB.prepare("SELECT name, company, phone, created_at FROM waitlist ORDER BY created_at DESC LIMIT 5").all<{ name: string; company: string; phone: string; created_at: string }>();
+  return { users, users1, users7, wss, tgUsers, conns, leads, pubs, recent: recent.results, recentLeads: lead.results };
+}
+
+function platformDeps(env: Env, origin: string, username: string): PDeps {
+  const token = env.TG_BOT_TOKEN!;
+  return {
+    db: env.DB,
+    origin,
+    botUsername: username,
+    tg: (m, p) => tg(token, m, p),
+    fileBytes: async (fileId) => {
+      const f = await tg(token, "getFile", { file_id: fileId });
+      if (!f.file_path || Number(f.file_size || 0) > MAX_IMAGE) return null;
+      const r = await fetch(`${TG_BASE}/file/bot${token}/${f.file_path}`);
+      if (!r.ok) return null;
+      const bytes = new Uint8Array(await r.arrayBuffer());
+      const ext = String(f.file_path).split(".").pop()?.toLowerCase();
+      return { bytes, mime: ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg" };
+    },
+    readState: async (ws) => {
+      const s = await readState(env, ws);
+      return { state: s.state, version: s.version };
+    },
+    writeState: (ws, state, base) => writeState(env, ws, state, base),
+    ai: (input) => aiGenerate(env, input),
+    publishTelegram: async (ws, p, caption) => {
+      const creds = await channelCreds(env, ws, "telegram");
+      const detail = await publishOne(env, origin, "telegram", creds, { productId: p.id, name: p.name, caption: caption.slice(0, 5000), price: p.price, sku: p.sku, image: p.images[0], product: p });
+      await logPublish(env, ws, "telegram", [{ productId: p.id, ok: true, detail }]);
+      return detail;
+    },
+    publishAll: (ws, ids) => publishEverywhere(env, origin, ws, ids),
+    register: async (from, company, phone) => {
+      const r = await registerTg(env, from, company, phone);
+      return r.created;
+    },
+    isAdmin: async (tgId) => !!(await env.DB.prepare("SELECT 1 FROM tg_admins WHERE tg_id = ?").bind(tgId).first()),
+    claimAdmin: async (tgId, key) => {
+      await rateLimit(env, `tgadm:${tgId}`, 5, 3600_000);
+      if (!env.ADMIN_KEY || !safeEqual(await sha256(key), await sha256(env.ADMIN_KEY))) return false;
+      await env.DB.prepare("INSERT OR REPLACE INTO tg_admins (tg_id, created_at) VALUES (?, ?)").bind(tgId, now()).run();
+      return true;
+    },
+    adminStats: () => adminStats(env),
+    connections: async (ws) => {
+      const r = await env.DB.prepare("SELECT channel, meta, updated_at FROM secrets WHERE workspace_id = ?").bind(ws).all<{ channel: string; meta: string; updated_at: string }>();
+      return r.results.map((x) => ({ channel: x.channel, ...(JSON.parse(x.meta) as Record<string, string>), updatedAt: x.updated_at }));
+    },
+    pendingInbox: async (ws) => {
+      const r = await env.DB.prepare("SELECT data FROM inbox WHERE workspace_id = ? AND taken = 0 ORDER BY created_at LIMIT 200").bind(ws).all<{ data: string }>();
+      return r.results.map((x) => JSON.parse(x.data) as InboxOrder);
+    },
+    takeInbox: async (ws, ids) => {
+      if (ids.length) await env.DB.batch(ids.slice(0, 200).map((id) => env.DB.prepare("UPDATE inbox SET taken = 1 WHERE workspace_id = ? AND ext_id = ?").bind(ws, id)));
+    },
+    saveImage: async (ws, bytes, mime) => {
+      if (bytes.length > MAX_IMAGE) throw new HttpError(413, "Rasm 1,5 MB dan katta");
+      const id = rid(16);
+      await env.DB.prepare("INSERT INTO images (id, workspace_id, mime, data, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, ws, mime, bytes, now()).run();
+      return `/api/images/${id}.${mime.split("/")[1].replace("jpeg", "jpg")}`;
+    },
+  };
 }
 
 /* ---------------- routes ---------------- */
@@ -509,9 +963,90 @@ async function route(ctx: Ctx): Promise<Response> {
 
   if (p === "/api/health") return json({ ok: true, ai: !!env.AI, time: now() });
 
+  /* ---- platform bot + Telegram Mini App ---- */
+  if (p === "/api/hook/platform" && m === "POST") {
+    if (!env.TG_BOT_TOKEN) return json({ ok: true });
+    const sent = req.headers.get("x-telegram-bot-api-secret-token") || "";
+    if (!safeEqual(sent, await hookSecret(env.TG_BOT_TOKEN))) throw new HttpError(403, "Ruxsat yo‘q");
+    const upd = await body<Record<string, unknown>>(req, 200_000);
+    try {
+      await tables(env);
+      await handlePlatformUpdate(platformDeps(env, url.origin, await botUsername(env).catch(() => "")), upd);
+    } catch (e) {
+      console.error("platform bot", e instanceof Error ? e.message : e);
+    }
+    return json({ ok: true });
+  }
+  if (p.startsWith("/api/tg/")) {
+    if (!env.TG_BOT_TOKEN) throw new HttpError(503, "Telegram bot serverda sozlanmagan");
+    await tables(env);
+    if (p === "/api/tg/webapp" && m === "POST") {
+      const b = await body<{ initData: string }>(req, 10_000);
+      await rateLimit(env, `tgwa:${req.headers.get("cf-connecting-ip") || "x"}`, 60, 600_000);
+      const tu = await verifyInitData(env.TG_BOT_TOKEN, str(b.initData, "initData", 10, 8000));
+      const tgId = String(tu.id);
+      if (ctx.user) {
+        const cur = await getLink(env.DB, tgId);
+        if (!cur || cur.userId !== ctx.user.id || cur.workspaceId !== ctx.user.workspaceId) await saveLink(env.DB, tgId, ctx.user.id, ctx.user.workspaceId);
+        return json({ linked: true, loggedIn: true });
+      }
+      const l = await getLink(env.DB, tgId);
+      if (!l) return json({ linked: false, loggedIn: false, name: tu.first_name || "" });
+      const token = await createSession(env, l.userId, l.workspaceId);
+      return json({ linked: true, loggedIn: true }, 200, { "set-cookie": sessionCookie(token, SESSION_DAYS * 86400, req) });
+    }
+    if (p === "/api/tg/register" && m === "POST") {
+      const b = await body<{ initData: string; company?: string }>(req, 10_000);
+      await rateLimit(env, `tgreg:${req.headers.get("cf-connecting-ip") || "x"}`, 10, 3600_000);
+      const tu = await verifyInitData(env.TG_BOT_TOKEN, str(b.initData, "initData", 10, 8000));
+      const r = await registerTg(env, tu, typeof b.company === "string" ? b.company : "");
+      const token = await createSession(env, r.userId, r.workspaceId);
+      return json({ ok: true, created: r.created }, 201, { "set-cookie": sessionCookie(token, SESSION_DAYS * 86400, req) });
+    }
+    const u = need(ctx);
+    if (p === "/api/tg/status" && m === "GET") {
+      const r = await env.DB.prepare("SELECT tg_id, notify FROM tg_links WHERE user_id = ? AND workspace_id = ?").bind(u.id, u.workspaceId).all<{ tg_id: string; notify: number }>();
+      return json({ bot: await botUsername(env), linked: r.results.length > 0, accounts: r.results.length });
+    }
+    if (p === "/api/tg/link-code" && m === "POST") {
+      const code = rid(12);
+      await env.DB.prepare("DELETE FROM tg_link_codes WHERE expires_at < ?").bind(Date.now()).run();
+      await env.DB.prepare("INSERT INTO tg_link_codes (code, user_id, workspace_id, expires_at) VALUES (?, ?, ?, ?)").bind(code, u.id, u.workspaceId, Date.now() + 15 * 60_000).run();
+      return json({ url: `https://t.me/${await botUsername(env)}?start=link_${code}` });
+    }
+    if (p === "/api/tg/unlink" && m === "POST") {
+      await env.DB.prepare("DELETE FROM tg_links WHERE user_id = ? AND workspace_id = ?").bind(u.id, u.workspaceId).run();
+      return json({ ok: true });
+    }
+    throw new HttpError(404, "Topilmadi");
+  }
+  if (p === "/api/admin/tg-login" && m === "POST") {
+    if (!env.TG_BOT_TOKEN || !env.ADMIN_KEY) throw new HttpError(503, "Admin yoki bot sozlanmagan");
+    // Two factors: a verified Telegram admin account AND the admin key, every time.
+    const b = await body<{ initData: string; key: string }>(req, 10_000);
+    const tu = await verifyInitData(env.TG_BOT_TOKEN, str(b.initData, "initData", 10, 8000));
+    await rateLimit(env, `tgadm-login:${tu.id}`, 6, 900_000);
+    await tables(env);
+    if (!(await env.DB.prepare("SELECT 1 FROM tg_admins WHERE tg_id = ?").bind(String(tu.id)).first())) throw new HttpError(403, "Bu Telegram hisobi admin emas");
+    if (typeof b.key !== "string" || !safeEqual(await sha256(b.key.trim()), await sha256(env.ADMIN_KEY))) {
+      await adminAlert(env, req, "fail", `Telegram ${tu.first_name || ""} (${tu.id})`);
+      throw new HttpError(401, "Parol noto‘g‘ri");
+    }
+    await adminAlert(env, req, "ok", `Telegram ${tu.first_name || ""} (${tu.id})`);
+    return json({ ok: true }, 200, { "set-cookie": await adminCookie(env.ADMIN_KEY, req) });
+  }
+  if (p === "/api/admin/bot/setup" && m === "POST") {
+    if (!(await isAdmin(req, env.ADMIN_KEY))) throw new HttpError(401, "Admin sifatida kiring");
+    if (!env.TG_BOT_TOKEN) throw new HttpError(503, "TG_BOT_TOKEN sozlanmagan");
+    return json(await setupBot((mm, pp) => tg(env.TG_BOT_TOKEN!, mm, pp), url.origin, await hookSecret(env.TG_BOT_TOKEN)));
+  }
+
   /* ---- platform owner panel ---- */
   const adm = await adminRoute(req, env.DB, env.ADMIN_KEY, url, (k, n, ms) => rateLimit(env, k, n, ms));
-  if (adm) return adm;
+  if (adm) {
+    if (p === "/api/admin/login" && m === "POST") await adminAlert(env, req, adm.status === 200 ? "ok" : adm.status === 429 ? "blocked" : "fail", "sayt");
+    return adm;
+  }
 
   /* ---- auth ---- */
   if (p === "/api/auth/signup" && m === "POST") {
@@ -543,14 +1078,16 @@ async function route(ctx: Ctx): Promise<Response> {
       stmts.push(env.DB.prepare("INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'owner')").bind(wsId, userId));
     }
     await env.DB.batch(stmts);
+    await notifyAdmins(env, `🆕 <b>Yangi ro‘yxatdan o‘tish</b> (sayt)\n👤 ${escHtml(name)} · ${escHtml(email)}`);
     const token = await createSession(env, userId, wsId);
-    return json({ ok: true }, 201, { "set-cookie": sessionCookie(token, SESSION_DAYS * 86400) });
+    return json({ ok: true }, 201, { "set-cookie": sessionCookie(token, SESSION_DAYS * 86400, req) });
   }
 
   if (p === "/api/auth/login" && m === "POST") {
     const b = await body<{ email: string; password: string }>(req, 10_000);
     const email = str(b.email, "E-pochta", 3, 120).toLowerCase();
     const password = str(b.password, "Parol", 1, 200);
+    await rateLimit(env, `login-ip:${req.headers.get("cf-connecting-ip") || "x"}`, 30, 900_000);
     await rateLimit(env, `login:${email}`, 8, 900_000);
     const u = await env.DB.prepare("SELECT id, pass_hash, salt FROM users WHERE email = ?").bind(email).first<{ id: string; pass_hash: string; salt: string }>();
     const ok = u ? safeEqual(await hashPassword(password, u.salt), u.pass_hash) : (await hashPassword(password, "AAAAAAAAAAAAAAAAAAAAAA=="), false);
@@ -559,13 +1096,13 @@ async function route(ctx: Ctx): Promise<Response> {
     if (!ms) throw new HttpError(403, "Hisob hech qaysi ish maydoniga biriktirilmagan");
     await env.DB.prepare("DELETE FROM login_attempts WHERE key = ?").bind(`login:${email}`).run();
     const token = await createSession(env, u.id, ms.workspace_id);
-    return json({ ok: true }, 200, { "set-cookie": sessionCookie(token, SESSION_DAYS * 86400) });
+    return json({ ok: true }, 200, { "set-cookie": sessionCookie(token, SESSION_DAYS * 86400, req) });
   }
 
   if (p === "/api/auth/logout" && m === "POST") {
     const token = cookie(req, "omx_s");
     if (token) await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(await sha256(token)).run();
-    return json({ ok: true }, 200, { "set-cookie": sessionCookie("", 0) });
+    return json({ ok: true }, 200, { "set-cookie": sessionCookie("", 0, req) });
   }
 
   if (p === "/api/me" && m === "GET") {
@@ -600,6 +1137,7 @@ async function route(ctx: Ctx): Promise<Response> {
     if (!mm) throw new HttpError(400, "Faqat JPEG, PNG yoki WEBP rasm");
     const bytes = unb64(mm[2]);
     if (bytes.length > MAX_IMAGE) throw new HttpError(413, "Rasm 1,5 MB dan katta");
+    if (!imageMagicOk(bytes, mm[1])) throw new HttpError(400, "Fayl haqiqiy rasm emas");
     const id = rid(16);
     await env.DB.prepare("INSERT INTO images (id, workspace_id, mime, data, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, u.workspaceId, mm[1], bytes, now()).run();
     return json({ url: `/api/images/${id}.${mm[1].split("/")[1].replace("jpeg", "jpg")}` }, 201);
@@ -830,12 +1368,12 @@ async function route(ctx: Ctx): Promise<Response> {
     throw new HttpError(404, "Topilmadi");
   }
 
-  const chc = p.match(/^\/api\/channels\/(telegram|website|facebook|instagram)$/);
+  const chc = p.match(/^\/api\/channels\/(telegram|website)$/);
   if (chc && m === "POST") {
     const u = need(ctx, ROLE_CHANNELS);
     const b = await body<{ credentials: Creds }>(req, 10_000);
     const c = b.credentials || {};
-    const required: Record<string, string[]> = { telegram: ["botToken", "chatId"], website: ["url", "secret"], facebook: ["pageId", "token"], instagram: ["igUserId", "token"] };
+    const required: Record<string, string[]> = { telegram: ["botToken", "chatId"], website: ["url", "secret"] };
     for (const f of required[chc[1]]) if (!c[f] || typeof c[f] !== "string" || c[f].length > 1000) throw new HttpError(400, `${f} kiritilmagan`);
     let meta: Record<string, string>;
     try {
@@ -874,40 +1412,15 @@ async function route(ctx: Ctx): Promise<Response> {
     const u = need(ctx, ROLE_CHANNELS);
     const b = await body<{ channel: string; items: PublishItem[] }>(req, 6_000_000);
     if (!Array.isArray(b.items) || !b.items.length || b.items.length > 50) throw new HttpError(400, "1–50 ta mahsulot yuboring");
-    const row = await env.DB.prepare("SELECT iv, data FROM secrets WHERE workspace_id = ? AND channel = ?").bind(u.workspaceId, b.channel).first<{ iv: string; data: string }>();
-    if (!row) throw new HttpError(400, "Kanal ulanmagan");
-    const creds = await decrypt<Creds>(env, row.iv, row.data);
-    if (b.channel === "olx") {
-      try {
-        const results = await olxPublish(await olxCreds(env, u.workspaceId), b.items.map((it) => toMpItem(it, url.origin)));
-        await logPublish(env, u.workspaceId, "olx", results);
-        return json({ results });
-      } catch (e) {
-        if (e instanceof OlxError) throw new HttpError(502, e.message);
-        throw e;
-      }
-    }
-    if ((MARKETPLACES as string[]).includes(b.channel)) {
-      try {
-        const results = await publishMarketplace(b.channel as MpId, creds, b.items.map((it) => toMpItem(it, url.origin)));
-        await logPublish(env, u.workspaceId, b.channel, results);
-        return json({ results });
-      } catch (e) {
-        if (e instanceof MpError) throw new HttpError(502, e.message);
-        throw e;
-      }
-    }
-    const results: { productId: string; ok: boolean; detail: string }[] = [];
-    for (const it of b.items) {
-      try {
-        const detail = await publishOne(env, url.origin, b.channel, creds, { ...it, caption: String(it.caption || it.name).slice(0, 5000) });
-        results.push({ productId: it.productId, ok: true, detail });
-      } catch (e) {
-        results.push({ productId: it.productId, ok: false, detail: e instanceof Error ? e.message : String(e) });
-      }
-    }
-    await env.DB.batch(results.map((r) => env.DB.prepare("INSERT INTO publish_log (id, workspace_id, channel, product_id, ok, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(rid(8), u.workspaceId, b.channel, r.productId, r.ok ? 1 : 0, r.detail.slice(0, 500), now())));
-    return json({ results });
+    return json({ results: await publishTo(env, url.origin, u.workspaceId, String(b.channel), b.items) });
+  }
+
+  if (p === "/api/publish-all" && m === "POST") {
+    const u = need(ctx, ROLE_CHANNELS);
+    const b = await body<{ productIds: string[] }>(req, 20_000);
+    if (!Array.isArray(b.productIds) || !b.productIds.length || b.productIds.length > 20) throw new HttpError(400, "1–20 ta mahsulot tanlang");
+    await rateLimit(env, `puball:${u.workspaceId}`, 30, 3600_000);
+    return json(await publishEverywhere(env, url.origin, u.workspaceId, b.productIds.map(String)));
   }
 
   if (p === "/api/erp/test" && m === "POST") {
@@ -924,6 +1437,18 @@ async function route(ctx: Ctx): Promise<Response> {
   }
 
   /* ---- AI ---- */
+  if (p === "/api/ai/assistant" && m === "POST") {
+    const u = need(ctx, ROLE_WRITE);
+    await rateLimit(env, `ai-as:${u.workspaceId}`, 60, 3600_000);
+    const b = await body<{ text: string; langs: string[]; shop?: string; facts?: Record<string, unknown> }>(req, 40_000);
+    return json(await aiAssistant(env, { text: String(b.text || ""), langs: Array.isArray(b.langs) ? b.langs.map(String) : [], shop: b.shop ? String(b.shop).slice(0, 40) : undefined, facts: b.facts && typeof b.facts === "object" ? b.facts : undefined }));
+  }
+  if (p === "/api/ai/translate" && m === "POST") {
+    const u = need(ctx, ROLE_WRITE);
+    await rateLimit(env, `ai-tr:${u.workspaceId}`, 200, 3600_000);
+    const b = await body<{ text: string; to: string }>(req, 20_000);
+    return json(await aiTranslateText(env, String(b.text || ""), String(b.to || "")));
+  }
   if (p === "/api/ai/generate" && m === "POST") {
     const u = need(ctx, ROLE_WRITE);
     await rateLimit(env, `ai:${u.workspaceId}`, 120, 3600_000);
@@ -936,13 +1461,48 @@ async function route(ctx: Ctx): Promise<Response> {
   throw new HttpError(404, "Topilmadi");
 }
 
+const CSP = [
+  "default-src 'self'",
+  `script-src 'self' ${INLINE_SCRIPT_HASHES.join(" ")} https://telegram.org`,
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "img-src 'self' data: blob: https:",
+  "connect-src 'self'",
+  "frame-src 'none'",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org",
+  "upgrade-insecure-requests",
+].join("; ");
+
 const SECURITY_HEADERS: Record<string, string> = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "strict-origin-when-cross-origin",
-  "x-frame-options": "SAMEORIGIN",
-  "permissions-policy": "camera=(), microphone=(), geolocation=()",
-  "strict-transport-security": "max-age=31536000; includeSubDomains",
+  "content-security-policy": CSP,
+  "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()",
+  "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
+  "cross-origin-opener-policy": "same-origin-allow-popups",
+  "x-permitted-cross-domain-policies": "none",
 };
+
+/** API responses are data, never documents: nothing may run or be framed from them. */
+const API_HEADERS: Record<string, string> = {
+  "x-content-type-options": "nosniff",
+  "content-security-policy": "default-src 'none'; frame-ancestors 'none'; sandbox",
+  "referrer-policy": "no-referrer",
+  "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
+  "cross-origin-resource-policy": "same-site",
+};
+
+function withApiHeaders(res: Response) {
+  const out = new Response(res.body, res);
+  for (const [k, v] of Object.entries(API_HEADERS)) out.headers.set(k, v);
+  // Images are fetched by marketplaces (Meta, Uzum, WB…) from their servers: allow cross-site loading of those only.
+  if ((out.headers.get("content-type") || "").startsWith("image/")) out.headers.set("cross-origin-resource-policy", "cross-origin");
+  return out;
+}
 
 function serveAsset(path: string): Response {
   const hit = ASSETS[path];
@@ -957,21 +1517,23 @@ function serveAsset(path: string): Response {
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
+    if (env.TG_API && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(env.TG_API)) TG_BASE = env.TG_API;
+    if (!env.DB && env.STORE) env = { ...env, DB: storeDb(env.STORE) }; // per request: stubs are bound to the request context
     const url = new URL(req.url);
     if (!url.pathname.startsWith("/api/")) return serveAsset(url.pathname);
     const ctx: Ctx = { req, env, url };
     try {
       ctx.user = await loadUser(ctx);
-      const res = await route(ctx);
-      res.headers.set("x-content-type-options", "nosniff");
-      return res;
+      return withApiHeaders(await route(ctx));
     } catch (e) {
-      if (e instanceof HttpError) return json({ error: e.message }, e.status);
+      if (e instanceof HttpError) return withApiHeaders(json({ error: e.message }, e.status));
       console.error(e);
-      return json({ error: "Serverda kutilmagan xato" }, 500);
+      return withApiHeaders(json({ error: "Serverda kutilmagan xato" }, 500));
     }
   },
   async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
+    if (!env.DB && env.STORE) env = { ...env, DB: storeDb(env.STORE) }; // per request: stubs are bound to the request context
     ctx.waitUntil(pollAll(env));
   },
 } satisfies ExportedHandler<Env>;
+

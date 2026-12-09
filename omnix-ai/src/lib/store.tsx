@@ -201,12 +201,13 @@ function reducer(state: State, a: Action): State {
     case "order/status": {
       const o = state.orders.find((x) => x.id === a.id);
       if (!o || o.status === a.status) return state;
-      let next: State = { ...state, orders: state.orders.map((x) => (x.id === a.id ? { ...x, status: a.status } : x)) };
+      const at = nowIso();
+      let next: State = { ...state, orders: state.orders.map((x) => (x.id === a.id ? { ...x, status: a.status, history: [...(x.history ?? [{ status: x.status, at: x.date }]), { status: a.status, at }].slice(-12) } : x)) };
       if (a.status === "cancelled" && o.status !== "cancelled") {
         for (const it of o.items) next = mapProduct(next, it.productId, (p) => ({ ...p, stock: p.stock + it.qty }));
         next = log(next, `Buyurtma #${o.number} bekor qilindi — mahsulotlar omborga qaytarildi`, "warning");
       } else {
-        next = log(next, `Buyurtma #${o.number}: holat yangilandi`, "info");
+        next = log(next, `Buyurtma #${o.number}: ${({ new: "yangi", confirmed: "tasdiqlandi", shipped: "jo‘natildi", delivered: "yetkazildi", cancelled: "bekor qilindi" } as const)[a.status]}`, a.status === "delivered" ? "success" : "info");
       }
       return next;
     }
@@ -245,7 +246,7 @@ function load(): State {
 export type Mode = "demo" | "cloud";
 
 /** Channels that have a real server-side integration in cloud mode. */
-export const REAL_API: ChannelId[] = ["telegram", "website", "facebook", "instagram", "uzum", "wildberries", "yandex", "olx"];
+export const REAL_API: ChannelId[] = ["telegram", "website", "uzum", "wildberries", "yandex", "olx"];
 /** Marketplaces: listings, price/stock sync and order import through seller APIs. */
 export const MARKETPLACE: ChannelId[] = ["uzum", "wildberries", "yandex", "olx"];
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Icon } from "../../components/Icon";
-import { Badge, ChannelDot, LISTING_LABEL, MODE_LABEL, Modal, useToast } from "../../components/ui";
+import { Badge, ChannelDot, LISTING_LABEL, Modal, useToast } from "../../components/ui";
 import { MARKETPLACE, REAL_API, makeRandomOrder, useIsConnected, useMarketplace, usePublish } from "../../lib/actions";
 import { api } from "../../lib/api";
 import { generate } from "../../lib/ai";
@@ -12,7 +12,7 @@ import { download } from "../../lib/download";
 import { productThumb } from "./Products";
 
 export function Channels() {
-  const { state, dispatch, can, mode, cloud } = useStore();
+  const { state, dispatch, can, mode, cloud, base } = useStore();
   const toast = useToast();
   const publish = usePublish();
   const isConnected = useIsConnected();
@@ -20,7 +20,9 @@ export function Channels() {
   const [busy, setBusy] = useState(false);
   const focus = state.settings.focusChannels ?? [];
   const [active, setActive] = useState<ChannelId>(focus[0] ?? "telegram");
-  const ordered = [...state.channels].sort((a, b) => Number(focus.includes(b.id)) - Number(focus.includes(a.id)));
+  const isOn = (c: Channel) => c.mode !== "planned" && isConnected(c);
+  const rank = (c: Channel) => (isOn(c) ? 0 : c.mode === "planned" ? 3 : focus.includes(c.id) ? 1 : 2);
+  const ordered = [...state.channels].sort((a, b) => rank(a) - rank(b));
   const [connecting, setConnecting] = useState<Channel | null>(null);
   const ch = state.channels.find((c) => c.id === active)!;
   const items = state.products.filter((p) => p.listings[active]);
@@ -30,6 +32,8 @@ export function Channels() {
   const conn = real ? cloud?.connections.find((c) => c.channel === ch.id) : undefined;
   const connected = isConnected(ch);
   const pending = items.filter((p) => ["draft", "error", "ready"].includes(p.listings[active]!.status));
+  const available = state.channels.filter((c) => c.mode !== "planned");
+  const connectedCount = available.filter((c) => isConnected(c)).length;
 
   // Return from the OLX consent page: #/app/channels?olx=ok | olx=err&msg=…
   useEffect(() => {
@@ -106,34 +110,49 @@ export function Channels() {
       <div className="page-head">
         <div>
           <h1>Kanallar</h1>
-          <p>Har bir kanal uchun integratsiya darajasi ochiq ko‘rsatiladi</p>
+          <p>Barcha savdo platformalari — bitta joyda. Ulang va mahsulotni bir bosishda hammasiga joylang.</p>
         </div>
-        <div className="legend">
-          {(["api", "assisted", "planned"] as const).map((m) => <Badge key={m} cls={MODE_LABEL[m].cls}>{MODE_LABEL[m].text}</Badge>)}
+        <div className="hub-progress" aria-label={`${connectedCount} ta kanal ulangan`}>
+          <b>{connectedCount}</b><span>/ {available.length} ulangan</span>
+          <i style={{ width: `${available.length ? (connectedCount / available.length) * 100 : 0}%` }} />
         </div>
       </div>
 
-      {mode === "demo" ? (
-        <div className="notice light"><Icon name="alert" /><span>Demo rejim: ulanish va joylash simulyatsiya qilinadi, hech narsa yuborilmaydi. Telegram, veb-sayt, Facebook va Instagram’ga haqiqiy joylash uchun <a href="#/signup" style={{ fontWeight: 600, textDecoration: "underline" }}>bepul hisob yarating</a>.</span></div>
-      ) : (
-        <div className="notice info"><Icon name="shield" /><span><b>Har bir hisob o‘z kanallarini ulaydi.</b> Kalitlar faqat sizning ish maydoningizga tegishli va serverda shifrlanadi. Telegram bot, OLX, Uzum, Wildberries va Yandex buyurtmalari avtomatik “Buyurtmalar” bo‘limiga tushadi.</span></div>
+      {mode === "demo" && (
+        <div className="notice light"><Icon name="alert" /><span>Demo: ulanish va joylash simulyatsiya. Haqiqiy kanallar uchun <a href="#/signup" style={{ fontWeight: 600, textDecoration: "underline" }}>bepul hisob yarating</a>.</span></div>
       )}
 
-      <div className="ch-grid ch-grid-4">
+      <div className="hub-grid">
         {ordered.map((c) => {
           const n = state.products.filter((p) => p.listings[c.id]?.status === "published").length;
           const on = c.mode !== "planned" && isConnected(c);
+          const k = mode === "cloud" ? cloud?.connections.find((x) => x.channel === c.id) : undefined;
           return (
-            <button key={c.id} className={`ch-tile ${active === c.id ? "sel" : ""}`} onClick={() => setActive(c.id)}>
-              <ChannelDot ch={c} size={34} />
-              <div className="grow" style={{ textAlign: "left" }}>
+            <div key={c.id} role="button" tabIndex={0} className={`hub-tile ${active === c.id ? "sel" : ""} ${on ? "on" : ""}`} onClick={() => setActive(c.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setActive(c.id); } }}>
+              <ChannelDot ch={c} size={40} />
+              <div className="hub-txt">
                 <b>{c.name}</b>
-                <small>{on ? "Ulangan" : c.mode === "planned" ? "Rejada" : "Ulanmagan"} · {n} ta e’lon</small>
+                <small className={on ? "ok" : ""}>{on ? `${k?.account || "Ulangan"}${n ? ` · ${n} e’lon` : ""}` : c.mode === "planned" ? "Tez orada" : HUB_HINT[c.id] ?? "Ulanmagan"}</small>
               </div>
-              <span className={`dot-st ${on ? "on" : ""}`} />
-            </button>
+              {on ? (
+                <span className="hub-ok" title="Ulangan"><Icon name="check" size={13} /></span>
+              ) : c.mode === "planned" ? (
+                <span className="hub-pill">Rejada</span>
+              ) : (
+                <button className="btn btn-primary btn-sm hub-btn" disabled={!manage} onClick={(e) => { e.stopPropagation(); setActive(c.id); if (mode === "cloud" && !REAL_API.includes(c.id)) dispatch({ type: "channel/update", id: c.id, patch: { connected: true } }); else setConnecting(c); }}>Ulash</button>
+              )}
+            </div>
           );
         })}
+      </div>
+
+      <div className="hub-all">
+        <span className="hub-all-ic"><Icon name="send" size={18} /></span>
+        <div className="grow">
+          <b>Bitta mahsulot — barcha kanallarga</b>
+          <small>{connectedCount ? `Mahsulotni tanlang → “Kanallarga joylash” → “Barcha ulangan kanallar” (${connectedCount} ta). Narx, matn va rasm har bir kanalga moslanadi.` : "Avval kamida bitta kanalni ulang — keyin mahsulotni bir bosishda hammasiga joylaysiz."}</small>
+        </div>
+        <a className="btn btn-primary btn-sm" href={`#${base}/products`}>Mahsulotlarga o‘tish</a>
       </div>
 
       <div className="card">
@@ -170,13 +189,36 @@ export function Channels() {
             <span>OLX’da sotuvchilar uchun “buyurtma” API’si yo‘q: har bir yangi <b>xaridor xabari (chat)</b> e’lon mahsuloti bilan yangi buyurtma sifatida tushadi. Javob berish — <a href="https://www.olx.uz/myaccount/answers/" target="_blank" rel="noreferrer" style={{ textDecoration: "underline" }}>OLX xabarlar</a>.</span>
           </div>
         )}
-        <div className="row" style={{ padding: "14px 20px", borderBottom: "1px solid var(--line)", gap: 24 }}>
-          <label className="row small">Narx ustamasi (komissiya uchun):
+        <div className="row mk-row" style={{ padding: "14px 20px", borderBottom: "1px solid var(--line)", gap: 24 }}>
+          <label className="row small" style={{ flexWrap: "nowrap" }}>Narx ustamasi:
             <input className="input" type="number" style={{ width: 90 }} value={ch.markup} disabled={!manage} onChange={(e) => dispatch({ type: "channel/update", id: ch.id, patch: { markup: Number(e.target.value) } })} aria-label="Narx ustamasi" /> %
           </label>
           <span className="small muted">Kanal narxi = asosiy narx × (1 + ustama). Asosiy narx o‘zgarsa, barcha kanallar narxi avtomatik qayta hisoblanadi.</span>
         </div>
-        <div className="table-wrap">
+        <div className="iv-cards only-sm">
+          {items.map((p) => {
+            const l = p.listings[active]!;
+            return (
+              <div className="iv-card" key={p.id}>
+                <div className="iv-h">
+                  <img className="thumb" src={productThumb(p)} alt="" />
+                  <div className="grow"><b>{p.name}</b><small>{l.allocated} dona ajratilgan</small></div>
+                  <div className="iv-st"><b style={{ fontSize: 16 }}>{formatSum(channelPrice(p, ch))}</b>{ch.markup ? <small>asosiy {formatSum(p.price)}</small> : null}</div>
+                </div>
+                <div className="iv-f">
+                  <span><Badge cls={LISTING_LABEL[l.status].cls}>{LISTING_LABEL[l.status].text}</Badge>{l.status === "published" && l.updatedAt ? <small className="muted"> · {timeAgo(l.updatedAt)}</small> : null}</span>
+                  <div className="row" style={{ gap: 6 }}>
+                    {l.status === "ready" && <button className="btn btn-green btn-sm" disabled={!manage} onClick={() => publish([p], active)}>Tasdiqlash</button>}
+                    {(l.status === "draft" || l.status === "error") && ch.mode !== "planned" && <button className="btn btn-primary btn-sm" disabled={!manage || !connected || busy} onClick={() => publish([p], active)}>{l.status === "error" ? "Qayta urinish" : ch.mode === "assisted" ? "Paket" : "Joylash"}</button>}
+                    {l.status === "manual" && <button className="btn btn-ghost btn-sm" disabled={!manage} onClick={() => { dispatch({ type: "listing/set", id: p.id, channel: active, patch: { status: "published" } }); toast("Qo‘lda joylangan deb belgilandi"); }}>Joylandi</button>}
+                  </div>
+                </div>
+                {l.detail && <small className={l.status === "error" ? "field-err" : "muted"} style={{ display: "block", marginTop: 6 }}>{l.detail}</small>}
+              </div>
+            );
+          })}
+        </div>
+        <div className="table-wrap hide-sm">
           <table className="table">
             <thead><tr><th>Mahsulot</th><th className="num">Asosiy narx</th><th className="num">Kanal narxi</th><th className="num">Ajratilgan</th><th>Holat</th><th /></tr></thead>
             <tbody>
@@ -211,6 +253,15 @@ export function Channels() {
   );
 }
 
+const HUB_HINT: Partial<Record<ChannelId, string>> = {
+  telegram: "Kanal + buyurtma boti",
+  website: "Webhook orqali",
+  uzum: "Narx, qoldiq, buyurtmalar",
+  wildberries: "Kartochka, narx, qoldiq",
+  yandex: "Katalog va buyurtmalar",
+  olx: "E’lonlar va xabarlar",
+};
+
 const FIELDS: Record<string, { key: string; label: string; hint?: string; secret?: boolean; placeholder?: string }[]> = {
   uzum: [
     { key: "token", label: "API kalit", secret: true, hint: "seller.uzum.uz → Sozlamalar → API kalitlar. Kalit Authorization sarlavhasida yuboriladi." },
@@ -240,14 +291,6 @@ const FIELDS: Record<string, { key: string; label: string; hint?: string; secret
   website: [
     { key: "url", label: "Webhook URL (HTTPS)", placeholder: "https://do‘koningiz.uz/api/impro", hint: "Saytingiz shu manzilga JSON (product.upsert) qabul qiladi." },
     { key: "secret", label: "Imzo kaliti (secret)", secret: true, placeholder: "kamida 16 belgi", hint: "Har bir so‘rov x-impro-signature: sha256=HMAC sarlavhasi bilan imzolanadi." },
-  ],
-  facebook: [
-    { key: "pageId", label: "Facebook sahifa ID", placeholder: "1234567890" },
-    { key: "token", label: "Sahifa kirish tokeni (Page access token)", secret: true, hint: "pages_manage_posts ruxsati bilan Meta for Developers’dan oling." },
-  ],
-  instagram: [
-    { key: "igUserId", label: "Instagram Business akkaunt ID", placeholder: "1784…" },
-    { key: "token", label: "Kirish tokeni (Meta)", secret: true, hint: "instagram_content_publish ruxsati kerak. Joylash uchun mahsulotda yuklangan rasm bo‘lishi shart." },
   ],
 };
 
