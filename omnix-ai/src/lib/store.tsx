@@ -377,8 +377,13 @@ export function CloudStoreProvider({ user, initial, version, children }: { user:
       dispatch({ type: "order/import", orders, channelName: names });
       const live = fresh.filter((o) => o.status === "new").length;
       window.dispatchEvent(new CustomEvent("omnix-toast", { detail: { text: live ? `🔔 ${live} ta yangi buyurtma: ${names}` : `${fresh.length} ta buyurtma olindi: ${names}`, kind: "success" } }));
-    } catch {
-      /* keyingi urinishda */
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401 && !ended.current) {
+        ended.current = true;
+        window.dispatchEvent(new CustomEvent("omnix-toast", { detail: { text: "Sessiya tugadi — qaytadan kiring.", kind: "warning" } }));
+        window.location.hash = "/login";
+      }
+      /* boshqa xatolar: keyingi urinishda */
     } finally {
       inboxBusy.current = false;
     }

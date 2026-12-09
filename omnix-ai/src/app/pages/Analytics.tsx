@@ -69,7 +69,7 @@ export function Analytics() {
       <div className="split-eq">
         <div className="card">
           <div className="card-h"><h3>Kanal bo‘yicha daromad</h3><small>{days} kun</small></div>
-          <div className="card-pad" style={{ display: "grid", gridTemplateColumns: "160px 1fr", gap: 20, alignItems: "center" }}>
+          <div className="card-pad m-stack" style={{ display: "grid", gridTemplateColumns: "160px 1fr", gap: 20, alignItems: "center" }}>
             <Donut parts={d.ch.map((c) => ({ label: c.name, value: c.value, color: CHANNEL_META[c.id].color }))} />
             <div>
               {d.ch.map((c) => (

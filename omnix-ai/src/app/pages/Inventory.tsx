@@ -34,7 +34,7 @@ export function Inventory() {
 
       <div className="split">
         <div className="card card-pad">
-          <div style={{ display: "grid", gridTemplateColumns: "220px 1fr", gap: 24, alignItems: "center" }}>
+          <div className="m-stack" style={{ display: "grid", gridTemplateColumns: "220px 1fr", gap: 24, alignItems: "center" }}>
             <div style={{ borderRadius: 18, padding: 20, background: "linear-gradient(135deg,#080F1F,#13244a)", color: "#fff" }}>
               <Icon name="warehouse" size={28} />
               <p style={{ marginTop: 10, color: "#a9b6cc", fontSize: 13 }}>Markaziy ombor</p>

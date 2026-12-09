@@ -955,3 +955,11 @@ button.avatar { border: 0; cursor: pointer; }
   .modal-f .btn { flex: 1; justify-content: center; }
 }
 @media (max-width: 860px) { .toasts { left: 12px; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); } .toast { max-width: none; } }
+/* Grid/flex children must be allowed to shrink below their content width (prevents sideways scrolling on phones) */
+.content > *, .split > *, .split-3 > *, .split-eq > *, .kpis > *, .grid-2 > *, .grid-3 > *, .card { min-width: 0; }
+.hbar-row > * { min-width: 0; }
+@media (max-width: 560px) {
+  .m-stack { grid-template-columns: 1fr !important; justify-items: stretch; }
+  .m-stack > svg, .m-stack > .donut { justify-self: center; }
+  .hbar-row { grid-template-columns: 96px 1fr 72px !important; gap: 8px; }
+}
