@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Icon } from "../components/Icon";
-import { ChannelDot, Logo, LogoFull, useToast } from "../components/ui";
-import { api } from "../lib/api";
+import { ChannelDot, Logo, LogoFull, go, useToast } from "../components/ui";
+import { api, tgWebAppAuth } from "../lib/api";
+import { tgApp } from "../lib/telegram";
 import { SAMPLE_PHOTOS } from "../lib/seed";
 import { HeroBackdrop } from "./HeroBackdrop";
 import type { ChannelId } from "../lib/types";
@@ -81,6 +82,13 @@ export function Landing() {
     document.body.style.overflow = menu ? "hidden" : "";
     return () => { document.body.style.overflow = ""; };
   }, [menu]);
+
+  // Telegram Mini App: a user who already has a workspace goes straight in; new users see the site first.
+  useEffect(() => {
+    const tg = tgApp();
+    if (!tg) return;
+    tgWebAppAuth(tg.initData).then((r) => { if (r.loggedIn) go("/app"); }).catch(() => {});
+  }, []);
 
   // The sticky mobile CTA appears only after the hero's own buttons scroll away.
   const [barOn, setBarOn] = useState(false);
