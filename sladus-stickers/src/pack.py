@@ -245,11 +245,32 @@ PH = [
  ('41_kechirasiz', ['Kechirasiz'], '🙏', 'pray'),
  ('42_xayr', ['Xayr,', f'ko{A}rishguncha!'], '👋', 'wave'),
 ]
+PH += [
+ ('45_salom', ['Salom!'], '👋', 'wave'),
+ ('46_yaxshi', ['Yaxshi!'], '👍', 'jump'),
+ ('47_tushunarli', ['Tushunarli!'], '✅', 'pulse'),
+ ('48_kelishdik', ['Kelishdik!'], '🤝', 'shake'),
+ ('49_marhamat', ['Marhamat!'], '😊', 'nod'),
+ ('50_bir_daqiqa', ['Bir daqiqa...'], '⏰', 'tilt'),
+ ('51_buyurtma_qabul', ['Buyurtma', 'qabul qilindi!'], '✅', 'pulse'),
+ ('52_buyurtma_yolga_chiqdi', ['Buyurtma', f'yo{A}lga chiqdi!'], '🚚', 'shake'),
+ ('53_yoldamiz', [f'Yo{A}ldamiz!'], '🚚', 'shake'),
+ ('54_ortildi', ['Ortildi!'], '📦', 'jump'),
+ ('55_yetkazildi', ['Yetkazildi!'], '📦', 'jump'),
+ ('56_topshirildi', ['Topshirildi!'], '📦', 'nod'),
+ ('57_oldim', ['Oldim!'], '✅', 'pulse'),
+ ('58_berdim', ['Berdim!'], '✅', 'pulse'),
+ ('59_narxlarini_yuboring', ['Narxlarini', 'yuboring!'], '📄', 'tilt'),
+ ('60_xayrli_kun', ['Xayrli kun!'], '☀', 'tilt'),
+ ('61_salomat_boling', ['Salomat', f'bo{A}ling!'], '❤', 'pulse'),
+ ('62_xop_rahmat', [f'Xo{A}p, rahmat!'], '❤', 'pulse'),
+]
 ALL = {k: make(l, ic, mo, style='prem') for k, l, ic, mo in PH}
 ALL['43_telefon'] = phone('+998 99 880 99 90')
 ALL['44_sladus_logo'] = logo_sticker()
+ALL['63_telefon_2'] = phone('+998 33 880 88 80')
 EMOJI_OF = {k: (ic or '✨') for k, l, ic, mo in PH}
-EMOJI_OF.update({'43_telefon': '📞', '44_sladus_logo': '⭐', '10_ma_sha_alloh': '✨', '12_barakalloh': '🤲',
+EMOJI_OF.update({'63_telefon_2': '📞', '60_xayrli_kun': '☀️', '61_salomat_boling': '❤️', '62_xop_rahmat': '❤️', '43_telefon': '📞', '44_sladus_logo': '⭐', '10_ma_sha_alloh': '✨', '12_barakalloh': '🤲',
                  '16_xayrlarga_vasila': '🤲', '18_omin': '🤲', '23_qabul_qilsin': '🤲', '24_subhanalloh': '✨',
                  '25_astagfirulloh': '🤲', '26_inna_lillahi': '🖤', '06_katta_rahmat': '❤️', '22_alloh_kifoya_qilsin': '☝️',
                  '20_nasib_qilsa': '☝️', '30_albatta': '☝️', '39_menga_uzrli': '✋'})
