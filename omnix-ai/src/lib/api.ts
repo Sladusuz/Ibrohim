@@ -65,3 +65,19 @@ export async function persistImage(dataUrl: string, mode: "demo" | "cloud"): Pro
   if (mode !== "cloud" || !dataUrl.startsWith("data:")) return dataUrl;
   return uploadImage(dataUrl);
 }
+
+/* ---- AI assistant ---- */
+export interface AiCard {
+  name: string; brand: string; category: string; price: number; attributes: Record<string, string>;
+  uzum: { title_uz: string; title_ru: string; short_uz: string; short_ru: string; desc_uz: string; desc_ru: string };
+  wildberries: { title: string; desc: string };
+  yandex: { title: string; desc: string };
+  olx: { title: string; desc: string };
+  telegram: { post: string };
+  website: { seo_title: string; meta: string; desc: string };
+  missing: string[];
+}
+export interface AiResult { card: AiCard; translations: Record<string, { name: string; desc: string }>; model: string }
+export const aiAssistant = (text: string, langs: string[], facts?: Record<string, unknown>, shop?: string) =>
+  api<AiResult>("/api/ai/assistant", { body: { text, langs, facts, shop } });
+export const aiTranslate = (text: string, to: string) => api<{ text: string }>("/api/ai/translate", { body: { text, to } });

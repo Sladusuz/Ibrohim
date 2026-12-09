@@ -635,6 +635,122 @@ async function aiGenerate(env: Env, input: { kind: string; lang: string; tone: s
   return fallback();
 }
 
+/* ---------------- AI assistant: free text → complete, platform-ready product card ---------------- */
+
+export const AI_LANGS: Record<string, string> = {
+  uz: "Uzbek (Latin script, use ‘ in o‘ and g‘)", ru: "Russian", en: "English", kk: "Kazakh (Cyrillic)", ky: "Kyrgyz", tg: "Tajik",
+  tr: "Turkish", zh: "Chinese (Simplified)", ar: "Arabic", de: "German", ko: "Korean", uzc: "Uzbek (Cyrillic script)",
+};
+
+const AS_SYSTEM = [
+  "You are an expert e-commerce product manager and copywriter for sellers in Uzbekistan who list on Uzum Market, Wildberries, Yandex Market, OLX.uz, Telegram and their own website.",
+  "STRICT: use ONLY facts given by the seller. Never invent ingredients, materials, effects, certificates, country of origin, warranty, discounts or numbers. If something is unknown, leave it out and add a short question to `missing`.",
+  "Write natural, grammatically perfect text. Uzbek: Latin script with ‘ (o‘, g‘). Russian: correct Russian. No markdown, no headings with #, no quotes around values.",
+  "Platform rules: Uzum title = brand + product type + key attribute (volume/size/colour), max 90 chars, no emojis, no CAPS; Uzum short description max 350 chars; Uzum full description 3–6 short paragraphs. Wildberries title max 60 chars Russian, description up to 1500 chars Russian, no emojis, no links. Yandex Market title Russian max 120 chars, description Russian. OLX title Uzbek max 70 chars, description Uzbek, friendly, with price if known. Telegram post Uzbek with 2–5 tasteful emojis, short lines, price if known, call to action. Website: SEO title max 60 chars, meta description max 155 chars, description.",
+  "Return ONLY valid JSON matching the schema.",
+].join(" ");
+
+const AS_SCHEMA = {
+  type: "object",
+  properties: {
+    name: { type: "string" }, brand: { type: "string" }, category: { type: "string" },
+    price: { type: "number" }, attributes: { type: "object", additionalProperties: { type: "string" } },
+    uzum: { type: "object", properties: { title_uz: { type: "string" }, title_ru: { type: "string" }, short_uz: { type: "string" }, short_ru: { type: "string" }, desc_uz: { type: "string" }, desc_ru: { type: "string" } } },
+    wildberries: { type: "object", properties: { title: { type: "string" }, desc: { type: "string" } } },
+    yandex: { type: "object", properties: { title: { type: "string" }, desc: { type: "string" } } },
+    olx: { type: "object", properties: { title: { type: "string" }, desc: { type: "string" } } },
+    telegram: { type: "object", properties: { post: { type: "string" } } },
+    website: { type: "object", properties: { seo_title: { type: "string" }, meta: { type: "string" }, desc: { type: "string" } } },
+    missing: { type: "array", items: { type: "string" } },
+  },
+  required: ["name", "uzum", "wildberries", "yandex", "olx", "telegram", "website"],
+};
+
+function pickJson(raw: unknown): Record<string, any> | null {
+  if (raw && typeof raw === "object") return raw as Record<string, any>;
+  const t = String(raw ?? "");
+  const a = t.indexOf("{"), b = t.lastIndexOf("}");
+  if (a < 0 || b <= a) return null;
+  try { return JSON.parse(t.slice(a, b + 1)); } catch { return null; }
+}
+
+const clip = (v: unknown, n: number) => String(v ?? "").replace(/\s+\n/g, "\n").trim().slice(0, n);
+
+async function aiJson(env: Env, system: string, user: string, schema: object, maxTokens: number) {
+  const models = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-3.1-8b-instruct-fast"];
+  let last = "";
+  for (const model of models) {
+    for (const structured of [true, false]) {
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const r = (await (env.AI as any).run(model, {
+          messages: [{ role: "system", content: system }, { role: "user", content: user }],
+          max_tokens: maxTokens, temperature: 0.2,
+          ...(structured ? { response_format: { type: "json_schema", json_schema: schema } } : {}),
+        })) as { response?: unknown };
+        const j = pickJson(r.response);
+        if (j) return { j, model };
+      } catch (e) {
+        last = e instanceof Error ? e.message : String(e);
+      }
+    }
+  }
+  console.warn("AI JSON failed:", last.slice(0, 200));
+  throw new HttpError(503, "AI hozir javob bermadi. Birozdan keyin qayta urinib ko‘ring.");
+}
+
+async function aiAssistant(env: Env, input: { text: string; langs: string[]; shop?: string; facts?: Record<string, unknown> }) {
+  if (!env.AI) throw new HttpError(503, "AI ulanmagan");
+  const text = clip(input.text, 4000);
+  if (text.length < 3 && !input.facts) throw new HttpError(400, "Mahsulot haqida bir-ikki gap yozing");
+  const user = `Seller's message (may be in any language):\n"""${text}"""\n${input.facts ? `Existing product facts JSON:\n${JSON.stringify(input.facts).slice(0, 3000)}\n` : ""}${input.shop ? `Telegram shop handle: ${input.shop}\n` : ""}Build the full product card and every platform text. Put the price in UZS as a number if the seller gave one.`;
+  const { j, model } = await aiJson(env, AS_SYSTEM, user, AS_SCHEMA, 2600);
+  const o = (k: string) => (j[k] && typeof j[k] === "object" ? j[k] : {}) as Record<string, unknown>;
+  const attrs: Record<string, string> = {};
+  for (const [k, v] of Object.entries(o("attributes")).slice(0, 20)) if (String(v).trim()) attrs[clip(k, 40)] = clip(v, 120);
+  const card = {
+    name: clip(j.name, 140), brand: clip(j.brand, 60), category: clip(j.category, 80),
+    price: Math.max(0, Math.round(Number(j.price) || 0)), attributes: attrs,
+    uzum: { title_uz: clip(o("uzum").title_uz, 90), title_ru: clip(o("uzum").title_ru, 90), short_uz: clip(o("uzum").short_uz, 350), short_ru: clip(o("uzum").short_ru, 350), desc_uz: clip(o("uzum").desc_uz, 4000), desc_ru: clip(o("uzum").desc_ru, 4000) },
+    wildberries: { title: clip(o("wildberries").title, 60), desc: clip(o("wildberries").desc, 1500) },
+    yandex: { title: clip(o("yandex").title, 120), desc: clip(o("yandex").desc, 3000) },
+    olx: { title: clip(o("olx").title, 70), desc: clip(o("olx").desc, 3000) },
+    telegram: { post: clip(o("telegram").post, 1000) },
+    website: { seo_title: clip(o("website").seo_title, 60), meta: clip(o("website").meta, 155), desc: clip(o("website").desc, 4000) },
+    missing: (Array.isArray(j.missing) ? j.missing : []).slice(0, 6).map((x: unknown) => clip(x, 160)).filter(Boolean),
+  };
+  // extra languages: name + description
+  const extra = [...new Set(input.langs || [])].filter((l) => AI_LANGS[l] && l !== "uz" && l !== "ru").slice(0, 6);
+  const translations: Record<string, { name: string; desc: string }> = {};
+  if (extra.length) {
+    try {
+      Object.assign(translations, await aiTranslate(env, { name: card.uzum.title_uz || card.name, desc: card.uzum.desc_uz || card.website.desc }, extra));
+    } catch { /* tarjima ixtiyoriy */ }
+  }
+  return { card, translations, model };
+}
+
+async function aiTranslate(env: Env, src: { name: string; desc: string }, langs: string[]) {
+  const props: Record<string, unknown> = {};
+  for (const l of langs) props[l] = { type: "object", properties: { name: { type: "string" }, desc: { type: "string" } }, required: ["name", "desc"] };
+  const system = "You are a professional e-commerce translator. Translate the product name and description faithfully and naturally, keeping brand names, numbers and units unchanged. Do not add or remove facts. Return ONLY JSON.";
+  const user = `Translate into: ${langs.map((l) => `${l} = ${AI_LANGS[l]}`).join("; ")}.\nSource JSON:\n${JSON.stringify(src)}`;
+  const { j } = await aiJson(env, system, user, { type: "object", properties: props, required: langs }, 400 + langs.length * 700);
+  const out: Record<string, { name: string; desc: string }> = {};
+  for (const l of langs) {
+    const v = j[l] as Record<string, unknown> | undefined;
+    if (v && (v.name || v.desc)) out[l] = { name: clip(v.name, 160), desc: clip(v.desc, 4000) };
+  }
+  return out;
+}
+
+async function aiTranslateText(env: Env, text: string, to: string) {
+  if (!env.AI) throw new HttpError(503, "AI ulanmagan");
+  if (!AI_LANGS[to]) throw new HttpError(400, "Til noto‘g‘ri");
+  const { j } = await aiJson(env, "You are a professional translator. Translate faithfully and naturally; keep brand names, numbers, units, emojis and line breaks. Return ONLY JSON {\"text\": \"...\"}.", `Translate into ${AI_LANGS[to]}:\n"""${clip(text, 4000)}"""`, { type: "object", properties: { text: { type: "string" } }, required: ["text"] }, 1800);
+  return { text: clip(j.text, 6000) };
+}
+
 /* ---------------- platform bot (@improai_bot) + Telegram Mini App ---------------- */
 
 let tablesReady = false;
@@ -1289,6 +1405,18 @@ async function route(ctx: Ctx): Promise<Response> {
   }
 
   /* ---- AI ---- */
+  if (p === "/api/ai/assistant" && m === "POST") {
+    const u = need(ctx, ROLE_WRITE);
+    await rateLimit(env, `ai-as:${u.workspaceId}`, 60, 3600_000);
+    const b = await body<{ text: string; langs: string[]; shop?: string; facts?: Record<string, unknown> }>(req, 40_000);
+    return json(await aiAssistant(env, { text: String(b.text || ""), langs: Array.isArray(b.langs) ? b.langs.map(String) : [], shop: b.shop ? String(b.shop).slice(0, 40) : undefined, facts: b.facts && typeof b.facts === "object" ? b.facts : undefined }));
+  }
+  if (p === "/api/ai/translate" && m === "POST") {
+    const u = need(ctx, ROLE_WRITE);
+    await rateLimit(env, `ai-tr:${u.workspaceId}`, 200, 3600_000);
+    const b = await body<{ text: string; to: string }>(req, 20_000);
+    return json(await aiTranslateText(env, String(b.text || ""), String(b.to || "")));
+  }
   if (p === "/api/ai/generate" && m === "POST") {
     const u = need(ctx, ROLE_WRITE);
     await rateLimit(env, `ai:${u.workspaceId}`, 120, 3600_000);
@@ -1374,5 +1502,22 @@ export default {
   async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
     if (!env.DB && env.STORE) env = { ...env, DB: storeDb(env.STORE) }; // per request: stubs are bound to the request context
     ctx.waitUntil(pollAll(env));
+    ctx.waitUntil(aiSelfTest(env));
   },
 } satisfies ExportedHandler<Env>;
+
+/** One-off production check of the AI assistant (the result goes to the worker logs). Runs once per tag. */
+async function aiSelfTest(env: Env) {
+  try {
+    await rateLimit(env, "ai-selftest-v2", 1, 30 * 864e5);
+  } catch {
+    return;
+  }
+  const t0 = Date.now();
+  try {
+    const r = await aiAssistant(env, { text: "Lumina Skin namlantiruvchi yuz kremi 50 ml, gialuron kislotali, quruq teri uchun. Narxi 89 000 so‘m.", langs: ["en", "kk"] });
+    console.log("AI_SELFTEST ok", Date.now() - t0, "ms", JSON.stringify(r).slice(0, 3500));
+  } catch (e) {
+    console.log("AI_SELFTEST fail", Date.now() - t0, "ms", e instanceof Error ? e.message : String(e));
+  }
+}

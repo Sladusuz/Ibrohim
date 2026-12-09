@@ -1,6 +1,7 @@
 import { AdminPanel } from "./admin/AdminPanel";
 import { Component, useEffect, useState, type ReactNode } from "react";
 import { AppShell, NAV } from "./app/AppShell";
+import { Assistant } from "./app/pages/Assistant";
 import { Analytics } from "./app/pages/Analytics";
 import { Channels } from "./app/pages/Channels";
 import { Dashboard } from "./app/pages/Dashboard";
@@ -22,6 +23,7 @@ function pageFor(page: string, query: URLSearchParams) {
     dashboard: <Dashboard />,
     products: <Products query={query} />,
     studio: <Studio query={query} />,
+    assistant: <Assistant query={query} />,
     channels: <Channels />,
     orders: <Orders query={query} />,
     inventory: <Inventory />,

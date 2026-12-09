@@ -7,7 +7,8 @@ import { Onboarding } from "./Onboarding";
 export const NAV = [
   { path: "dashboard", label: "Bosh sahifa", sub: "Dashboard", icon: "home" },
   { path: "products", label: "Mahsulotlar", sub: "Products", icon: "box" },
-  { path: "studio", label: "AI Studio", sub: "AI kontent", icon: "sparkles" },
+  { path: "assistant", label: "AI yordamchi", sub: "Hamma platformaga", icon: "sparkles" },
+  { path: "studio", label: "AI Studio", sub: "AI kontent", icon: "edit" },
   { path: "channels", label: "Kanallar", sub: "Channels", icon: "share" },
   { path: "orders", label: "Buyurtmalar", sub: "Orders", icon: "cart" },
   { path: "inventory", label: "Ombor", sub: "Inventory", icon: "warehouse" },
@@ -24,7 +25,8 @@ const TABS_R = [{ path: "products", label: "Mahsulotlar", icon: "box" }];
 const MORE = [
   { path: "inventory", label: "Ombor", sub: "Qoldiq va narxlar", icon: "warehouse" },
   { path: "channels", label: "Kanallar", sub: "Ulash va joylash", icon: "link" },
-  { path: "studio", label: "AI Studio", sub: "Tavsif va postlar", icon: "sparkles" },
+  { path: "assistant", label: "AI yordamchi", sub: "Uzum, WB, tarjima, rasm", icon: "sparkles" },
+  { path: "studio", label: "AI Studio", sub: "Tavsif va postlar", icon: "edit" },
   { path: "analytics", label: "Tahlil", sub: "Savdo hisobotlari", icon: "chart" },
   { path: "settings", label: "Sozlamalar", sub: "Profil va jamoa", icon: "settings" },
 ];
@@ -68,7 +70,7 @@ export function AppShell({ page, children }: { page: string; children: ReactNode
     { label: "Mahsulot qo‘shish", sub: "Nom, narx, rasm", icon: "plus", path: "products?new=1", ok: can("products.edit") },
     { label: "Buyurtma qo‘shish", sub: "Qo‘ng‘iroq yoki do‘kondan", icon: "cart", path: "orders?new=1", ok: can("orders.manage") && state.products.length > 0 },
     { label: "Excel / CSV import", sub: "Ko‘p mahsulot birdan", icon: "upload", path: "products?import=1", ok: can("products.edit") },
-    { label: "AI kontent", sub: "Tavsif va postlar", icon: "sparkles", path: "studio", ok: true },
+    { label: "AI yordamchi", sub: "Yozing — hamma platformaga", icon: "sparkles", path: "assistant", ok: can("products.edit") },
     { label: "Kanallarga joylash", sub: "Telegram, Uzum, WB…", icon: "share", path: "channels", ok: true },
     { label: "Qoldiqni yangilash", sub: "Ombor va narxlar", icon: "warehouse", path: "inventory", ok: true },
   ];
