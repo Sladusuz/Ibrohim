@@ -5,7 +5,7 @@
 O‘zbekiston bizneslari uchun AI asosidagi omnikanal savdo platformasi: markaziy mahsulot katalogi,
 AI kontent, kanallarga joylash, ombor, buyurtmalar va tahlil.
 
-**Jonli sayt:** https://omnix-ai.uchrashuvlar-mini-app.workers.dev
+**Jonli sayt:** https://impro-ai.impro-6c9a2d.workers.dev
 
 | Manzil | Nima |
 |---|---|
