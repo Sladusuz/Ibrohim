@@ -190,12 +190,35 @@ export function Channels() {
           </div>
         )}
         <div className="row mk-row" style={{ padding: "14px 20px", borderBottom: "1px solid var(--line)", gap: 24 }}>
-          <label className="row small" style={{ flexWrap: "nowrap" }}>Narx ustamasi (komissiya uchun):
+          <label className="row small" style={{ flexWrap: "nowrap" }}>Narx ustamasi:
             <input className="input" type="number" style={{ width: 90 }} value={ch.markup} disabled={!manage} onChange={(e) => dispatch({ type: "channel/update", id: ch.id, patch: { markup: Number(e.target.value) } })} aria-label="Narx ustamasi" /> %
           </label>
           <span className="small muted">Kanal narxi = asosiy narx × (1 + ustama). Asosiy narx o‘zgarsa, barcha kanallar narxi avtomatik qayta hisoblanadi.</span>
         </div>
-        <div className="table-wrap">
+        <div className="iv-cards only-sm">
+          {items.map((p) => {
+            const l = p.listings[active]!;
+            return (
+              <div className="iv-card" key={p.id}>
+                <div className="iv-h">
+                  <img className="thumb" src={productThumb(p)} alt="" />
+                  <div className="grow"><b>{p.name}</b><small>{l.allocated} dona ajratilgan</small></div>
+                  <div className="iv-st"><b style={{ fontSize: 16 }}>{formatSum(channelPrice(p, ch))}</b>{ch.markup ? <small>asosiy {formatSum(p.price)}</small> : null}</div>
+                </div>
+                <div className="iv-f">
+                  <span><Badge cls={LISTING_LABEL[l.status].cls}>{LISTING_LABEL[l.status].text}</Badge>{l.status === "published" && l.updatedAt ? <small className="muted"> · {timeAgo(l.updatedAt)}</small> : null}</span>
+                  <div className="row" style={{ gap: 6 }}>
+                    {l.status === "ready" && <button className="btn btn-green btn-sm" disabled={!manage} onClick={() => publish([p], active)}>Tasdiqlash</button>}
+                    {(l.status === "draft" || l.status === "error") && ch.mode !== "planned" && <button className="btn btn-primary btn-sm" disabled={!manage || !connected || busy} onClick={() => publish([p], active)}>{l.status === "error" ? "Qayta urinish" : ch.mode === "assisted" ? "Paket" : "Joylash"}</button>}
+                    {l.status === "manual" && <button className="btn btn-ghost btn-sm" disabled={!manage} onClick={() => { dispatch({ type: "listing/set", id: p.id, channel: active, patch: { status: "published" } }); toast("Qo‘lda joylangan deb belgilandi"); }}>Joylandi</button>}
+                  </div>
+                </div>
+                {l.detail && <small className={l.status === "error" ? "field-err" : "muted"} style={{ display: "block", marginTop: 6 }}>{l.detail}</small>}
+              </div>
+            );
+          })}
+        </div>
+        <div className="table-wrap hide-sm">
           <table className="table">
             <thead><tr><th>Mahsulot</th><th className="num">Asosiy narx</th><th className="num">Kanal narxi</th><th className="num">Ajratilgan</th><th>Holat</th><th /></tr></thead>
             <tbody>

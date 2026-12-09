@@ -1737,3 +1737,30 @@ button.os-kpi:not(.accent):hover { transform: translateY(-1px); border-color: #c
   .lp-sheet-ch > *:not(small) { margin-left: 0 !important; box-shadow: none; }
   .lp-sheet-ch small { margin-left: 4px; }
 }
+
+/* Inventory — mobile cards */
+.iv-cards { display: flex; flex-direction: column; }
+.iv-card { padding: 14px 16px; border-bottom: 1px solid #eef2f7; }
+.iv-card:last-child { border-bottom: 0; }
+.iv-h { display: flex; align-items: center; gap: 12px; }
+.iv-h .thumb { width: 44px; height: 44px; border-radius: 12px; flex: none; object-fit: cover; }
+.iv-h .grow { flex: 1; min-width: 0; }
+.iv-h .grow b { display: block; font-size: 14.5px; line-height: 1.3; }
+.iv-h .grow small { font-size: 12.5px; color: var(--muted-2); }
+.iv-st { text-align: right; flex: none; }
+.iv-st b { display: block; font-size: 20px; font-weight: 800; line-height: 1.1; }
+.iv-st b.amber { color: #b45309; } .iv-st b.red { color: #b91c1c; }
+.iv-st small { font-size: 11.5px; color: var(--muted-2); }
+.iv-alloc { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.iv-a { display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 5px; border-radius: 12px; background: #f6f8fc; border: 1px solid #e8edf5; min-width: 0; }
+.iv-a .input { height: 32px; min-width: 0; width: 100%; padding: 0 6px; text-align: center; font-weight: 700; font-size: 15px; border-radius: 9px; }
+.iv-f { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; font-size: 13px; color: var(--muted-2); flex-wrap: wrap; }
+.iv-f b { color: var(--ink); }
+.iv-price { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding: 8px 8px 8px 12px; border-radius: 12px; background: #f6f8fc; font-size: 13px; color: var(--muted); font-weight: 600; }
+.iv-price .input { width: 130px !important; height: 38px !important; font-size: 16px; font-weight: 700; }
+.iv-chp { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+.iv-chp > div { display: flex; align-items: center; gap: 8px; padding: 7px 10px 7px 7px; border-radius: 11px; border: 1px solid #eef2f7; font-size: 13.5px; min-width: 0; }
+.iv-chp b { white-space: nowrap; }
+.iv-chp small { margin-left: auto; font-size: 11.5px; color: var(--muted-2); }
+.db-pill.green { background: #d1fae5; color: #047857; }
+.db-pill { white-space: nowrap; }

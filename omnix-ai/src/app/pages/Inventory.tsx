@@ -77,7 +77,51 @@ export function Inventory() {
           <h3>{view === "stock" ? "Kanallar bo‘yicha taqsimlash" : "Narx sinxronizatsiyasi"}</h3>
           <label className="checkbox"><input type="checkbox" checked={onlyLow} onChange={(e) => setOnlyLow(e.target.checked)} /> Faqat kam qoldiq</label>
         </div>
-        <div className="table-wrap">
+        <div className="iv-cards only-sm">
+          {list.length === 0 && <div className="db-empty">Mos mahsulot yo‘q</div>}
+          {view === "stock" ? list.map((p) => (
+            <div className="iv-card" key={p.id}>
+              <div className="iv-h">
+                <img className="thumb" src={productThumb(p)} alt="" />
+                <div className="grow"><b>{p.name}</b><small>{p.sku}</small></div>
+                <div className="iv-st"><b className={p.stock === 0 ? "red" : p.stock <= state.settings.lowStock ? "amber" : ""}>{p.stock}</b><small>omborda</small></div>
+              </div>
+              <div className="iv-alloc">
+                {chans.filter((c) => p.listings[c.id]).map((c) => (
+                  <label key={c.id} className="iv-a">
+                    <ChannelDot ch={c} size={24} />
+                    <input className="input" type="number" inputMode="numeric" min={0} value={p.listings[c.id]!.allocated} disabled={!edit} onChange={(e) => dispatch({ type: "stock/allocate", id: p.id, channel: c.id, qty: Math.floor(Number(e.target.value)) })} aria-label={`${c.name} ajratma`} />
+                  </label>
+                ))}
+              </div>
+              <div className="iv-f">
+                <span>Bo‘sh: <b>{freeStock(p)}</b> dona</span>
+                <div className="row" style={{ gap: 6 }}>
+                  <button className="btn btn-ghost btn-sm" disabled={!edit} onClick={() => { dispatch({ type: "stock/autoAllocate", id: p.id }); toast("Teng taqsimlandi"); }}>Avto taqsim</button>
+                  <button className="btn btn-primary btn-sm" disabled={!edit} onClick={() => setAdjust(p)}>± Qoldiq</button>
+                </div>
+              </div>
+            </div>
+          )) : list.map((p) => {
+            const margin = p.price ? Math.round(((p.price - p.cost) / p.price) * 100) : 0;
+            return (
+              <div className="iv-card" key={p.id}>
+                <div className="iv-h">
+                  <img className="thumb" src={productThumb(p)} alt="" />
+                  <div className="grow"><b>{p.name}</b><small>Tannarx {formatNum(p.cost)} so‘m</small></div>
+                  <span className={`db-pill ${margin < 20 ? "red" : "green"}`}>{margin}% marja</span>
+                </div>
+                <label className="iv-price"><span>Asosiy narx, so‘m</span><PriceInput p={p} disabled={!edit} /></label>
+                <div className="iv-chp">
+                  {state.channels.filter((c) => c.mode !== "planned" && p.listings[c.id]).map((c) => (
+                    <div key={c.id}><ChannelDot ch={c} size={22} /><b>{formatNum(channelPrice(p, c))}</b>{c.markup ? <small>+{c.markup}%</small> : null}</div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <div className="table-wrap hide-sm">
           {view === "stock" ? (
             <table className="table tight">
               <thead><tr><th>Mahsulot</th><th className="num">Ombor</th>{chans.map((c) => <th key={c.id} className="num" title={c.name}><span style={{ display: "inline-flex" }}><ChannelDot ch={c} size={22} /></span></th>)}<th className="num">Bo‘sh</th><th /></tr></thead>
