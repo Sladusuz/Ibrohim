@@ -752,7 +752,7 @@ async function aiAssistant(env: Env, input: { text: string; langs: string[]; sho
     olx: { title: clip(first(isUzLatin, u.olx_title) || titleUz, 70), desc: clip(first(isUzLatin, u.olx_desc) || descUz, 3000) },
     telegram: { post: clip(first(isUzLatin, u.telegram_post) || `${titleUz}\n\n${shortUz}`, 1000) },
     website: { seo_title: clip(first(isUzLatin, u.seo_title) || titleUz, 60), meta: clip(first(isUzLatin, u.meta) || shortUz, 155), desc: clip(first(isUzLatin, u.site_desc) || descUz, 4000) },
-    missing: (Array.isArray(u.missing) ? u.missing : []).map((x: unknown) => clip(String(x ?? "").replace(/:?\s*unknown\s*/gi, " "), 160).trim()).filter((x: string) => x.length > 3).slice(0, 4),
+    missing: (Array.isArray(u.missing) ? u.missing : []).map((x: unknown) => clip(String(x ?? "").replace(/:?\s*unknown\s*/gi, " ").replace(/^[\s,;.•\-–]+/, ""), 160).trim()).filter((x: string) => x.length > 3).slice(0, 4),
   };
   if (!ruR) card.missing.unshift("Ruscha matnlar tayyorlanmadi — “Qayta yaratish”ni bosing.");
   return { card, translations: translations as Record<string, { name: string; desc: string }>, model };
