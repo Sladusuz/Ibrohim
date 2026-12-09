@@ -60,3 +60,43 @@ def soft_shadow(layer, op=0.3, blur=10, dy=10):
     out = Image.new('RGBA', layer.size, (15, 10, 50, 0)); out.putalpha(sh)
     out.alpha_composite(layer)
     return out
+
+GOLD_STOPS = [(0.00, (255, 241, 186)), (0.22, (240, 200, 95)), (0.45, (196, 142, 38)),
+              (0.55, (232, 186, 74)), (0.75, (170, 115, 25)), (1.00, (120, 76, 12))]
+
+def _grad(g, stops):
+    out = np.zeros(g.shape + (3,), np.float32)
+    for (p0, c0), (p1, c1) in zip(stops, stops[1:]):
+        m = (g >= p0) & (g <= p1)
+        k = ((g - p0) / (p1 - p0))[..., None]
+        out[m] = (np.array(c0) * (1 - k) + np.array(c1) * k)[m]
+    return out
+
+def gold(frame, shadow=0.32):
+    """metallic gold: multi-stop gradient per glyph run, crisp dark rim, top highlight, soft shadow."""
+    arr = _a(frame); a = arr[..., 3] / 255
+    ink = (np.abs(arr[..., 0] - 60) < 40) & (np.abs(arr[..., 2] - 135) < 50) & (arr[..., 1] < 110)
+    m = a * ink
+    solid = m > 0.4
+    lab, n = nd.label(nd.binary_dilation(solid, iterations=6))
+    g = np.zeros(solid.shape, np.float32)
+    for i, sl in enumerate(nd.find_objects(lab)):
+        if sl is None: continue
+        y0, y1 = sl[0].start, sl[0].stop
+        yy = np.linspace(0, 1, y1 - y0)[:, None]
+        reg = lab[sl] == i + 1
+        g[sl][reg] = np.broadcast_to(yy, reg.shape)[reg]
+    col = _grad(g, GOLD_STOPS)
+    # inner edge darkening (bevel rim) and top-edge highlight
+    inner = nd.distance_transform_edt(solid)
+    rim = np.clip(1 - inner / 3.5, 0, 1) * 0.35
+    col = col * (1 - rim[..., None])
+    edge = np.clip(m - np.roll(m, 3, 0), 0, 1)
+    col = col + (255 - col) * (edge[..., None] * 0.55)
+    rgb = np.where(ink[..., None], col, arr[..., :3])
+    img = Image.fromarray(np.dstack([rgb, arr[..., 3]]).clip(0, 255).astype(np.uint8), 'RGBA')
+    sh = Image.fromarray((a * 255 * shadow).astype(np.uint8)).filter(ImageFilter.GaussianBlur(9))
+    sh = sh.transform(sh.size, Image.AFFINE, (1, 0, 0, 0, 1, -7))
+    base = Image.new('RGBA', frame.size, (70, 40, 5, 0)); base.putalpha(sh)
+    base.alpha_composite(img)
+    return base

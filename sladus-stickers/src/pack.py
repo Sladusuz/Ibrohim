@@ -163,7 +163,7 @@ def make(lines, icon=None, motion='pulse', base=130, style=None):
         else:
             import styles
             out.alpha_composite(styles.soft_shadow(icl) if style == 'real' else styles.premium(icl))
-            out.alpha_composite(styles.realistic(txl) if style == 'real' else styles.premium(txl))
+            out.alpha_composite(styles.realistic(txl) if style == 'real' else (styles.gold(txl) if style == 'gold' else styles.premium(txl)))
             out.alpha_composite(styles.soft_shadow(lgl))
         return finish(out)
     return fn
@@ -216,7 +216,7 @@ def phone(num):
             d.text((x, 450 + dy), ch, font=f, fill=INK + (int(255 * a),))
             x += cw
         import styles
-        out = styles.premium(out)
+        out = styles.gold(out)
         return finish(out)
     return fn
 
@@ -348,7 +348,7 @@ CYR = {
  '62_xop_rahmat': ['Хўп, раҳмат!'],
 }
 assert set(CYR) == {k for k, *_ in PH}, set(k for k, *_ in PH) ^ set(CYR)
-ALL = {k: make(CYR[k], None, None, base=190, style='prem') for k, l, ic, mo in PH}
+ALL = {k: make(CYR[k], None, None, base=190, style='gold') for k, l, ic, mo in PH}
 ALL['43_telefon'] = phone('+998 99 880 99 90')
 ALL['44_sladus_logo'] = logo_sticker()
 ALL['63_telefon_2'] = phone('+998 33 880 88 80')

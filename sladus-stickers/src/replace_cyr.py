@@ -5,7 +5,7 @@ from pack import CYR, EMOJI_OF
 tok = open(os.environ['TG_TOKEN_FILE']).read().strip()
 API = f'https://api.telegram.org/bot{tok}'
 uid, name = args[0], args[1]
-KEEP = [60, 61, 62]   # telefon, telefon_2, logo (current positions)
+KEEP = [62]   # logo only (current position)
 def call(method, *form):
     cmd = ['curl', '-sS', '-m', '120', f'{API}/{method}']
     for f in form: cmd += list(f)
@@ -21,7 +21,7 @@ for i, s in enumerate(st):
     if i in KEEP: continue
     r = call('deleteStickerFromSet', ('--form-string', f"sticker={s['file_id']}"))
     if not r.get('ok'): print('del fail', i, r)
-for n in CYR:
+for n in list(CYR) + ['43_telefon', '63_telefon_2']:
     sj = json.dumps({'sticker': 'attach://f', 'format': 'video', 'emoji_list': [EMOJI_OF.get(n, '✨')]}, ensure_ascii=False)
     r = call('addStickerToSet', ('--form-string', f'user_id={uid}'), ('--form-string', f'name={name}'),
              ('--form-string', f'sticker={sj}'), ('-F', f'f=@pack/{n}.webm'))
