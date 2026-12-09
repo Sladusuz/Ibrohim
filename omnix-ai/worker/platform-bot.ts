@@ -1227,7 +1227,7 @@ export const BOT_COMMANDS = [
 ];
 
 /** Webhook, commands, menu button (Mini App) and profile texts. Idempotent. */
-export async function setupBot(tg: PDeps["tg"], origin: string, secret: string) {
+export async function setupBot(tg: PDeps["tg"], hookOrigin: string, secret: string, appOrigin = hookOrigin) {
   const out: Record<string, string> = {};
   const step = async (k: string, m: string, p: Record<string, unknown>) => {
     try {
@@ -1237,9 +1237,9 @@ export async function setupBot(tg: PDeps["tg"], origin: string, secret: string) 
       out[k] = e instanceof Error ? e.message : String(e);
     }
   };
-  await step("webhook", "setWebhook", { url: `${origin}/api/hook/platform`, secret_token: secret, allowed_updates: ["message", "callback_query"], max_connections: 40 });
+  await step("webhook", "setWebhook", { url: `${hookOrigin}/api/hook/platform`, secret_token: secret, allowed_updates: ["message", "callback_query"], max_connections: 40 });
   await step("commands", "setMyCommands", { commands: BOT_COMMANDS });
-  await step("menu", "setChatMenuButton", { menu_button: { type: "web_app", text: "Impro AI", web_app: { url: `${origin}/?tg=1` } } });
+  await step("menu", "setChatMenuButton", { menu_button: { type: "web_app", text: "Impro AI", web_app: { url: `${appOrigin}/?tg=1` } } });
   await step("description", "setMyDescription", { description: "Impro AI — O‘zbekiston bizneslari uchun AI asosidagi omnikanal savdo platformasi.\n\n📦 Markaziy katalog va ombor\n✨ AI kontent (marketpleys, Telegram, SEO)\n📢 Telegram, Uzum, Wildberries, Yandex Market, OLX\n🧾 Buyurtmalar va darhol bildirishnomalar\n📊 Tahlil\n\n“Start” ni bosing — to‘liq platforma bot ichida ochiladi." });
   await step("short", "setMyShortDescription", { short_description: "Bir marta yuklang — barcha savdo kanallarini boshqaring. Katalog, AI kontent, buyurtmalar, ombor va tahlil." });
   return out;

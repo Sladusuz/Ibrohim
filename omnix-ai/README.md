@@ -5,7 +5,7 @@
 O‘zbekiston bizneslari uchun AI asosidagi omnikanal savdo platformasi: markaziy mahsulot katalogi,
 AI kontent, kanallarga joylash, ombor, buyurtmalar va tahlil.
 
-**Jonli sayt:** https://impro-ai.impro-6c9a2d.workers.dev
+**Jonli sayt:** https://omnix-ai.uchrashuvlar-mini-app.workers.dev · Telegram: [@improai_bot](https://t.me/improai_bot)
 
 | Manzil | Nima |
 |---|---|
@@ -77,7 +77,14 @@ npm run deploy
 ```bash
 npx wrangler secret put TG_BOT_TOKEN          # @BotFather bergan token
 npm run deploy
+(cd hook-proxy && npx wrangler deploy)         # webhook proksi (pastda)
 ```
+
+Telegram serverlari `omnix-ai.uchrashuvlar-mini-app.workers.dev` nomini DNS orqali topa olmaydi
+(“Failed to resolve host”), shuning uchun webhooklar `impro-bot.uchrashuvlar-mini-app.workers.dev`
+(`hook-proxy/`) orqali keladi: u faqat `/api/hook/*` so‘rovlarini service binding bilan asosiy
+workerga uzatadi. `wrangler.toml` dagi `HOOK_ORIGIN` — webhook manzili, `PUBLIC_ORIGIN` — Mini App va
+rasm havolalari uchun asosiy sayt manzili.
 
 So‘ng `#/admin` panelga kiring va brauzer konsolida bir marta:
 `fetch("/api/admin/bot/setup", {method: "POST", headers: {"content-type": "application/json"}}).then(r => r.json()).then(console.log)`

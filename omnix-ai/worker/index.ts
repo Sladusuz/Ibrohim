@@ -19,6 +19,8 @@ export interface Env {
   ADMIN_KEY?: string; // platform owner panel (wrangler secret put ADMIN_KEY)
   ENC_KEY: string; // base64, 32 bayt — kanal kalitlarini shifrlash uchun
   TG_BOT_TOKEN?: string; // platforma boti (@improai_bot): wrangler secret put TG_BOT_TOKEN
+  PUBLIC_ORIGIN?: string; // site address used in bot links, Mini App and image URLs
+  HOOK_ORIGIN?: string; // address Telegram calls for webhooks (see hook-proxy/)
   TG_API?: string; // faqat lokal test: soxta Telegram API manzili
 }
 
@@ -971,7 +973,7 @@ async function route(ctx: Ctx): Promise<Response> {
     const upd = await body<Record<string, unknown>>(req, 200_000);
     try {
       await tables(env);
-      await handlePlatformUpdate(platformDeps(env, url.origin, await botUsername(env).catch(() => "")), upd);
+      await handlePlatformUpdate(platformDeps(env, env.PUBLIC_ORIGIN || url.origin, await botUsername(env).catch(() => "")), upd);
     } catch (e) {
       console.error("platform bot", e instanceof Error ? e.message : e);
     }
@@ -1038,7 +1040,7 @@ async function route(ctx: Ctx): Promise<Response> {
   if (p === "/api/admin/bot/setup" && m === "POST") {
     if (!(await isAdmin(req, env.ADMIN_KEY))) throw new HttpError(401, "Admin sifatida kiring");
     if (!env.TG_BOT_TOKEN) throw new HttpError(503, "TG_BOT_TOKEN sozlanmagan");
-    return json(await setupBot((mm, pp) => tg(env.TG_BOT_TOKEN!, mm, pp), url.origin, await hookSecret(env.TG_BOT_TOKEN)));
+    return json(await setupBot((mm, pp) => tg(env.TG_BOT_TOKEN!, mm, pp), env.HOOK_ORIGIN || url.origin, await hookSecret(env.TG_BOT_TOKEN), env.PUBLIC_ORIGIN || url.origin));
   }
 
   /* ---- platform owner panel ---- */
@@ -1158,7 +1160,7 @@ async function route(ctx: Ctx): Promise<Response> {
         {
           db: env.DB,
           workspaceId: ws,
-          origin: url.origin,
+          origin: env.PUBLIC_ORIGIN || url.origin,
           adminChatId: c.adminChatId,
           readState: async () => (await readState(env, ws)).state,
           addInbox: async (o) => {
@@ -1387,7 +1389,7 @@ async function route(ctx: Ctx): Promise<Response> {
       c.webhookSecret = rid(16);
       if (c.adminChatId) c.adminChatId = c.adminChatId.trim();
       try {
-        await tg(c.botToken, "setWebhook", { url: `${url.origin}/api/hook/telegram/${u.workspaceId}`, secret_token: c.webhookSecret, allowed_updates: ["message", "callback_query"], drop_pending_updates: true });
+        await tg(c.botToken, "setWebhook", { url: `${env.HOOK_ORIGIN || url.origin}/api/hook/telegram/${u.workspaceId}`, secret_token: c.webhookSecret, allowed_updates: ["message", "callback_query"], drop_pending_updates: true });
         await tg(c.botToken, "setMyCommands", { commands: [{ command: "start", description: "Boshlash" }, { command: "catalog", description: "Katalog" }, { command: "cart", description: "Savat" }] }).catch(() => undefined);
         meta.bot = `Buyurtma boti faol: t.me/${c.botUsername}`;
       } catch (e) {

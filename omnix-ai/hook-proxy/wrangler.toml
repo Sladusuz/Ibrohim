@@ -1,0 +1,9 @@
+name = "impro-bot"
+main = "index.ts"
+compatibility_date = "2025-01-15"
+account_id = "f18e494b0e258702d00fb7ccfaeab054"
+workers_dev = true
+
+[[services]]
+binding = "MAIN"
+service = "omnix-ai"

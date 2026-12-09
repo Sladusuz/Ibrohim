@@ -20,3 +20,8 @@ enabled = true
 
 [triggers]
 crons = ["*/15 * * * *"]
+
+[vars]
+PUBLIC_ORIGIN = "https://omnix-ai.uchrashuvlar-mini-app.workers.dev"
+# Telegram cannot resolve the omnix-ai host name, so webhooks go through the impro-bot proxy (hook-proxy/).
+HOOK_ORIGIN = "https://impro-bot.uchrashuvlar-mini-app.workers.dev"
