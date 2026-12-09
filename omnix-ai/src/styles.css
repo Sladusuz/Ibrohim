@@ -1888,3 +1888,43 @@ button.os-kpi:not(.accent):hover { transform: translateY(-1px); border-color: #c
   .as-input, .as-sum, .as-res > .card:not(.as-imgs) { padding: 14px; }
   .as-imgs > :not(.card-h) { margin-left: 14px; margin-right: 14px; }
 }
+
+/* ===== LANDING: problems → solutions, time saved ===== */
+.x-eyebrow { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--blue); background: #eef4ff; border: 1px solid #d6e4ff; padding: 5px 12px; border-radius: 999px; margin-bottom: 14px; }
+.x-pains { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.x-pain { position: relative; background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: 20px; display: flex; flex-direction: column; gap: 12px; transition: transform .2s, box-shadow .2s, border-color .2s; }
+.x-pain:hover { transform: translateY(-3px); box-shadow: 0 18px 40px -22px rgba(15,23,42,.35); border-color: #c7d7f5; }
+.x-pain-top { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; color: #94a3b8; line-height: 1.4; }
+.x-pain-top s { text-decoration-color: rgba(239,68,68,.55); text-decoration-thickness: 1.5px; }
+.x-pain-x { flex: none; width: 20px; height: 20px; border-radius: 50%; background: #fee2e2; color: #dc2626; display: grid; place-items: center; margin-top: 1px; }
+.x-pain-fix { display: flex; gap: 10px; align-items: center; padding-top: 12px; border-top: 1px dashed var(--line); }
+.x-pain-fix h3 { font-size: 17px; line-height: 1.25; letter-spacing: -.01em; margin: 0; }
+.x-pain-ic { flex: none; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, #3478f6, #7c3aed); box-shadow: 0 8px 18px -8px rgba(52,120,246,.7); }
+.x-pain p { margin: 0; color: var(--muted); font-size: 14.5px; line-height: 1.55; }
+.x-time-grid { display: grid; grid-template-columns: 1fr 1.05fr; gap: 48px; align-items: center; }
+.x-time-grid .x-head { margin-bottom: 0; }
+.x-why { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 26px; }
+.x-why div { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; display: grid; gap: 4px; }
+.x-why b { font-size: 30px; font-weight: 800; letter-spacing: -.03em; line-height: 1; background: linear-gradient(135deg, #3478f6, #7c3aed); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.x-why b small { font-size: 15px; font-weight: 700; letter-spacing: 0; }
+.x-why span { font-size: 13.5px; color: var(--muted); line-height: 1.4; }
+.x-time { background: #0b1220; color: #e2e8f0; border-radius: 24px; padding: 22px; box-shadow: 0 30px 60px -30px rgba(15,23,42,.6); display: grid; gap: 2px; }
+.x-time-h, .x-time-r, .x-time-t { display: grid; grid-template-columns: 1.6fr .9fr 1fr; gap: 10px; align-items: center; padding: 12px 6px; }
+.x-time-h { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #7c8aa5; font-weight: 700; padding-top: 0; }
+.x-time-r { border-top: 1px solid rgba(148,163,184,.14); font-size: 14.5px; }
+.x-time-r s, .x-time-t s { color: #f87171; text-decoration-thickness: 1.5px; font-variant-numeric: tabular-nums; }
+.x-time-r b { display: inline-flex; gap: 6px; align-items: center; color: #4ade80; font-weight: 700; }
+.x-time-t { margin-top: 6px; border-radius: 14px; background: linear-gradient(135deg, rgba(52,120,246,.22), rgba(124,58,237,.22)); border: 1px solid rgba(124,58,237,.35); font-weight: 800; font-size: 15.5px; }
+.x-time-t b { color: #fff; font-size: 18px; }
+.x-time small { color: #7c8aa5; font-size: 12px; line-height: 1.5; padding: 10px 6px 0; }
+@media (max-width: 1100px) { .x-pains { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 900px) { .x-time-grid { grid-template-columns: 1fr; gap: 28px; } }
+@media (max-width: 640px) {
+  .x-pains { grid-template-columns: 1fr; gap: 12px; }
+  .x-pain { padding: 18px; }
+  .x-why b { font-size: 26px; }
+  .x-time { padding: 16px; border-radius: 20px; }
+  .x-time-h, .x-time-r, .x-time-t { grid-template-columns: 1.4fr .8fr .95fr; gap: 8px; font-size: 13px; padding: 11px 4px; }
+  .x-time-t { font-size: 13.5px; }
+  .x-time-t b { font-size: 15px; }
+}
