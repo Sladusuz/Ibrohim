@@ -77,6 +77,15 @@ export function Landing() {
     }
   };
 
+  // The sticky mobile CTA appears only after the hero's own buttons scroll away.
+  const [barOn, setBarOn] = useState(false);
+  useEffect(() => {
+    const on = () => setBarOn(window.scrollY > 560);
+    on();
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, []);
+
   return (
     <div className="lp x-lp">
       <nav className="lp-nav">
@@ -94,6 +103,7 @@ export function Landing() {
           <div className="spacer" />
           <a className="btn btn-dark-ghost hide-sm" href="#/login">Kirish</a>
           <a className="btn btn-primary hide-sm" href="#/signup">Bepul boshlash</a>
+          <a className="lp-nav-in only-sm" href="#/login">Kirish</a>
           <button className="menu-btn" onClick={() => setMenu((m) => !m)} aria-label="Menyu"><Icon name="menu" size={24} /></button>
         </div>
       </nav>
@@ -113,7 +123,7 @@ export function Landing() {
               <a className="btn btn-primary btn-lg" href="#/signup">Bepul boshlash <Icon name="arrow" size={16} /></a>
               <a className="btn btn-dark-ghost btn-lg" href="#/demo/dashboard"><Icon name="play" size={16} /> Demoni ko‘rish</a>
             </div>
-            <p className="hero-note">Karta talab qilinmaydi · Demo uchun ro‘yxatdan o‘tish shart emas</p>
+            <p className="hero-note"><Icon name="check" size={14} /> Karta talab qilinmaydi <span>·</span> <Icon name="check" size={14} /> 2 daqiqada ishga tushadi</p>
           </div>
           <HeroVisual />
         </div>
@@ -298,10 +308,9 @@ export function Landing() {
           </div>
         </div>
       </footer>
-      <div className="lp-mbar" role="navigation" aria-label="Tezkor tugmalar">
-        <a className="btn btn-dark-ghost" href="#/demo/dashboard"><Icon name="play" size={16} /> Demo</a>
-        <a className="btn btn-dark-ghost" href="#/login">Kirish</a>
-        <a className="btn btn-primary" href="#/signup">Bepul boshlash <Icon name="arrow" size={16} /></a>
+      <div className={`lp-mbar ${barOn ? "on" : ""}`} role="navigation" aria-label="Tezkor tugmalar" aria-hidden={!barOn}>
+        <div className="lp-mbar-t"><b>Impro AI</b><small>Bepul · karta shart emas</small></div>
+        <a className="btn btn-primary" href="#/signup" tabIndex={barOn ? 0 : -1}>Boshlash <Icon name="arrow" size={16} /></a>
       </div>
     </div>
   );

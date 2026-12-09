@@ -86,7 +86,7 @@ export function Auth({ kind }: { kind: "login" | "signup" }) {
       <HeroBackdrop anchor=".au-card" />
       <header className="au-top">
         <a href="#/" aria-label="Bosh sahifa"><Logo /></a>
-        <a className="au-back" href="#/">← Bosh sahifa</a>
+        {!tg && <a className="au-back" href="#/">← Bosh sahifa</a>}
       </header>
 
       <div className="au-grid">

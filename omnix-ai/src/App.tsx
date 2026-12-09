@@ -73,7 +73,9 @@ function CloudGate({ children }: { children: ReactNode }) {
 
 function Router() {
   const route = useHashRoute();
-  const [path, qs] = route.split("?");
+  const [rawPath, qs] = route.split("?");
+  // Inside the Telegram Mini App the marketing page is never shown: "/" opens the workspace.
+  const path = tgApp() && (rawPath === "/" || rawPath === "") ? "/app" : rawPath;
   const query = new URLSearchParams(qs ?? "");
   const m = path.match(/^\/(app|demo)\/?([a-z]*)/);
 
