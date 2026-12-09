@@ -77,6 +77,11 @@ export function Landing() {
     }
   };
 
+  useEffect(() => {
+    document.body.style.overflow = menu ? "hidden" : "";
+    return () => { document.body.style.overflow = ""; };
+  }, [menu]);
+
   // The sticky mobile CTA appears only after the hero's own buttons scroll away.
   const [barOn, setBarOn] = useState(false);
   useEffect(() => {
@@ -91,22 +96,49 @@ export function Landing() {
       <nav className="lp-nav">
         <div className="container">
           <a href="#/"><Logo /></a>
-          <div className={`lp-links ${menu ? "open" : ""}`} onClick={() => setMenu(false)}>
+          <div className="lp-links">
             <a href="#/" onClick={scrollTo("how")}>Qanday ishlaydi</a>
             <a href="#/" onClick={scrollTo("features")}>Imkoniyatlar</a>
             <a href="#/" onClick={scrollTo("pricing")}>Narxlar</a>
             <a href="#/" onClick={scrollTo("faq")}>Savollar</a>
-            <a className="only-sm" href="#/demo/dashboard">Demo</a>
-            <a className="only-sm" href="#/login">Kirish</a>
-            <a className="only-sm" href="#/signup">Ro‘yxatdan o‘tish</a>
           </div>
           <div className="spacer" />
           <a className="btn btn-dark-ghost hide-sm" href="#/login">Kirish</a>
           <a className="btn btn-primary hide-sm" href="#/signup">Bepul boshlash</a>
           <a className="lp-nav-in only-sm" href="#/login">Kirish</a>
-          <button className="menu-btn" onClick={() => setMenu((m) => !m)} aria-label="Menyu"><Icon name="menu" size={24} /></button>
+          <button className={`menu-btn ${menu ? "on" : ""}`} onClick={() => setMenu((m) => !m)} aria-label={menu ? "Menyuni yopish" : "Menyu"} aria-expanded={menu}><Icon name={menu ? "x" : "menu"} size={22} /></button>
         </div>
       </nav>
+
+      {menu && (
+        <div className="lp-sheet" onClick={() => setMenu(false)}>
+          <div className="lp-sheet-p" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Menyu">
+            <div className="lp-sheet-grid">
+              {([
+                ["how", "layers", "Qanday ishlaydi", "3 qadamda"],
+                ["features", "sparkles", "Imkoniyatlar", "AI, ombor, tahlil"],
+                ["pricing", "chart", "Narxlar", "$19 dan"],
+                ["faq", "bell", "Savollar", "Ko‘p so‘raladi"],
+              ] as const).map(([id, ic, t, d]) => (
+                <a key={id} href="#/" className="lp-sheet-i" onClick={(e) => { setMenu(false); scrollTo(id)(e); }}>
+                  <span><Icon name={ic} size={18} /></span>
+                  <b>{t}</b><small>{d}</small>
+                </a>
+              ))}
+            </div>
+            <a className="lp-sheet-demo" href="#/demo/dashboard" onClick={() => setMenu(false)}>
+              <span><Icon name="play" size={18} /></span>
+              <div><b>Demoni ko‘rish</b><small>Ro‘yxatdan o‘tmasdan, namuna ma’lumotlar bilan</small></div>
+              <Icon name="arrow" size={16} />
+            </a>
+            <div className="lp-sheet-ch">{CHANNELS.map((c) => <ChannelDot key={c.id} ch={c} size={28} />)}<small>6 ta kanal · bitta katalog</small></div>
+            <div className="lp-sheet-cta">
+              <a className="btn btn-dark-ghost" href="#/login" onClick={() => setMenu(false)}>Kirish</a>
+              <a className="btn btn-primary" href="#/signup" onClick={() => setMenu(false)}>Bepul boshlash <Icon name="arrow" size={16} /></a>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 1 · HERO */}
       <header className="hero x-hero">
