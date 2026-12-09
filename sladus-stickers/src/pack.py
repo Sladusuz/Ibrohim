@@ -6,7 +6,7 @@ from scipy import ndimage as nd
 from engine import (C, NF, render, draw_logo, logo_matrix, seg, ease_out, ease_in, ease_in_out,
                     ease_out_back, elastic, finish, T, S, Rot, about)
 
-FONT = os.path.join(os.path.dirname(__file__), 'fonts', 'PTSerif-Bold.woff')
+FONT = os.path.join(os.path.dirname(__file__), 'fonts', 'PTSerif-Bold-full.ttf')
 EMOJI = '/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf'
 INK = (60, 50, 135)
 def blank(): return Image.new('RGBA', (C, C), (0, 0, 0, 0))
@@ -265,7 +265,70 @@ PH += [
  ('61_salomat_boling', ['Salomat', f'bo{A}ling!'], '❤', 'pulse'),
  ('62_xop_rahmat', [f'Xo{A}p, rahmat!'], '❤', 'pulse'),
 ]
-ALL = {k: make(l, ic, mo, style='prem') for k, l, ic, mo in PH}
+CYR = {
+ '01_assalomu_alaykum': ['Ассалому', 'алайкум'],
+ '02_va_alaykum_assalom': ['Ва алайкум', 'ассалом'],
+ '03_yaxshimisiz': ['Яхшимисиз?'],
+ '04_sog_salomatmisiz': ['Соғ-саломатмисиз?'],
+ '05_rahmat': ['Раҳмат'],
+ '06_katta_rahmat': ['Катта раҳмат!'],
+ '07_sizga_ham': ['Сизга ҳам'],
+ '08_arzimaydi': ['Арзимайди'],
+ '09_insha_alloh': ['Инша Аллоҳ'],
+ '10_ma_sha_alloh': ['Ма ша Аллоҳ'],
+ '11_alhamdulillah': ['Алҳамдулиллаҳ'],
+ '12_barakalloh': ['Баракаллоҳ'],
+ '13_alloh_rozi_bolsin': ['Аллоҳ рози', 'бўлсин'],
+ '14_juma_muborak': ['Жума муборак', 'бўлсин'],
+ '15_bayramingiz_muborak': ['Байрамингиз', 'муборак бўлсин!'],
+ '16_xayrlarga_vasila': ['Хайрларга васила', 'қилсин'],
+ '17_duolaringizda': ['Дуоларингизда', 'бизни ҳам', 'эслаб туринг'],
+ '18_omin': ['Омийн!'],
+ '19_allohumma_omin': ['Аллоҳумма', 'омийн'],
+ '20_nasib_qilsa': ['Насиб қилса,', 'Инша Аллоҳ'],
+ '21_alloh_xayrli_qilsin': ['Аллоҳ хайрли', 'қилсин'],
+ '22_alloh_kifoya_qilsin': ['Аллоҳ кифоя', 'қилсин'],
+ '23_qabul_qilsin': ['Аллоҳ даргоҳида', 'қабул қилсин!'],
+ '24_subhanalloh': ['Субҳаналлоҳ'],
+ '25_astagfirulloh': ['Астағфируллоҳ'],
+ '26_inna_lillahi': ['Инна лиллаҳи', 'ва инна илайҳи', 'рожиъун'],
+ '27_xavotirga_orin_yoq': ['Хавотирга', 'ўрин йўқ'],
+ '28_gap_yoq_zor': ['Гап йўқ,', 'зўр!'],
+ '29_xop_boladi': ['Хўп бўлади'],
+ '30_albatta': ['Албатта'],
+ '31_maqul': ['Маъқул'],
+ '32_roziman': ['Розиман'],
+ '33_labbay': ['Лаббай'],
+ '34_tushunmadim': ['Тушунмадим'],
+ '35_bilmadim_hayronman': ['Билмадим,', 'ҳайронман'],
+ '36_jaa_galati': ['Жаа, ғалати-ку'],
+ '37_afsuski_iloji_yoq': ['Афсуски,', 'иложи йўқ'],
+ '38_uzr_lekin': ['Узр, лекин...'],
+ '39_menga_uzrli': ['Менга узрли'],
+ '40_majlisdaman': ['Мажлисдаман'],
+ '41_kechirasiz': ['Кечирасиз'],
+ '42_xayr': ['Хайр,', 'кўришгунча!'],
+ '45_salom': ['Салом!'],
+ '46_yaxshi': ['Яхши!'],
+ '47_tushunarli': ['Тушунарли!'],
+ '48_kelishdik': ['Келишдик!'],
+ '49_marhamat': ['Марҳамат!'],
+ '50_bir_daqiqa': ['Бир дақиқа...'],
+ '51_buyurtma_qabul': ['Буюртма', 'қабул қилинди!'],
+ '52_buyurtma_yolga_chiqdi': ['Буюртма', 'йўлга чиқди!'],
+ '53_yoldamiz': ['Йўлдамиз!'],
+ '54_ortildi': ['Ортилди!'],
+ '55_yetkazildi': ['Етказилди!'],
+ '56_topshirildi': ['Топширилди!'],
+ '57_oldim': ['Олдим!'],
+ '58_berdim': ['Бердим!'],
+ '59_narxlarini_yuboring': ['Нархларини', 'юборинг!'],
+ '60_xayrli_kun': ['Хайрли кун!'],
+ '61_salomat_boling': ['Саломат', 'бўлинг!'],
+ '62_xop_rahmat': ['Хўп, раҳмат!'],
+}
+assert set(CYR) == {k for k, *_ in PH}, set(k for k, *_ in PH) ^ set(CYR)
+ALL = {k: make(CYR[k], ic, mo, style='prem') for k, l, ic, mo in PH}
 ALL['43_telefon'] = phone('+998 99 880 99 90')
 ALL['44_sladus_logo'] = logo_sticker()
 ALL['63_telefon_2'] = phone('+998 33 880 88 80')
