@@ -50,31 +50,34 @@ def line_icon(ch, size=200, thr=60):
 
 # ---------- text as per-letter sprites ----------
 class Block:
-    def __init__(self, lines, max_w=900, max_h=400, base=130):
+    """lines: str or (str, rel_size). Auto-fits into max_w x max_h."""
+    def __init__(self, lines, max_w=920, max_h=400, base=130):
+        lines = [l if isinstance(l, tuple) else (l, 1.0) for l in lines]
         size = base
         while True:
-            f = ImageFont.truetype(FONT, size)
-            widths = [f.getlength(l) for l in lines]
-            lh = size * 1.08
-            if (max(widths) <= max_w and lh * len(lines) <= max_h) or size < 40: break
+            fs = [ImageFont.truetype(FONT, max(10, int(size * r))) for _, r in lines]
+            widths = [f.getlength(t) for f, (t, _) in zip(fs, lines)]
+            lhs = [f.size * 1.1 for f in fs]
+            if (max(widths) <= max_w and sum(lhs) <= max_h) or size < 40: break
             size -= 4
-        self.size, self.lh = size, lh
-        asc, desc = f.getmetrics()
-        self.h = lh * len(lines)
+        self.size = size
+        self.h = sum(lhs)
         self.chars = []
-        idx = 0
-        for li, line in enumerate(lines):
-            x = -widths[li] / 2
-            base_y = li * lh + asc * 0.92
+        idx = 0; y = 0.0
+        for (line, _), f, w, lh in zip(lines, fs, widths, lhs):
+            asc, desc = f.getmetrics()
+            x = -w / 2
+            base_y = y + asc * 0.92
             for k, ch in enumerate(line):
                 adv = f.getlength(line[:k + 1]) - f.getlength(line[:k])
                 if ch != ' ':
                     pad = 6
-                    im = Image.new('RGBA', (int(adv + 2 * pad + size * 0.3), asc + desc + 2 * pad), (0, 0, 0, 0))
+                    im = Image.new('RGBA', (int(adv + 2 * pad + f.size * 0.3), asc + desc + 2 * pad), (0, 0, 0, 0))
                     ImageDraw.Draw(im).text((pad, pad), ch, font=f, fill=INK + (255,))
                     self.chars.append(dict(im=im, x=x - pad, y=base_y - asc - pad, cx=x + adv / 2, by=base_y, i=idx))
                     idx += 1
                 x += adv
+            y += lh
         self.n = idx
 
 # ---------- icon motions ----------
@@ -91,12 +94,29 @@ def icon_motion(kind, t):
     return 0, 0, 0, 1, 1
 
 # ---------- sticker ----------
+def best_wrap(lines, max_w=920, max_h=600, base=190):
+    """re-wrap plain-text lines into 1-3 lines giving the largest font size."""
+    if any(isinstance(l, tuple) for l in lines): return lines
+    words = ' '.join(lines).split()
+    import itertools
+    best, best_sz = lines, -1
+    for nl in range(1, min(3, len(words)) + 1):
+        for cuts in itertools.combinations(range(1, len(words)), nl - 1):
+            idx = (0,) + cuts + (len(words),)
+            cand = [' '.join(words[a:b]) for a, b in zip(idx, idx[1:])]
+            if any(len(c) <= 2 for c in cand): continue
+            sz = Block(cand, max_w, max_h, base).size
+            # prefer fewer lines on ties; slight penalty for very unbalanced
+            if sz > best_sz + 2: best, best_sz = cand, sz
+    return best
+
 def make(lines, icon=None, motion='pulse', base=130, style=None):
-    blk = Block(lines, base=base, max_h=330 if icon else 430)
+    if icon is None: lines = best_wrap(lines, base=base)
+    blk = Block(lines, base=base, max_h=330 if icon else 600)
     ic = (color_icon(icon, 230) if style == 'real' else line_icon(icon, 215)) if icon else None
     ic_h = ic.height if ic else 0
     gap = 34
-    logo_h = 0.3 * 240
+    logo_h = 0.36 * 240
     total = (ic_h + gap if ic else 0) + blk.h + 46 + logo_h
     top = (C - total) / 2
     ic_cy = top + ic_h / 2
@@ -136,7 +156,7 @@ def make(lines, icon=None, motion='pulse', base=130, style=None):
             im = c['im'] if alpha >= 0.999 else _fade(c['im'], alpha)
             paste_local(txl, im, M)
         lp = seg(t, 0.0, 0.12)
-        ls = 0.3 * (0.85 + 0.15 * ease_out_back(lp, 3)) if lp < 1 else 0.3
+        ls = 0.36 * (0.85 + 0.15 * ease_out_back(lp, 3)) if lp < 1 else 0.36
         lgl = blank(); draw_logo(lgl, logo_matrix(scale=ls, cy=logo_y))
         if style is None:
             for l in (icl, txl, lgl): out.alpha_composite(l)
@@ -266,10 +286,10 @@ PH += [
  ('62_xop_rahmat', [f'Xo{A}p, rahmat!'], '❤', 'pulse'),
 ]
 CYR = {
- '01_assalomu_alaykum': ['Ассалому', 'алайкум'],
- '02_va_alaykum_assalom': ['Ва алайкум', 'ассалом'],
+ '01_assalomu_alaykum': ['Ассалому', 'алайкум', ('ва раҳматуллоҳи', 0.62), ('ва баракотуҳ', 0.62)],
+ '02_va_alaykum_assalom': ['Ва алайкум', 'ассалом', ('ва раҳматуллоҳи', 0.62), ('ва баракотуҳ', 0.62)],
  '03_yaxshimisiz': ['Яхшимисиз?'],
- '04_sog_salomatmisiz': ['Соғ-саломатмисиз?'],
+ '04_sog_salomatmisiz': [('Соғ-', 1.0), ('саломатмисиз?', 1.0)],
  '05_rahmat': ['Раҳмат'],
  '06_katta_rahmat': ['Катта раҳмат!'],
  '07_sizga_ham': ['Сизга ҳам'],
@@ -328,7 +348,7 @@ CYR = {
  '62_xop_rahmat': ['Хўп, раҳмат!'],
 }
 assert set(CYR) == {k for k, *_ in PH}, set(k for k, *_ in PH) ^ set(CYR)
-ALL = {k: make(CYR[k], ic, mo, style='prem') for k, l, ic, mo in PH}
+ALL = {k: make(CYR[k], None, None, base=190, style='prem') for k, l, ic, mo in PH}
 ALL['43_telefon'] = phone('+998 99 880 99 90')
 ALL['44_sladus_logo'] = logo_sticker()
 ALL['63_telefon_2'] = phone('+998 33 880 88 80')

@@ -5,7 +5,7 @@ from pack import CYR, EMOJI_OF
 tok = open(os.environ['TG_TOKEN_FILE']).read().strip()
 API = f'https://api.telegram.org/bot{tok}'
 uid, name = args[0], args[1]
-KEEP = [42, 43, 44]   # telefon, telefon_2, logo (current positions)
+KEEP = [60, 61, 62]   # telefon, telefon_2, logo (current positions)
 def call(method, *form):
     cmd = ['curl', '-sS', '-m', '120', f'{API}/{method}']
     for f in form: cmd += list(f)
