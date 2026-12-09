@@ -644,14 +644,14 @@ export const AI_LANGS: Record<string, string> = {
 
 const AS_BASE = [
   "You are an expert e-commerce product manager and copywriter for sellers in Uzbekistan (Uzum Market, Wildberries, Yandex Market, OLX.uz, Telegram, own website).",
-  "STRICT FACTS: use ONLY facts the seller gave. Never invent ingredients, materials, composition, usage instructions, effects, certificates, country, warranty, discounts or numbers. Do not write phrases like 'for daily use' or 'manufacturer:' unless the seller said so. Unknown → leave it out.",
+  "STRICT FACTS: use ONLY facts the seller gave. Never invent ingredients, materials, composition, usage instructions, effects, certificates, country, warranty, discounts or numbers. Do not write phrases like 'for daily use' or 'manufacturer:' unless the seller said so. Unknown → leave it out; never output placeholders like 'unknown', 'noma’lum', 'N/A' or '-'. Never claim the product is safe, effective, hypoallergenic, natural, best or ideal unless the seller said it.",
   "QUALITY: persuasive but honest; explain who the product is for and the benefit that follows directly from the given facts. Never repeat the same sentence. No markdown, no '#', no lists with '-' in titles, no quotes around values.",
   "Fill EVERY key of the JSON schema with a non-empty value. Return ONLY valid JSON.",
 ].join(" ");
 
-const AS_SYSTEM_UZ = AS_BASE + " LANGUAGE: every text value MUST be in Uzbek, Latin script, with ‘ in o‘ and g‘ (even if the seller wrote in another language). Rules: name_uz and uzum_title_uz = brand + product type + key attribute (volume/size/colour), max 90 chars, no emojis, no CAPS. uzum_short_uz max 300 chars, 1–2 sentences. uzum_desc_uz 3–5 short paragraphs separated by blank lines. olx_title max 70 chars; olx_desc friendly, includes price if known. telegram_post: 4–8 short lines, 2–5 tasteful emojis, price if known, ends with a call to action. seo_title max 60 chars; meta max 155 chars; site_desc 2–4 paragraphs. category: short Uzbek category (e.g. 'Yuz uchun krem'). attributes: only facts the seller gave, Uzbek keys (e.g. Hajm, Rang, O‘lcham, Material). price: number in UZS, 0 if not given. missing: up to 4 short Uzbek questions about facts marketplaces usually require that the seller did not give.";
+const AS_SYSTEM_UZ = AS_BASE + " LANGUAGE: every text value MUST be in Uzbek, Latin script, with ‘ in o‘ and g‘ (even if the seller wrote in another language). Rules: name_uz and uzum_title_uz = brand + product type + key attribute (volume/size/colour), max 90 chars, no emojis, no CAPS. uzum_short_uz max 300 chars, 1–2 sentences. uzum_desc_uz 3–5 short paragraphs separated by blank lines, without the price. olx_title max 70 chars; olx_desc friendly, includes price if known. telegram_post: 4–8 short lines, 2–5 tasteful emojis, price if known, ends with a call to action. seo_title max 60 chars; meta max 155 chars; site_desc 2–4 paragraphs. category: short Uzbek category (e.g. 'Yuz uchun krem'). attributes: only facts the seller gave, Uzbek keys (e.g. Hajm, Rang, O‘lcham, Material). price: number in UZS, 0 if not given. missing: up to 4 short Uzbek questions about facts marketplaces usually require that the seller did not give.";
 
-const AS_SYSTEM_RU = AS_BASE + " LANGUAGE: every text value MUST be in Russian (Cyrillic), even if the seller wrote in Uzbek. Rules: uzum_title_ru = бренд + тип товара + ключевой параметр, max 90 chars, no emojis. uzum_short_ru max 300 chars. uzum_desc_ru 3–5 short paragraphs separated by blank lines. wb_title max 60 chars, no brand duplication, no emojis. wb_desc up to 1500 chars, no emojis, no links. ym_title max 120 chars: тип товара + бренд + модель/параметр. ym_desc 2–4 paragraphs.";
+const AS_SYSTEM_RU = AS_BASE + " LANGUAGE: every text value MUST be in Russian (Cyrillic), even if the seller wrote in Uzbek. Rules: uzum_title_ru = бренд + тип товара + ключевой параметр, max 90 chars, no emojis. uzum_short_ru max 300 chars. uzum_desc_ru 3–5 short paragraphs separated by blank lines. wb_title max 60 chars, no brand duplication, no emojis. wb_desc up to 1500 chars, no emojis, no links. ym_title max 120 chars: тип товара + бренд + модель/параметр. ym_desc 2–4 paragraphs. Do not put the price in any Russian text (marketplaces show price separately).";
 
 const S = { type: "string" } as const;
 const AS_SCHEMA_UZ = {
@@ -732,7 +732,8 @@ async function aiAssistant(env: Env, input: { text: string; langs: string[]; sho
 
   const attrs: Record<string, string> = {};
   const ao = u.attributes && typeof u.attributes === "object" ? (u.attributes as Record<string, unknown>) : {};
-  for (const [k, v] of Object.entries(ao).slice(0, 20)) if (String(v ?? "").trim() && k.trim()) attrs[clip(k, 40)] = clip(v, 120);
+  const junk = /^[:\s-]*(unknown|n\/?a|none|null|noma[’'‘`]?lum|неизвестно|нет данных|-+|—)?[\s.]*$/i;
+  for (const [k, v] of Object.entries(ao).slice(0, 20)) if (k.trim() && !junk.test(String(v ?? ""))) attrs[clip(k, 40)] = clip(v, 120);
 
   const titleUz = first(isUzLatin, u.uzum_title_uz, u.name_uz, u.olx_title, u.seo_title) || clip(text.split(/[.,\n]/)[0], 90);
   const descUz = first(isUzLatin, u.uzum_desc_uz, u.site_desc, u.olx_desc) || text;
@@ -748,7 +749,7 @@ async function aiAssistant(env: Env, input: { text: string; langs: string[]; sho
     olx: { title: clip(first(isUzLatin, u.olx_title) || titleUz, 70), desc: clip(first(isUzLatin, u.olx_desc) || descUz, 3000) },
     telegram: { post: clip(first(isUzLatin, u.telegram_post) || `${titleUz}\n\n${shortUz}`, 1000) },
     website: { seo_title: clip(first(isUzLatin, u.seo_title) || titleUz, 60), meta: clip(first(isUzLatin, u.meta) || shortUz, 155), desc: clip(first(isUzLatin, u.site_desc) || descUz, 4000) },
-    missing: (Array.isArray(u.missing) ? u.missing : []).slice(0, 4).map((x: unknown) => clip(x, 160)).filter(Boolean),
+    missing: (Array.isArray(u.missing) ? u.missing : []).map((x: unknown) => clip(String(x ?? "").replace(/:?\s*unknown\s*/gi, " "), 160).trim()).filter((x: string) => x.length > 3).slice(0, 4),
   };
   if (!ruR) card.missing.unshift("Ruscha matnlar tayyorlanmadi — “Qayta yaratish”ni bosing.");
   return { card, translations: translations as Record<string, { name: string; desc: string }>, model };
@@ -1526,22 +1527,6 @@ export default {
   async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
     if (!env.DB && env.STORE) env = { ...env, DB: storeDb(env.STORE) }; // per request: stubs are bound to the request context
     ctx.waitUntil(pollAll(env));
-    ctx.waitUntil(aiSelfTest(env));
   },
 } satisfies ExportedHandler<Env>;
 
-/** One-off production check of the AI assistant (the result goes to the worker logs). Runs once per tag. */
-async function aiSelfTest(env: Env) {
-  try {
-    await rateLimit(env, "ai-selftest-v3", 1, 30 * 864e5);
-  } catch {
-    return;
-  }
-  const t0 = Date.now();
-  try {
-    const r = await aiAssistant(env, { text: "Lumina Skin namlantiruvchi yuz kremi 50 ml, gialuron kislotali, quruq teri uchun. Narxi 89 000 so‘m.", langs: ["en", "kk"] });
-    console.log("AI_SELFTEST ok", Date.now() - t0, "ms", JSON.stringify(r).slice(0, 3500));
-  } catch (e) {
-    console.log("AI_SELFTEST fail", Date.now() - t0, "ms", e instanceof Error ? e.message : String(e));
-  }
-}

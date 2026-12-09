@@ -243,7 +243,7 @@ export function Assistant({ query }: { query: URLSearchParams }) {
 
         {err && <div className="as-err"><Icon name="alert" size={15} /> {err}</div>}
         <button type="button" className="btn btn-primary as-go" onClick={run} disabled={busy}>
-          {busy ? <><span className="spinner sm" /> AI tayyorlamoqda… (10–30 soniya)</> : <><Icon name="sparkles" size={17} /> AI bilan tayyorlash</>}
+          {busy ? <><span className="spinner sm" /> AI tayyorlamoqda… (20–40 soniya)</> : <><Icon name="sparkles" size={17} /> AI bilan tayyorlash</>}
         </button>
         {mode === "demo" && <p className="as-note">Demo rejimida oddiy shablon ishlaydi. Haqiqiy AI (ruscha matn, tarjimalar, platforma qoidalari) ro‘yxatdan o‘tgach ishlaydi.</p>}
       </div>
