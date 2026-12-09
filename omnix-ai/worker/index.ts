@@ -642,29 +642,43 @@ export const AI_LANGS: Record<string, string> = {
   tr: "Turkish", zh: "Chinese (Simplified)", ar: "Arabic", de: "German", ko: "Korean", uzc: "Uzbek (Cyrillic script)",
 };
 
-const AS_SYSTEM = [
-  "You are an expert e-commerce product manager and copywriter for sellers in Uzbekistan who list on Uzum Market, Wildberries, Yandex Market, OLX.uz, Telegram and their own website.",
-  "STRICT: use ONLY facts given by the seller. Never invent ingredients, materials, effects, certificates, country of origin, warranty, discounts or numbers. If something is unknown, leave it out and add a short question to `missing`.",
-  "Write natural, grammatically perfect text. Uzbek: Latin script with ‘ (o‘, g‘). Russian: correct Russian. No markdown, no headings with #, no quotes around values.",
-  "Platform rules: Uzum title = brand + product type + key attribute (volume/size/colour), max 90 chars, no emojis, no CAPS; Uzum short description max 350 chars; Uzum full description 3–6 short paragraphs. Wildberries title max 60 chars Russian, description up to 1500 chars Russian, no emojis, no links. Yandex Market title Russian max 120 chars, description Russian. OLX title Uzbek max 70 chars, description Uzbek, friendly, with price if known. Telegram post Uzbek with 2–5 tasteful emojis, short lines, price if known, call to action. Website: SEO title max 60 chars, meta description max 155 chars, description.",
-  "Return ONLY valid JSON matching the schema.",
+const AS_BASE = [
+  "You are an expert e-commerce product manager and copywriter for sellers in Uzbekistan (Uzum Market, Wildberries, Yandex Market, OLX.uz, Telegram, own website).",
+  "STRICT FACTS: use ONLY facts the seller gave. Never invent ingredients, materials, composition, usage instructions, effects, certificates, country, warranty, discounts or numbers. Do not write phrases like 'for daily use' or 'manufacturer:' unless the seller said so. Unknown → leave it out.",
+  "QUALITY: persuasive but honest; explain who the product is for and the benefit that follows directly from the given facts. Never repeat the same sentence. No markdown, no '#', no lists with '-' in titles, no quotes around values.",
+  "Fill EVERY key of the JSON schema with a non-empty value. Return ONLY valid JSON.",
 ].join(" ");
 
-const AS_SCHEMA = {
+const AS_SYSTEM_UZ = AS_BASE + " LANGUAGE: every text value MUST be in Uzbek, Latin script, with ‘ in o‘ and g‘ (even if the seller wrote in another language). Rules: name_uz and uzum_title_uz = brand + product type + key attribute (volume/size/colour), max 90 chars, no emojis, no CAPS. uzum_short_uz max 300 chars, 1–2 sentences. uzum_desc_uz 3–5 short paragraphs separated by blank lines. olx_title max 70 chars; olx_desc friendly, includes price if known. telegram_post: 4–8 short lines, 2–5 tasteful emojis, price if known, ends with a call to action. seo_title max 60 chars; meta max 155 chars; site_desc 2–4 paragraphs. category: short Uzbek category (e.g. 'Yuz uchun krem'). attributes: only facts the seller gave, Uzbek keys (e.g. Hajm, Rang, O‘lcham, Material). price: number in UZS, 0 if not given. missing: up to 4 short Uzbek questions about facts marketplaces usually require that the seller did not give.";
+
+const AS_SYSTEM_RU = AS_BASE + " LANGUAGE: every text value MUST be in Russian (Cyrillic), even if the seller wrote in Uzbek. Rules: uzum_title_ru = бренд + тип товара + ключевой параметр, max 90 chars, no emojis. uzum_short_ru max 300 chars. uzum_desc_ru 3–5 short paragraphs separated by blank lines. wb_title max 60 chars, no brand duplication, no emojis. wb_desc up to 1500 chars, no emojis, no links. ym_title max 120 chars: тип товара + бренд + модель/параметр. ym_desc 2–4 paragraphs.";
+
+const S = { type: "string" } as const;
+const AS_SCHEMA_UZ = {
   type: "object",
   properties: {
-    name: { type: "string" }, brand: { type: "string" }, category: { type: "string" },
-    price: { type: "number" }, attributes: { type: "object", additionalProperties: { type: "string" } },
-    uzum: { type: "object", properties: { title_uz: { type: "string" }, title_ru: { type: "string" }, short_uz: { type: "string" }, short_ru: { type: "string" }, desc_uz: { type: "string" }, desc_ru: { type: "string" } } },
-    wildberries: { type: "object", properties: { title: { type: "string" }, desc: { type: "string" } } },
-    yandex: { type: "object", properties: { title: { type: "string" }, desc: { type: "string" } } },
-    olx: { type: "object", properties: { title: { type: "string" }, desc: { type: "string" } } },
-    telegram: { type: "object", properties: { post: { type: "string" } } },
-    website: { type: "object", properties: { seo_title: { type: "string" }, meta: { type: "string" }, desc: { type: "string" } } },
-    missing: { type: "array", items: { type: "string" } },
+    name_uz: S, brand: S, category: S, price: { type: "number" },
+    attributes: { type: "object", additionalProperties: S },
+    uzum_title_uz: S, uzum_short_uz: S, uzum_desc_uz: S, olx_title: S, olx_desc: S, telegram_post: S, seo_title: S, meta: S, site_desc: S,
+    missing: { type: "array", items: S },
   },
-  required: ["name", "uzum", "wildberries", "yandex", "olx", "telegram", "website"],
+  required: ["name_uz", "brand", "category", "price", "attributes", "uzum_title_uz", "uzum_short_uz", "uzum_desc_uz", "olx_title", "olx_desc", "telegram_post", "seo_title", "meta", "site_desc", "missing"],
 };
+const AS_SCHEMA_RU = {
+  type: "object",
+  properties: { uzum_title_ru: S, uzum_short_ru: S, uzum_desc_ru: S, wb_title: S, wb_desc: S, ym_title: S, ym_desc: S },
+  required: ["uzum_title_ru", "uzum_short_ru", "uzum_desc_ru", "wb_title", "wb_desc", "ym_title", "ym_desc"],
+};
+
+const CYR = /[А-Яа-яЁё]/g;
+const isRu = (t: string) => (t.match(CYR)?.length ?? 0) > t.replace(/\s/g, "").length * 0.4;
+const isUzLatin = (t: string) => !!t && !isRu(t);
+/** First non-empty value that passes the language check. */
+const first = (ok: (t: string) => boolean, ...v: unknown[]) => v.map((x) => String(x ?? "").trim()).find((x) => x && ok(x)) ?? "";
+function priceFrom(text: string) {
+  const m = text.match(/(\d[\d\s.,]{1,12})\s*(so‘m|so'm|soʻm|сум|sum|uzs|so`m)/i) || text.match(/narx[a-z‘']*\s*[:\-]?\s*(\d[\d\s.,]{2,12})/i);
+  return m ? Number(m[1].replace(/\D/g, "")) || 0 : 0;
+}
 
 function pickJson(raw: unknown): Record<string, any> | null {
   if (raw && typeof raw === "object") return raw as Record<string, any>;
@@ -703,31 +717,41 @@ async function aiAssistant(env: Env, input: { text: string; langs: string[]; sho
   if (!env.AI) throw new HttpError(503, "AI ulanmagan");
   const text = clip(input.text, 4000);
   if (text.length < 3 && !input.facts) throw new HttpError(400, "Mahsulot haqida bir-ikki gap yozing");
-  const user = `Seller's message (may be in any language):\n"""${text}"""\n${input.facts ? `Existing product facts JSON:\n${JSON.stringify(input.facts).slice(0, 3000)}\n` : ""}${input.shop ? `Telegram shop handle: ${input.shop}\n` : ""}Build the full product card and every platform text. Put the price in UZS as a number if the seller gave one.`;
-  const { j, model } = await aiJson(env, AS_SYSTEM, user, AS_SCHEMA, 2600);
-  const o = (k: string) => (j[k] && typeof j[k] === "object" ? j[k] : {}) as Record<string, unknown>;
-  const attrs: Record<string, string> = {};
-  for (const [k, v] of Object.entries(o("attributes")).slice(0, 20)) if (String(v).trim()) attrs[clip(k, 40)] = clip(v, 120);
-  const card = {
-    name: clip(j.name, 140), brand: clip(j.brand, 60), category: clip(j.category, 80),
-    price: Math.max(0, Math.round(Number(j.price) || 0)), attributes: attrs,
-    uzum: { title_uz: clip(o("uzum").title_uz, 90), title_ru: clip(o("uzum").title_ru, 90), short_uz: clip(o("uzum").short_uz, 350), short_ru: clip(o("uzum").short_ru, 350), desc_uz: clip(o("uzum").desc_uz, 4000), desc_ru: clip(o("uzum").desc_ru, 4000) },
-    wildberries: { title: clip(o("wildberries").title, 60), desc: clip(o("wildberries").desc, 1500) },
-    yandex: { title: clip(o("yandex").title, 120), desc: clip(o("yandex").desc, 3000) },
-    olx: { title: clip(o("olx").title, 70), desc: clip(o("olx").desc, 3000) },
-    telegram: { post: clip(o("telegram").post, 1000) },
-    website: { seo_title: clip(o("website").seo_title, 60), meta: clip(o("website").meta, 155), desc: clip(o("website").desc, 4000) },
-    missing: (Array.isArray(j.missing) ? j.missing : []).slice(0, 6).map((x: unknown) => clip(x, 160)).filter(Boolean),
-  };
-  // extra languages: name + description
+  const user = `Seller's message (may be in any language):\n"""${text}"""\n${input.facts ? `Existing product facts JSON:\n${JSON.stringify(input.facts).slice(0, 3000)}\n` : ""}${input.shop ? `Telegram shop handle: ${input.shop}\n` : ""}`;
   const extra = [...new Set(input.langs || [])].filter((l) => AI_LANGS[l] && l !== "uz" && l !== "ru").slice(0, 6);
-  const translations: Record<string, { name: string; desc: string }> = {};
-  if (extra.length) {
-    try {
-      Object.assign(translations, await aiTranslate(env, { name: card.uzum.title_uz || card.name, desc: card.uzum.desc_uz || card.website.desc }, extra));
-    } catch { /* tarjima ixtiyoriy */ }
-  }
-  return { card, translations, model };
+
+  // Uzbek and Russian are written in parallel (smaller schemas fill far more reliably than one big one).
+  const uzP = aiJson(env, AS_SYSTEM_UZ, user + "Write the Uzbek product card.", AS_SCHEMA_UZ, 2200);
+  const ruP = aiJson(env, AS_SYSTEM_RU, user + "Write the Russian marketplace texts.", AS_SCHEMA_RU, 2200).catch(() => null);
+  const { j: u, model } = await uzP;
+  const trP = extra.length
+    ? aiTranslate(env, { name: first(isUzLatin, u.uzum_title_uz, u.name_uz), desc: first(isUzLatin, u.uzum_desc_uz, u.site_desc) || text }, extra).catch(() => ({}))
+    : Promise.resolve({});
+  const [ruR, translations] = await Promise.all([ruP, trP]);
+  const r = (ruR?.j ?? {}) as Record<string, unknown>;
+
+  const attrs: Record<string, string> = {};
+  const ao = u.attributes && typeof u.attributes === "object" ? (u.attributes as Record<string, unknown>) : {};
+  for (const [k, v] of Object.entries(ao).slice(0, 20)) if (String(v ?? "").trim() && k.trim()) attrs[clip(k, 40)] = clip(v, 120);
+
+  const titleUz = first(isUzLatin, u.uzum_title_uz, u.name_uz, u.olx_title, u.seo_title) || clip(text.split(/[.,\n]/)[0], 90);
+  const descUz = first(isUzLatin, u.uzum_desc_uz, u.site_desc, u.olx_desc) || text;
+  const shortUz = first(isUzLatin, u.uzum_short_uz, u.meta) || clip(descUz, 300);
+  const titleRu = first(isRu, r.uzum_title_ru, r.ym_title, r.wb_title);
+  const descRu = first(isRu, r.uzum_desc_ru, r.ym_desc, r.wb_desc);
+  const card = {
+    name: clip(first(isUzLatin, u.name_uz) || titleUz, 140), brand: clip(u.brand, 60), category: clip(u.category, 80),
+    price: Math.max(0, Math.round(Number(u.price) || 0)) || priceFrom(text), attributes: attrs,
+    uzum: { title_uz: clip(titleUz, 90), title_ru: clip(titleRu, 90), short_uz: clip(shortUz, 350), short_ru: clip(first(isRu, r.uzum_short_ru) || descRu, 350), desc_uz: clip(descUz, 4000), desc_ru: clip(descRu, 4000) },
+    wildberries: { title: clip(first(isRu, r.wb_title, r.uzum_title_ru), 60), desc: clip(first(isRu, r.wb_desc, r.uzum_desc_ru), 1500) },
+    yandex: { title: clip(first(isRu, r.ym_title, r.uzum_title_ru), 120), desc: clip(first(isRu, r.ym_desc, r.uzum_desc_ru), 3000) },
+    olx: { title: clip(first(isUzLatin, u.olx_title) || titleUz, 70), desc: clip(first(isUzLatin, u.olx_desc) || descUz, 3000) },
+    telegram: { post: clip(first(isUzLatin, u.telegram_post) || `${titleUz}\n\n${shortUz}`, 1000) },
+    website: { seo_title: clip(first(isUzLatin, u.seo_title) || titleUz, 60), meta: clip(first(isUzLatin, u.meta) || shortUz, 155), desc: clip(first(isUzLatin, u.site_desc) || descUz, 4000) },
+    missing: (Array.isArray(u.missing) ? u.missing : []).slice(0, 4).map((x: unknown) => clip(x, 160)).filter(Boolean),
+  };
+  if (!ruR) card.missing.unshift("Ruscha matnlar tayyorlanmadi — “Qayta yaratish”ni bosing.");
+  return { card, translations: translations as Record<string, { name: string; desc: string }>, model };
 }
 
 async function aiTranslate(env: Env, src: { name: string; desc: string }, langs: string[]) {
@@ -1509,7 +1533,7 @@ export default {
 /** One-off production check of the AI assistant (the result goes to the worker logs). Runs once per tag. */
 async function aiSelfTest(env: Env) {
   try {
-    await rateLimit(env, "ai-selftest-v2", 1, 30 * 864e5);
+    await rateLimit(env, "ai-selftest-v3", 1, 30 * 864e5);
   } catch {
     return;
   }
