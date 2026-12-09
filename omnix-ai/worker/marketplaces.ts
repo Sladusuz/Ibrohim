@@ -157,7 +157,8 @@ interface YmResult { status?: string; result?: { rejectedOffers?: { offerId: str
 /* ---------------- verify ---------------- */
 
 export async function verifyMarketplace(ch: MpId, c: Creds): Promise<{ meta: Record<string, string>; creds: Creds }> {
-  if (!c.token || c.token.length < 10) throw new MpError("API tokenni kiriting");
+  if (!c.token) throw new MpError("API tokenni kiriting");
+  if (c.token.length < 10) throw new MpError("API token juda qisqa — kabinetdan to‘liq nusxa olib qo‘ying");
   switch (ch) {
     case "uzum": {
       const shops = await call<{ id: number; name: string }[]>("Uzum", `${UZ}/v1/shops`, { headers: uzH(c) });

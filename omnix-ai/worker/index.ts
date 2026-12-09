@@ -383,6 +383,7 @@ async function verifyChannel(channel: string, c: Creds): Promise<Record<string, 
       return { account: `@${me.username}`, target: String(chat.title || chat.username || c.chatId) };
     }
     case "website": {
+      if (c.secret.trim().length < 16) throw new HttpError(400, "Imzo kaliti kamida 16 belgidan iborat bo‘lishi kerak");
       await postWebhook(c.url, c.secret, { event: "ping", at: now() });
       return { account: new URL(c.url).hostname, target: "webhook" };
     }
@@ -673,7 +674,11 @@ async function route(ctx: Ctx): Promise<Response> {
     if (!row || row.expires_at < Date.now()) return back("olx=err&msg=" + encodeURIComponent("Ulanish muddati o‘tgan, qaytadan urinib ko‘ring"));
     if (!ctx.user || ctx.user.workspaceId !== row.workspace_id) return back("olx=err&msg=" + encodeURIComponent("Avval Impro hisobingizga kiring"));
     const code = url.searchParams.get("code");
-    if (!code) return back("olx=err&msg=" + encodeURIComponent(url.searchParams.get("error_description") || url.searchParams.get("error") || "OLX ruxsat bermadi"));
+    if (!code) {
+      const e = url.searchParams.get("error") || "";
+      const msg = e === "access_denied" ? "OLX’da ruxsat berilmadi — qayta urinib, “Ruxsat berish” tugmasini bosing" : url.searchParams.get("error_description") || e || "OLX ruxsat bermadi";
+      return back("olx=err&msg=" + encodeURIComponent(msg));
+    }
     try {
       const enc = JSON.parse(row.data) as { iv: string; data: string };
       const pend = await decrypt<Omit<OlxCreds, "accessToken" | "refreshToken" | "expiresAt">>(env, enc.iv, enc.data);
