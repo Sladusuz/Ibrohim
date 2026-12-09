@@ -587,9 +587,11 @@ async function route(ctx: Ctx): Promise<Response> {
   /* ---- images ---- */
   const img = p.match(/^\/api\/images\/([a-f0-9]{32})(\.\w+)?$/);
   if (img && m === "GET") {
-    const row = await env.DB.prepare("SELECT mime, data FROM images WHERE id = ?").bind(img[1]).first<{ mime: string; data: ArrayBuffer }>();
+    const row = await env.DB.prepare("SELECT mime, data FROM images WHERE id = ?").bind(img[1]).first<{ mime: string; data: ArrayBuffer | number[] }>();
     if (!row) return new Response("Topilmadi", { status: 404 });
-    return new Response(row.data, { headers: { "content-type": row.mime, "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" } });
+    // D1 returns BLOB columns as a plain number array; turn it back into bytes.
+    const bytes = row.data instanceof ArrayBuffer ? new Uint8Array(row.data) : Uint8Array.from(row.data as number[]);
+    return new Response(bytes, { headers: { "content-type": row.mime, "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" } });
   }
   if (p === "/api/images" && m === "POST") {
     const u = need(ctx, ROLE_WRITE);

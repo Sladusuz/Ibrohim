@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { Badge, Modal, useToast } from "../../components/ui";
-import { FIELD_LABEL, TEMPLATE_CSV, buildProducts, guessField, readSheet, type Field } from "../../lib/importer";
+import { FIELD_LABEL, TEMPLATE_CSV, buildProducts, guessMapping, readSheet, type Field } from "../../lib/importer";
 import { useStore } from "../../lib/store";
 import {formatNum } from "../../lib/utils";
 import { download } from "../../lib/download";
@@ -32,7 +32,7 @@ export function ImportWizard({ onClose }: { onClose: () => void }) {
       if (r.length < 1) throw new Error("Fayl bo‘sh");
       setFileName(f.name);
       setRows(r);
-      setMapping(r[0].map((h) => guessField(h)));
+      setMapping(guessMapping(r[0]));
     } catch (e) {
       toast(e instanceof Error ? e.message : "Faylni o‘qib bo‘lmadi", "warning");
     } finally {

@@ -30,12 +30,35 @@ const SYNONYMS: Record<Exclude<Field, "skip">, string[]> = {
   language: ["language", "til", "язык", "lang"],
 };
 
+const norm = (h: string) => h.trim().toLowerCase().replace(/[ʻ'`’]/g, "‘").replace(/\s+/g, " ");
+
+/**
+ * Best field for one header. Exact synonym beats "starts with", which beats "contains";
+ * among "contains" matches the longest synonym wins, so "Shtrix-kod" is a barcode (not "kod")
+ * and "Tannarx" is cost (not "narx").
+ */
 export function guessField(header: string): Field {
-  const h = header.trim().toLowerCase().replace(/[ʻ'`’]/g, "‘");
+  const h = norm(header);
+  let best: Field = "skip";
+  let score = 0;
   for (const [f, list] of Object.entries(SYNONYMS) as [Field, string[]][]) {
-    if (list.some((s) => h === s || h.startsWith(s + " ") || h.includes(s))) return f;
+    for (const s of list) {
+      const sc = h === s ? 3000 : h.startsWith(s + " ") ? 2000 + s.length : h.includes(s) ? 1000 + s.length : 0;
+      if (sc > score) { score = sc; best = f; }
+    }
   }
-  return "skip";
+  return best;
+}
+
+/** Map every column; a field is used once (first column wins), later duplicates are skipped. */
+export function guessMapping(headers: string[]): Field[] {
+  const used = new Set<Field>();
+  return headers.map((h) => {
+    const f = guessField(h);
+    if (f === "skip" || used.has(f)) return "skip";
+    used.add(f);
+    return f;
+  });
 }
 
 /** RFC 4180 ga mos CSV o‘quvchi; ; va , ajratgichlarini avtomatik aniqlaydi */

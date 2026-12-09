@@ -330,6 +330,7 @@ export function CloudStoreProvider({ user, initial, version, children }: { user:
   const skip = useRef(true);
   const timer = useRef<number>();
   const pending = useRef(false);
+  const ended = useRef(false); // session closed: stop saving and polling
   const latest = useRef(state);
   latest.current = state;
   const canWrite = user.role !== "viewer";
@@ -360,7 +361,7 @@ export function CloudStoreProvider({ user, initial, version, children }: { user:
   // Incoming orders (Telegram bot, OLX, marketplaces) wait in the server inbox until this panel takes them in.
   const inboxBusy = useRef(false);
   const pullInbox = useCallback(async () => {
-    if (!canWrite || inboxBusy.current || document.hidden) return;
+    if (!canWrite || inboxBusy.current || document.hidden || ended.current) return;
     inboxBusy.current = true;
     try {
       const r = await api<{ orders: InboxOrder[] }>("/api/inbox");
@@ -398,7 +399,7 @@ export function CloudStoreProvider({ user, initial, version, children }: { user:
 
   const inflight = useRef(false);
   const flush = useCallback(async (): Promise<void> => {
-    if (!canWrite) return;
+    if (!canWrite || ended.current) return;
     if (inflight.current) {
       pending.current = true; // re-run when the current request finishes
       return;
@@ -421,6 +422,11 @@ export function CloudStoreProvider({ user, initial, version, children }: { user:
         dispatch({ type: "replace", state: d.state });
         setSaving("error");
         window.dispatchEvent(new CustomEvent("omnix-toast", { detail: { text: e.message, kind: "warning" } }));
+      } else if (e instanceof ApiError && e.status === 401) {
+        ended.current = true;
+        setSaving("error");
+        window.dispatchEvent(new CustomEvent("omnix-toast", { detail: { text: "Sessiya tugadi — qaytadan kiring. Oxirgi o‘zgarish saqlanmagan bo‘lishi mumkin.", kind: "warning" } }));
+        window.location.hash = "/login";
       } else {
         pending.current = true;
         setSaving("error");
@@ -472,12 +478,18 @@ export function CloudStoreProvider({ user, initial, version, children }: { user:
         refreshConnections,
         saving,
         logout: async () => {
+          // Save anything still waiting before the session is closed.
+          window.clearTimeout(timer.current);
+          if (pending.current && !inflight.current) await flush();
+          for (let i = 0; i < 50 && inflight.current; i++) await new Promise((r) => setTimeout(r, 100));
+          ended.current = true;
+          window.clearTimeout(timer.current);
           await api("/api/auth/logout", { method: "POST", body: {} }).catch(() => undefined);
           window.location.hash = "/login";
         },
       },
     };
-  }, [state, user, connections, refreshConnections, saving]);
+  }, [state, user, connections, refreshConnections, saving, flush]);
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>;
 }
 

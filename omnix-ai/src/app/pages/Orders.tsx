@@ -125,7 +125,8 @@ function CreateOrder({ onClose }: { onClose: () => void }) {
   const [ch, setCh] = useState<ChannelId>(chans[0].id);
   const [customer, setCustomer] = useState("");
   const [phone, setPhone] = useState("");
-  const [items, setItems] = useState<OrderItem[]>([{ productId: state.products[0]?.id ?? "", qty: 1, price: state.products[0]?.price ?? 0 }]);
+  const firstInStock = state.products.find((x) => x.stock > 0) ?? state.products[0];
+  const [items, setItems] = useState<OrderItem[]>([{ productId: firstInStock?.id ?? "", qty: 1, price: firstInStock?.price ?? 0 }]);
   const total = items.reduce((s, i) => s + i.qty * i.price, 0);
   const problems = items.map((i) => {
     const p = state.products.find((x) => x.id === i.productId);
@@ -159,7 +160,7 @@ function CreateOrder({ onClose }: { onClose: () => void }) {
               {problems[i] && <small className="field-err">{problems[i]}</small>}
             </div>
           ))}
-          <button className="btn btn-ghost btn-sm" style={{ alignSelf: "flex-start" }} onClick={() => setItems([...items, { productId: state.products[0].id, qty: 1, price: state.products[0].price }])}><Icon name="plus" size={14} /> Mahsulot qo‘shish</button>
+          <button className="btn btn-ghost btn-sm" style={{ alignSelf: "flex-start" }} disabled={!firstInStock} onClick={() => firstInStock && setItems([...items, { productId: firstInStock.id, qty: 1, price: firstInStock.price }])}><Icon name="plus" size={14} /> Mahsulot qo‘shish</button>
         </div>
       </div>
     </Modal>
