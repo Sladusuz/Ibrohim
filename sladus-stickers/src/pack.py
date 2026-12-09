@@ -71,9 +71,10 @@ class Block:
             for k, ch in enumerate(line):
                 adv = f.getlength(line[:k + 1]) - f.getlength(line[:k])
                 if ch != ' ':
-                    pad = 6
+                    sw = max(1, round(f.size * 0.013))     # slightly bolder strokes
+                    pad = 6 + sw
                     im = Image.new('RGBA', (int(adv + 2 * pad + f.size * 0.3), asc + desc + 2 * pad), (0, 0, 0, 0))
-                    ImageDraw.Draw(im).text((pad, pad), ch, font=f, fill=INK + (255,))
+                    ImageDraw.Draw(im).text((pad, pad), ch, font=f, fill=INK + (255,), stroke_width=sw, stroke_fill=INK + (255,))
                     self.chars.append(dict(im=im, x=x - pad, y=base_y - asc - pad, cx=x + adv / 2, by=base_y, i=idx))
                     idx += 1
                 x += adv
@@ -213,7 +214,7 @@ def phone(num):
             cw = f.getlength(num[:k + 1]) - f.getlength(num[:k])
             pop = seg(t, 0.02 + k / len(num) * 0.28, 0.02 + k / len(num) * 0.28 + 0.05)
             dy = -24 * math.sin(math.pi * pop) if pop < 1 else 0
-            d.text((x, 450 + dy), ch, font=f, fill=INK + (int(255 * a),))
+            d.text((x, 450 + dy), ch, font=f, fill=INK + (int(255 * a),), stroke_width=2, stroke_fill=INK + (int(255 * a),))
             x += cw
         import styles
         out = styles.gold(out)
