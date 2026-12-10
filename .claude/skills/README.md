@@ -25,5 +25,7 @@ Claude Code loads every folder here automatically in sessions opened on this rep
 | grill-me, handoff, tdd, improve-codebase-architecture, to-spec, implement-spec, prototype, diagnosing-bugs, domain-modeling, git-guardrails-claude-code, setup-pre-commit | github.com/mattpocock/skills | MIT |
 | semgrep, codeql, supply-chain-risk-auditor, differential-review, sharp-edges, property-based-testing, modern-python | github.com/trailofbits/skills | CC BY-SA 4.0 |
 | playwright-cli | github.com/microsoft/playwright-cli | Apache 2.0 |
+| reklama-ssenariy (o'zbekcha reklama ssenariy ustasi) | own | — |
+| ad-creative, ads, copywriting, copy-editing, marketing-psychology, marketing-plan, offers, launch, product-marketing, customer-research, video, social, content-strategy, marketing-ideas, competitors, competitor-profiling, ab-testing, marketing-council, influencer-marketing | github.com/coreyhaines31/marketingskills | MIT |
 
 Windsor.ai, Instagram skills need their MCP servers (install the plugin) to actually run.
