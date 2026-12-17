@@ -71,7 +71,7 @@ const openTg = (u) => (tg?.openTelegramLink ? tg.openTelegramLink(u) : window.op
 
 /* ---------- Helpers ---------- */
 const batt = (p) => parseInt(p.specs?.["Batareya"]) || null;
-const battCls = (b) => (b >= 90 ? "hi" : b >= 80 ? "mid" : "lo");
+const battCls = (b) => (b >= 80 ? "hi" : "mid");
 const isNew = (p) => p.is_new || p.cond === "Yangi";
 // "Yangi" belgisi — kanalga yaqinda (3 kun ichida) joylangan tovar (holati emas)
 const FRESH_MS = 3 * 864e5;
