@@ -1,0 +1,18 @@
+30s 9:16 3D animated commercial, premium cartoon look, gentle chase-cartoon slapstick with a spy-movie mood. Eight shots, clean cuts. Real-time speed, natural weight, feet touch the floor, no floating, no frozen frames. Every shot sharp and clearly lit, never murky.
+Sheets show one character each.
+@image1 = Sladus: glossy chocolate-brown egg mascot, dark-brown lower body, big round eyes, wide smile, red-and-yellow 'Sladus' cap always worn forward, white gloves, red sneakers.
+@image2 = Laylo: little girl, long brown hair, side braids, gold butterfly clips, pink puffed-sleeve tulle dress.
+@image3 = Ali: little boy, brown hair, light-blue shirt, red bow tie, navy shorts.
+PRODUCT, copy exactly:
+@image4 = wrapped candy: puffy pillow-shaped packet, about 4:3, flat pleated zigzag-sealed strips on both short ends, never twisted. Top half shiny gold or silver, bottom half dark chocolate-brown, thin red wave between. Big 'Sladus' logo: 'Slad' red, 'us' dark blue, white outline; gold 'ESCURO' below; small blue 'KAKAO' label top-left. As long as a child's finger.
+@image5 = the same candy unwrapped: rounded rectangular milk-chocolate block, smooth glossy shell, 'Sladus' embossed on top; cut end: thin shell, smooth light-brown cocoa cream. No crumbs, wafer, nuts or caramel.
+ROOM (same every shot): living room; beige sofa with a teddy bear; low wooden coffee table; round cream rug; tall wooden bookshelf on the left; floor lamp; closed window with the moon. Shots 1-5: night, bright blue moonlight. From shot 6: warm lamp light.
+Shot 1 (0-3s): close-up, slow push-in: ONE gold candy like @image4 alone on the coffee table in a circle of moonlight, softly glowing like treasure, logo facing camera, sharp and readable.
+Shot 2 (3-6s): wide: Ali tiptoes in from the left, Laylo from the right, each holding a small flashlight, big careful cartoon sneaking steps, not seeing each other.
+Shot 3 (6-9s): medium: both flashlight beams land on the candy at once; they swing the beams onto each other's faces, both jump in surprise, then narrow their eyes.
+Shot 4 (9-12s): both lunge for the candy; a thin fishing line lifts it straight up just before their hands; they grab each other's hands instead, freeze, look at their joined hands, then slowly look up.
+Shot 5 (12-16s): low angle: Sladus sits on top of the bookshelf with a toy fishing rod, the candy dangling on the line. He winks and jiggles it; the kids hop under it, reaching; he reels it just out of reach, left, then right. The kids start to giggle.
+Shot 6 (16-20s): Sladus slides down to the floor and clicks on the floor lamp: the room turns warm and bright. He gives the dangling candy to Laylo, then tips a big red gift box onto the rug: hundreds of identical @image4 candies slide out into a soft heap, logos up. The kids gasp, laugh and toss handfuls up like confetti.
+Shot 7 (20-24s): macro, warm caramel background, no characters: the candy from @image5, already cut from the first frame, turns slowly 20 degrees: crisp 'Sladus' embossing, glossy shell, smooth light-brown cream. Shape never changes.
+Shot 8 (24-30s): on the sofa: Ali left, Sladus middle, Laylo right, candy heap at their feet. Each pinches the zigzag end of a wrapper, tears it open and peels it back, showing the bare chocolate block, then bites the chocolate, never the wrapper; eyes close in joy. Then all three raise their candies together like a toast, smiling at camera. Empty space at top.
+Rules: on-model faces, no morphing, flicker or extra limbs; objects never appear, vanish or pass through bodies; every wrapper matches @image4, sharp and readable, never misspelled. Kids never hurt or in danger. No speech, lip-sync or music; cartoon sound effects only. No captions, no watermark.
