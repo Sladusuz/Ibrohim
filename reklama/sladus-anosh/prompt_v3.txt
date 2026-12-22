@@ -2,18 +2,18 @@
 Sheets show one character each; never duplicate.
 PRODUCT, copy exactly, never redesign:
 @image1 = close-up of one Sladus Anosh candy: small oval of glossy metallic foil, twist-wrapped, two pleated fan-shaped ends twisted tight at the neck. Bold gold 'Sladus' on the body, gold script 'Anosh' below it. LEFT end gold foil with repeated purple 'Sladus' and a small green leaf seal; RIGHT end the body colour with repeated gold 'Sladus'.
-@image2 = the same candy in three colours: red, purple, dark brown. On its right: the inside, a round chocolate ball with a thick smooth glossy milk-chocolate shell and a rough crunchy centre of chocolate-coated crisp. Nothing else inside. Ignore the hall background and the big logo.
+@image2 = the same candy in three colours: red, purple, dark brown. On its right: the inside, a round chocolate ball with a thick smooth glossy milk-chocolate shell and a rough crunchy centre of chocolate-coated crisp. Nothing else inside. Ignore the background and big logo.
 Size: a walnut, fits between two fingers.
 @image3 = Sladus: glossy chocolate-brown egg mascot, big round eyes, wide smile, red-and-yellow 'Sladus' cap always worn forward, white gloves, red sneakers. No skateboard in this film.
-@image4 = Ali: little boy, brown hair, light-blue shirt, red bow tie, navy shorts, white sneakers.
-@image5 = Laylo: little girl, long brown hair, side braids, gold butterfly clips, pink puffed-sleeve tulle dress, white tights.
+@image4 = Ali: little boy, brown hair, light-blue shirt, red bow tie, navy shorts.
+@image5 = Laylo: little girl, long brown hair, side braids, gold butterfly clips, pink puffed-sleeve tulle dress.
 UNWRAP (every time): hold the two twisted ends, pull them gently apart; the twists unwind and the foil opens flat on the palm, the chocolate ball lies in it. Pick up only the ball and bite it; the open foil stays in the other hand. Never bite or eat foil.
 SETTING: cosy home at night. Kitchen: wooden table, cupboard, glass bowl full of candies in all three colours, pendant lamp. Kids' bedroom: two beds, night light. Hallway between.
-Shot 1 (0-3s): kitchen, soft night light: Sladus tiptoes in, climbs onto a chair, lifts the glass bowl down from the cupboard, glances over his shoulder, guilty grin.
+Shot 1 (0-3s): kitchen, soft night light: Sladus tiptoes in, lifts the glass bowl down from the cupboard, glances over his shoulder, guilty grin.
 Shot 2 (3-7s): close-up of Sladus's white gloves holding a purple candy by both ends: he pulls them apart very slowly; each tiny untwist crinkles loudly; he freezes, winces toward the door, continues slower.
-Shot 3 (7-9s): bedroom: Ali and Laylo, in their beds under blankets, open their eyes at the same moment and look at each other.
+Shot 3 (7-9s): bedroom: Ali and Laylo, in their beds under blankets, open their eyes at the same moment together.
 Shot 4 (9-12s): kitchen: the foil opens flat on Sladus's glove, he lifts the ball to his mouth and bites: a huge cartoon CRUNCH, the pendant lamp swings, spoons rattle in a cup, his eyes go wide with joy.
-Shot 5 (12-15s): hallway: Ali and Laylo tiptoe toward the kitchen like little detectives, Laylo cupping her ear, Ali leading.
+Shot 5 (12-15s): hallway: Ali and Laylo tiptoe toward the kitchen like little detectives, Laylo cupping her ear.
 Shot 6 (15-18s): Ali switches the kitchen light on: Sladus caught mid-chew, cheeks full, open purple foil in his glove. The kids fold their arms. Sladus hides the foil behind his back, sheepish smile.
 Shot 7 (18-21s): Sladus laughs, holds out the bowl: Laylo takes a red candy, Ali a dark-brown one; Sladus takes another purple one.
 Shot 8 (21-23.5s): macro, warm golden background, no faces: two small hands hold a red candy exactly like @image1 by its ends, logo facing camera, and pull: the twists unwind, the foil opens flat, the glossy chocolate ball sits in the shiny red foil.
