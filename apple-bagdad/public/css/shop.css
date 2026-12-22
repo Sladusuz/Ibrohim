@@ -734,37 +734,35 @@ body { background: var(--bg); color: var(--text); }
 .specs .vcard .play { color: #1d4ed8; }
 .specs .vcard b { text-align: left; color: #fff; font-weight: 800; }
 
-/* Nasiya hamkorlari */
-.banner.prov { min-height: 330px; height: 330px; padding: 18px 18px 16px; flex-direction: column; align-items: flex-start; isolation: isolate; }
+/* Nasiya hamkorlari — oq kartada brend ranglari */
+.banner.prov { --bc: #0a3a63; --ac: #5fae10; min-height: 330px; height: 330px; padding: 20px 18px 16px; flex-direction: column; align-items: flex-start; isolation: isolate; color: var(--bc); }
 .banner.prov::before, .banner.prov::after { display: none; }
-.banner.pv-birzum { background: radial-gradient(90% 70% at 105% -10%, rgba(120, 200, 40, .55) 0%, transparent 60%), radial-gradient(70% 60% at -10% 110%, rgba(30, 110, 190, .55) 0%, transparent 60%), linear-gradient(155deg, #04223d 0%, #0a3a63 55%, #0d4a45 100%); }
-.banner.pv-hamroh { background: radial-gradient(90% 70% at 105% -10%, rgba(90, 170, 255, .6) 0%, transparent 60%), radial-gradient(70% 60% at -10% 110%, rgba(0, 90, 170, .6) 0%, transparent 60%), linear-gradient(155deg, #031638 0%, #004680 60%, #0a5d9c 100%); }
-.banner.prov .orb { position: absolute; z-index: -1; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, .14); }
-.banner.prov .o1 { width: 230px; height: 230px; right: -70px; top: 40px; }
-.banner.prov .o2 { width: 340px; height: 340px; right: -130px; top: -10px; border-color: rgba(255, 255, 255, .08); }
-.banner.prov .pvtop { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; }
-.banner.prov .pvtop .ab { height: 22px; width: auto; opacity: .95; }
-.banner.prov .pvtop .x { font-size: 20px; font-weight: 300; color: #fff; opacity: .7; }
-.banner.prov .pl, .provs .pl { flex: 0 0 auto; width: auto; margin: 0; display: grid; place-items: center; background: #fff; border-radius: 14px; padding: 7px 14px; box-shadow: 0 8px 20px -8px rgba(0, 0, 0, .55); }
-.banner.prov .pl { height: 56px; padding: 6px 16px; }
-.banner.prov .pv-hamroh .pl img, .banner.pv-hamroh .pl img { height: 46px; }
-.banner.prov .pl img { height: 38px; width: auto; max-width: 170px; object-fit: contain; display: block; }
-.banner.prov .ribbon { position: absolute; top: 18px; right: 18px; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 6px 10px; border-radius: 999px; background: rgba(255, 255, 255, .16); border: 1px solid rgba(255, 255, 255, .22); backdrop-filter: blur(6px); }
-.banner.prov .ribbon svg { width: 12px; height: 12px; }
-.banner.prov h2 { color: #fff; position: relative; font-size: 23px; margin: 16px 0 12px; letter-spacing: -0.03em; line-height: 1.12; }
-.pchips { position: relative; display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 7px; width: 100%; color: #fff; margin-bottom: auto; }
-.pchips span { display: flex; flex-direction: column; align-items: center; padding: 16px 2px 14px; border-radius: 16px; background: linear-gradient(180deg, rgba(255, 255, 255, .20), rgba(255, 255, 255, .08)); border: 1px solid rgba(255, 255, 255, .22); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25); }
-.pchips b { font-size: 32px; font-weight: 800; line-height: 1; letter-spacing: -0.04em; }
-.pchips u { text-decoration: none; font-size: 11px; font-weight: 600; opacity: .85; margin: 4px 0 0; }
-.pchips em { font-style: normal; font-size: 12px; font-weight: 800; padding: 3px 7px; border-radius: 999px; background: #fff; color: #07325a; }
-.pv-birzum .pchips em { color: #2d7a0a; }
+.banner.pv-birzum { --bc: #0a3a63; --ac: #5fae10; background: radial-gradient(70% 60% at 100% 0%, rgba(120, 200, 40, .22) 0%, transparent 65%), linear-gradient(160deg, #ffffff 0%, #f3f8ee 100%); }
+.banner.pv-hamroh { --bc: #004680; --ac: #1c78c8; background: radial-gradient(70% 60% at 100% 0%, rgba(60, 140, 230, .22) 0%, transparent 65%), linear-gradient(160deg, #ffffff 0%, #eef4fb 100%); }
+.banner.prov .orb { position: absolute; z-index: -1; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--ac) 22%, transparent); }
+.banner.prov .o1 { width: 230px; height: 230px; right: -80px; top: 50px; }
+.banner.prov .o2 { width: 340px; height: 340px; right: -140px; top: -10px; border-color: color-mix(in srgb, var(--ac) 12%, transparent); }
+.banner.prov .pvtop { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; }
+.banner.prov .pl { display: block; flex: 0 1 auto; background: none; box-shadow: none; padding: 0; }
+.banner.prov .pl img { display: block; height: 64px; width: auto; max-width: 210px; object-fit: contain; }
+.banner.pv-hamroh .pl img { height: 74px; margin: -6px 0 -4px -6px; }
+.banner.prov .with { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; padding-left: 12px; border-left: 1.5px solid color-mix(in srgb, var(--bc) 18%, transparent); }
+.banner.prov .with small { font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; opacity: .55; }
+.banner.prov .with .ab { height: 26px; width: auto; }
+.banner.prov h2 { color: var(--bc); position: relative; font-size: 23px; margin: 14px 0 12px; letter-spacing: -0.03em; line-height: 1.12; }
+.pchips { position: relative; display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 7px; width: 100%; margin-bottom: auto; }
+.pchips span { display: flex; flex-direction: column; align-items: center; padding: 14px 2px 12px; border-radius: 16px; color: #fff; background: linear-gradient(160deg, var(--ac) 0%, var(--bc) 130%); box-shadow: 0 10px 18px -10px var(--bc); }
+.pchips b { font-size: 30px; font-weight: 800; line-height: 1; letter-spacing: -0.04em; }
+.pchips u { text-decoration: none; font-size: 11px; font-weight: 700; opacity: .9; margin: 4px 0 0; letter-spacing: .04em; }
 .banner.prov .pvfoot { position: relative; width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
-.banner.prov .pvfoot small { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 1.25; color: rgba(255, 255, 255, .85); max-width: 46%; }
-.banner.prov .pvfoot small svg { flex: none; width: 15px; height: 15px; color: #7be0a4; }
-.banner.prov .go { margin-top: 0; }
+.banner.prov .pvfoot small { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; line-height: 1.25; color: var(--bc); max-width: 46%; }
+.banner.prov .pvfoot small svg { flex: none; width: 16px; height: 16px; color: var(--ac); }
+.banner.prov .go { margin-top: 0; background: var(--bc); color: #fff; }
+.banner.prov .go i { background: #fff; color: var(--bc); }
+.provs .pl { display: grid; place-items: center; background: #fff; border-radius: 14px; padding: 7px 14px; }
 .provs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
-.prov { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 8px 12px; border-radius: 16px; border: 1.5px solid var(--line, rgba(128, 140, 160, .28)); background: var(--card, transparent); color: inherit; font: inherit; }
-.prov b { font-size: 12.5px; font-weight: 700; }
-.prov .pl { width: 100%; height: 50px; padding: 6px 8px; border: 1px solid rgba(128, 140, 160, .2); }
-.prov .pl img { max-height: 36px; max-width: 100%; width: auto; object-fit: contain; }
-.prov.on { border-color: #2a6db3; box-shadow: 0 0 0 3px rgba(42, 109, 179, 0.22); }
+.provb { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 8px 12px; border-radius: 16px; border: 1.5px solid var(--line, rgba(128, 140, 160, .28)); background: var(--card, transparent); color: inherit; font: inherit; }
+.provb b { font-size: 12.5px; font-weight: 700; }
+.provs .provb .pl { width: 100%; height: 50px; padding: 6px 8px; border: 1px solid rgba(128, 140, 160, .2); }
+.provs .provb .pl img { max-height: 36px; max-width: 100%; width: auto; object-fit: contain; }
+.provb.on { border-color: #2a6db3; box-shadow: 0 0 0 3px rgba(42, 109, 179, 0.22); }

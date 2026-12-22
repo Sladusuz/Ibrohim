@@ -141,7 +141,7 @@ function banners() {
     const pl = plans(k);
     return `<div class="banner prov pv-${k}">
       <i class="orb o1"></i><i class="orb o2"></i>
-      <div class="pvtop"><img class="ab" src="/brand/logo-white.png?v=4" alt="Apple Bagdad"><span class="x">×</span><span class="pl"><img src="${v.logo}" alt="${v.name}"></span></div>
+      <div class="pvtop"><span class="pl"><img src="${v.logo}" alt="${v.name}"></span><span class="with"><small>${T("Hamkorlikda")}</small><img class="ab" src="/brand/logo-navy.png?v=4" alt="Apple Bagdad"></span></div>
       <h2>${T("{n} bilan muddatli to‘lov", { n: v.name })}</h2>
       <div class="pchips" style="--n:${pl.length}">${pl.map((x) => `<span><b>${x.months}</b><u>${T("oy")}</u></span>`).join("")}</div>
       <div class="pvfoot"><small>${ic("check", "xs")}${T("Boshlang‘ich to‘lovsiz ham mumkin")}</small><button class="go" data-act="prov-go" data-id="${k}">${T("Hisoblash")} <i>${ic("arrow", "xs")}</i></button></div>
@@ -279,7 +279,7 @@ const renderFilterSheet = () => { const sh = $("#sheet"); if (sh) sh.innerHTML =
 
 /* ---------- Kalkulyator ---------- */
 const provSwitch = (pay, scope) => `<div class="lbl" style="margin-top:0"><span>${T("Nasiya hamkori")}</span></div>
-    <div class="provs">${Object.entries(PROVIDERS).map(([k, v]) => `<button class="prov ${provKey(pay.prov) === k ? "on" : ""}" data-act="prov" data-scope="${scope}" data-id="${k}"><span class="pl"><img src="${v.logo}" alt=""></span><b>${v.name}</b></button>`).join("")}</div>`;
+    <div class="provs">${Object.entries(PROVIDERS).map(([k, v]) => `<button class="provb ${provKey(pay.prov) === k ? "on" : ""}" data-act="prov" data-scope="${scope}" data-id="${k}"><span class="pl"><img src="${v.logo}" alt=""></span><b>${v.name}</b></button>`).join("")}</div>`;
 function calcBlock(price, pay, scope) {
   const pl = plans(pay.prov);
   const lim = downLimits(price, S());
