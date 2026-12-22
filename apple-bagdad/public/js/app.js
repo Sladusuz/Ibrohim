@@ -143,7 +143,7 @@ function banners() {
       <i class="orb o1"></i><i class="orb o2"></i>
       <div class="pvtop"><img class="ab" src="/brand/logo-white.png?v=4" alt="Apple Bagdad"><span class="x">×</span><span class="pl"><img src="${v.logo}" alt="${v.name}"></span></div>
       <h2>${T("{n} bilan muddatli to‘lov", { n: v.name })}</h2>
-      <div class="pchips" style="--n:${pl.length}">${pl.map((x) => `<span><b>${x.months}</b><u>${T("oy")}</u><em>+${x.pct}%</em></span>`).join("")}</div>
+      <div class="pchips" style="--n:${pl.length}">${pl.map((x) => `<span><b>${x.months}</b><u>${T("oy")}</u></span>`).join("")}</div>
       <div class="pvfoot"><small>${ic("check", "xs")}${T("Boshlang‘ich to‘lovsiz ham mumkin")}</small><button class="go" data-act="prov-go" data-id="${k}">${T("Hisoblash")} <i>${ic("arrow", "xs")}</i></button></div>
     </div>`;
   });
