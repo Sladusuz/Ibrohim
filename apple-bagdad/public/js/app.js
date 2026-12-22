@@ -1,5 +1,5 @@
 // APPLE BAGDAD — Telegram Mini App do'koni
-import { calcInstallment, planList, downLimits, fromMonthly, usd, som, fmtSom } from "./calc.js";
+import { calcInstallment, planList, downLimits, fromMonthly, usd, som, fmtSom, PROVIDERS, provKey, provPlans } from "./calc.js";
 import { ic, APPLE } from "./icons.js";
 import { T, TV, LANG, setLang } from "./i18n.js";
 
@@ -40,8 +40,8 @@ const st = {
   favs: new Set(JSON.parse(localStorage.getItem("ab_favs") || "[]")),
   product: null,
   sub: null, // "tradein" | "favs"
-  pay: { type: "installment", term: 12, down: 0 },
-  k: { pid: null, price: 1000, term: 12, down: 0 },
+  pay: { type: "installment", term: 12, down: 0, prov: "birzum" },
+  k: { pid: null, price: 1000, term: 12, down: 0, prov: "birzum" },
   orders: null,
   tradein: { cond: "Ideal", box: "Bor" },
 };
@@ -50,7 +50,7 @@ const S = () => st.data?.settings || {};
 const products = () => st.data?.products || [];
 const byId = (id) => products().find((p) => p.id === Number(id));
 const catName = (id) => st.data?.categories.find((c) => c.id === id)?.name || "";
-const plans = () => planList(S().plans);
+const plans = (prov) => planList(provPlans(S(), prov));
 
 async function api(path, opts = {}) {
   const r = await fetch("/api" + path, { ...opts, headers: { "content-type": "application/json", "x-init-data": initData(), "x-lang": LANG, ...(opts.headers || {}) } });
@@ -149,6 +149,15 @@ function banners() {
       <div class="mbar"><i></i><i></i><i></i><i></i><i class="o"></i><i class="o"></i></div>
       <div class="mok">${ic("check", "xs")}${T("Tasdiqlandi")}</div></div></div>` : ""}
   </div>`);
+  // 2b) Nasiya hamkorlari — logotip va foizlar
+  for (const [k, v] of Object.entries(PROVIDERS)) {
+    slides.push(`<div class="banner prov">
+      <div class="pvtop"><span class="pl"><img src="${v.logo}" alt="${v.name}"></span></div>
+      <h2>${T("{n} bilan muddatli to‘lov", { n: v.name })}</h2>
+      <div class="pchips">${plans(k).map((x) => `<span><b>${T("{n} oy", { n: x.months })}</b><em>${x.pct}%</em></span>`).join("")}</div>
+      <button class="go" data-act="prov-go" data-id="${k}">${T("Hisoblash")} <i>${ic("arrow", "xs")}</i></button>
+    </div>`);
+  }
   // 3) Trade-in
   slides.push(`<div class="banner trade">
     <div class="l"><span class="tag">${ic("swap", "xs")}Trade-in</span>
@@ -287,8 +296,10 @@ function filterSheetHTML() {
 const renderFilterSheet = () => { const sh = $("#sheet"); if (sh) sh.innerHTML = `<div class="grab"></div>` + filterSheetHTML(); };
 
 /* ---------- Kalkulyator ---------- */
+const provSwitch = (pay, scope) => `<div class="lbl" style="margin-top:0"><span>${T("Nasiya hamkori")}</span></div>
+    <div class="provs">${Object.entries(PROVIDERS).map(([k, v]) => `<button class="prov ${provKey(pay.prov) === k ? "on" : ""}" data-act="prov" data-scope="${scope}" data-id="${k}"><span class="pl"><img src="${v.logo}" alt=""></span><b>${v.name}</b></button>`).join("")}</div>`;
 function calcBlock(price, pay, scope) {
-  const pl = plans();
+  const pl = plans(pay.prov);
   const lim = downLimits(price, S());
   const plan = pl.find((x) => x.months === pay.term) || pl[pl.length - 1];
   if (!plan) return "";
@@ -300,7 +311,7 @@ function calcBlock(price, pay, scope) {
     const d = new Date(now.getFullYear(), now.getMonth() + i + 1, Math.min(now.getDate(), 28));
     return `<div><span>${T("{n}-oy", { n: i + 1 })} · ${d.toLocaleDateString("ru-RU")}</span><b class="num">${usd(c.monthly)}</b></div>`;
   }).join("");
-  return `<div class="lbl" style="margin-top:4px"><span>${T("Muddatni tanlang")}</span><span>${T("Oylik to‘lov")}</span></div>
+  return `${provSwitch(pay, scope)}<div class="lbl" style="margin-top:4px"><span>${T("Muddatni tanlang")}</span><span>${T("Oylik to‘lov")}</span></div>
     <div class="terms">${pl.map((x) => `<button class="term ${x.months === plan.months ? "on" : ""}" data-act="term" data-scope="${scope}" data-id="${x.months}"><b>${T("{n} oy", { n: x.months })}</b><em class="num" data-c="tm" data-m="${x.months}" data-p="${x.pct}">${usd(calcInstallment(price, pay.down, x.months, x.pct).monthly)}</em></button>`).join("")}</div>
     <div class="lbl"><span>${T("Boshlang‘ich to‘lov")}</span><span class="num">${lim.min > 0 ? T("kamida {x}", { x: usd(lim.min) }) : T("ixtiyoriy")}</span></div>
     <div class="down-in"><label class="money"><input class="num" data-down="${scope}" type="text" inputmode="numeric" value="${c.down}" autocomplete="off"><span>$</span></label><div class="pctbox num" data-c="pct">${pct}%</div></div>
@@ -450,8 +461,8 @@ function openProduct(id, push = true) {
   if (!p) return toast(T("Bu mahsulot sotuvdan olingan"), true);
   st.product = p;
   st.sub = null;
-  const pl = plans();
-  st.pay = { type: pl.length ? "installment" : "cash", term: pl.find((x) => x.months === st.pay.term)?.months || pl[pl.length - 1]?.months, down: downLimits(p.price, S()).min };
+  const pv = provKey(st.pay.prov), pl = plans(pv);
+  st.pay = { type: pl.length ? "installment" : "cash", term: pl.find((x) => x.months === st.pay.term)?.months || pl[pl.length - 1]?.months, down: downLimits(p.price, S()).min, prov: pv };
   if (push) history.pushState({ p: p.id }, "", "#p=" + p.id);
   renderProduct();
   $("#tabbar").classList.add("away");
@@ -511,11 +522,11 @@ function highlights(p) {
   return h.slice(0, 4);
 }
 function payArea(p) {
-  if (st.pay.type === "cash" || !plans().length) return `<div class="cash-box"><div><small>${T("Naqd to‘lov")}</small><b class="num">${usd(p.price)}</b>${somLine(p.price) ? `<small class="num">${somLine(p.price)}</small>` : ""}</div>${ic("check")}</div>`;
+  if (st.pay.type === "cash" || !plans(st.pay.prov).length) return `<div class="cash-box"><div><small>${T("Naqd to‘lov")}</small><b class="num">${usd(p.price)}</b>${somLine(p.price) ? `<small class="num">${somLine(p.price)}</small>` : ""}</div>${ic("check")}</div>`;
   return calcBlock(p.price, st.pay, "p");
 }
 function ctaHTML(p) {
-  const plan = plans().find((x) => x.months === st.pay.term);
+  const plan = plans(st.pay.prov).find((x) => x.months === st.pay.term);
   if (st.pay.type === "installment" && plan) {
     const c = calcInstallment(p.price, st.pay.down, plan.months, plan.pct);
     return `<div class="sum"><small>${T("{n} oy · boshl. {d}", { n: c.months, d: usd(c.down) })}</small><b class="num">${T("{x}/oy", { x: usd(c.monthly) })}</b></div><button class="btn primary" data-act="checkout">${ic("bag", "s")}${T("Buyurtma berish")}</button>`;
@@ -633,10 +644,10 @@ function closeSheet(instant = false) {
   if (!st.product && !st.sub) tg?.BackButton?.hide();
 }
 function payRows(p) {
-  const plan = plans().find((x) => x.months === st.pay.term);
+  const plan = plans(st.pay.prov).find((x) => x.months === st.pay.term);
   if (st.pay.type === "installment" && plan) {
     const c = calcInstallment(p.price, st.pay.down, plan.months, plan.pct);
-    return `<div class="r"><span>${T("Muddatli to‘lov")}</span><b>${T("{n} oy", { n: c.months })}</b></div><div class="r"><span>${T("Boshlang‘ich")}</span><b class="num">${usd(c.down)}</b></div><div class="r"><span>${T("Oylik")}</span><b class="num">${usd(c.monthly)}</b></div><div class="r"><span>${T("Jami")}</span><b class="num">${usd(c.total)}</b></div>`;
+    return `<div class="r"><span>${T("Hamkor")}</span><b>${PROVIDERS[provKey(st.pay.prov)].name}</b></div><div class="r"><span>${T("Muddatli to‘lov")}</span><b>${T("{n} oy", { n: c.months })}</b></div><div class="r"><span>${T("Boshlang‘ich")}</span><b class="num">${usd(c.down)}</b></div><div class="r"><span>${T("Oylik")}</span><b class="num">${usd(c.monthly)}</b></div><div class="r"><span>${T("Jami")}</span><b class="num">${usd(c.total)}</b></div>`;
   }
   return `<div class="r"><span>${T("Naqd to‘lov")}</span><b class="num">${usd(p.price)}</b></div>`;
 }
@@ -711,7 +722,7 @@ async function submitCheckout(form) {
   btn.disabled = true;
   btn.textContent = T("Yuborilmoqda…");
   try {
-    const r = await api("/orders", { method: "POST", body: JSON.stringify({ product_id: p.id, note: f.note, pay: st.pay.type === "installment" ? { type: "installment", term: st.pay.term, down: st.pay.down } : { type: "cash" } }) });
+    const r = await api("/orders", { method: "POST", body: JSON.stringify({ product_id: p.id, note: f.note, pay: st.pay.type === "installment" ? { type: "installment", term: st.pay.term, down: st.pay.down, prov: provKey(st.pay.prov) } : { type: "cash" } }) });
     st.orders = null;
     notifyH("success");
     $("#sheet").innerHTML = `<div class="grab"></div>` + successHTML(T("Buyurtma #{n} qabul qilindi!", { n: r.id }), T("Sotuvchi tez orada {p} raqamiga qo‘ng‘iroq qiladi.", { p: esc(st.me.phone_view) }),
@@ -877,7 +888,7 @@ document.addEventListener("click", (e) => {
     case "k-order": {
       const pid = st.k.pid;
       openProduct(pid);
-      st.pay = { type: "installment", term: st.k.term, down: st.k.down };
+      st.pay = { type: "installment", term: st.k.term, down: st.k.down, prov: provKey(st.k.prov) };
       return renderProduct();
     }
     case "paytype": {
@@ -889,6 +900,21 @@ document.addEventListener("click", (e) => {
       return refreshCalc("p");
     }
     case "term": scopeState(scope).term = Number(id); haptic(); return refreshCalc(scope);
+    case "prov": {
+      const ss = scopeState(scope);
+      ss.prov = provKey(id);
+      const pl = plans(ss.prov);
+      if (!pl.some((x) => x.months === ss.term)) ss.term = pl[pl.length - 1]?.months;
+      haptic();
+      return refreshCalc(scope);
+    }
+    case "prov-go": {
+      st.k.prov = provKey(id);
+      const pl = plans(st.k.prov);
+      if (!pl.some((x) => x.months === st.k.term)) st.k.term = pl[pl.length - 1]?.months;
+      st.tab = "calc"; haptic();
+      return render();
+    }
     case "down": setDown(scope, id); haptic(); return refreshCalc(scope);
     case "checkout": haptic("medium"); return openCheckout();
     case "sheet-close": return closeSheet();

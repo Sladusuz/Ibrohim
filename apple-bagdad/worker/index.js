@@ -1,5 +1,5 @@
 // APPLE BAGDAD — Telegram do'kon boti + Mini App serveri (Cloudflare Worker)
-import { calcInstallment, planList, downLimits, DEFAULT_PLANS, usd } from "../public/js/calc.js";
+import { calcInstallment, planList, downLimits, DEFAULT_PLANS, HAMROH_PLANS, PROVIDERS, provKey, provPlans, usd } from "../public/js/calc.js";
 import { parsePost, isSold } from "../public/js/parse.js";
 import STATIC from "./static-gen.js";
 import { handleSalesMessage, forget as forgetAI, usdRate, markGreeted } from "./sales.js";
@@ -175,9 +175,12 @@ async function getSettings(env) {
   const s = { ...DEFAULTS, ...Object.fromEntries(results.map((r) => [r.key, r.value])) };
   let plans = parse(s.plans, null);
   if (!plans || typeof plans !== "object" || Array.isArray(plans) || !Object.keys(plans).length) plans = DEFAULT_PLANS;
+  let plansH = parse(s.plans_hamroh, null);
+  if (!plansH || typeof plansH !== "object" || Array.isArray(plansH) || !Object.keys(plansH).length) plansH = HAMROH_PLANS;
   return {
     ...s,
     plans,
+    plans_hamroh: plansH,
     usd_rate: num(s.usd_rate),
     min_down_pct: num(s.min_down_pct),
     max_down_pct: num(s.max_down_pct) || 90,
@@ -1037,6 +1040,7 @@ function orderText(o, S) {
     if (o.pay === "installment") {
       const c = calcInstallment(it.price, o.down || 0, o.term, extra.pct ?? 0);
       t += `💳 <b>Muddatli to‘lov — ${o.term} oy</b> (+${extra.pct ?? "?"}%)\n` +
+        (extra.prov ? `🤝 Hamkor: <b>${PROVIDERS[provKey(extra.prov)].name}</b>\n` : "") +
         `• Boshlang‘ich: <b>${usd(o.down || 0)}</b>\n` +
         `• Qolgan: ${usd(c.rest)} + ustama ${usd(c.markup)}\n` +
         `• Oylik: <b>${usd(o.monthly)}</b> × ${o.term} oy\n` +
@@ -1106,14 +1110,15 @@ async function createOrder(env, req) {
   const item = { id: p.id, name: p.name, mem: p.mem, price: p.price, qty: 1, cat: p.cat || "Boshqa", img: parse(p.images, [])[0] || "" };
   let pay = "cash", term = null, monthly = null, down = null, total = p.price, extra = {};
   if (b.pay?.type === "installment") {
-    const plan = planList(S.plans).find((x) => x.months === Number(b.pay.term));
+    const prov = provKey(b.pay.prov);
+    const plan = planList(provPlans(S, prov)).find((x) => x.months === Number(b.pay.term));
     if (!plan) return E("Bunday muddat mavjud emas");
     const lim = downLimits(p.price, S);
     const d = Math.round(num(b.pay.down));
     if (d < lim.min) return E("Boshlang‘ich to‘lov kamida {v} bo‘lishi kerak", 400, { v: usd(lim.min) });
     if (d > lim.max) return E("Boshlang‘ich to‘lov {v} dan oshmasin", 400, { v: usd(lim.max) });
     const c = calcInstallment(p.price, d, plan.months, plan.pct);
-    pay = "installment"; term = plan.months; monthly = c.monthly; down = c.down; total = c.total; extra = { pct: plan.pct };
+    pay = "installment"; term = plan.months; monthly = c.monthly; down = c.down; total = c.total; extra = { pct: plan.pct, prov };
   }
   extra.lang = lang;
   const r = await env.DB.prepare(

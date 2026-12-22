@@ -55,3 +55,18 @@ export const usd = (n) => Math.round(Number(n) || 0) + "$";
 export const som = (n, rate) =>
   rate > 0 ? Math.round(((Number(n) || 0) * rate) / 1000) * 1000 : 0;
 export const fmtSom = (n) => Math.round(n).toLocaleString("en-US").replace(/,/g, " ") + " so‘m";
+
+/** Nasiya hamkorlari: har birining o'z muddat/foizlari bor */
+export const HAMROH_PLANS = { 1: 6, 3: 15, 6: 28, 9: 35, 12: 42 };
+export const PROVIDERS = {
+  birzum: { name: "Birzum nasiya", logo: "/brand/birzum.png?v=1" },
+  hamroh: { name: "Hamroh nasiya", logo: "/brand/hamroh.png?v=1" },
+};
+export const provKey = (v) => (v === "hamroh" ? "hamroh" : "birzum");
+export const provPlans = (s, prov) => {
+  if (provKey(prov) === "hamroh") {
+    const p = s?.plans_hamroh;
+    return p && typeof p === "object" && Object.keys(p).length ? p : HAMROH_PLANS;
+  }
+  return s?.plans;
+};

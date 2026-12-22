@@ -733,3 +733,21 @@ body { background: var(--bg); color: var(--text); }
 .specs .vcard .tx { flex: 1; }
 .specs .vcard .play { color: #1d4ed8; }
 .specs .vcard b { text-align: left; color: #fff; font-weight: 800; }
+
+/* Nasiya hamkorlari */
+.banner.prov { min-height: 330px; height: 330px; padding: 20px 18px; flex-direction: column; align-items: flex-start; background: radial-gradient(120% 90% at 100% 0%, #2a6db3 0%, transparent 55%), linear-gradient(160deg, #010e33 0%, #0d2840 70%, #16426e 100%); }
+.banner.prov .pvtop { position: relative; z-index: 1; }
+.banner.prov .pl, .provs .pl { display: grid; place-items: center; background: #fff; border-radius: 14px; padding: 8px 14px; }
+.banner.prov .pl img { height: 46px; width: auto; max-width: 190px; object-fit: contain; display: block; }
+.banner.prov h2 { color: #fff; position: relative; z-index: 1; font-size: 22px; margin: 14px 0 10px; letter-spacing: -0.03em; }
+.pchips { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 6px; width: 100%; color: #fff; margin-bottom: 14px; }
+.pchips span { display: flex; flex-direction: column; align-items: center; flex: 1 1 0; min-width: 50px; padding: 8px 4px; border-radius: 14px; background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.18); }
+.pchips b { font-size: 12px; font-weight: 600; opacity: .85; }
+.pchips em { font-style: normal; font-size: 17px; font-weight: 800; letter-spacing: -0.02em; }
+.banner.prov .go { position: relative; z-index: 1; }
+.provs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+.prov { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 8px 12px; border-radius: 16px; border: 1.5px solid var(--line, rgba(128, 140, 160, .28)); background: var(--card, transparent); color: inherit; font: inherit; }
+.prov b { font-size: 12.5px; font-weight: 700; }
+.prov .pl { width: 100%; height: 50px; padding: 6px 8px; border: 1px solid rgba(128, 140, 160, .2); }
+.prov .pl img { max-height: 36px; max-width: 100%; width: auto; object-fit: contain; }
+.prov.on { border-color: #2a6db3; box-shadow: 0 0 0 3px rgba(42, 109, 179, 0.22); }
