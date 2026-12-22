@@ -122,19 +122,6 @@ function banners() {
   const s = S();
   const fresh = withImg().slice(0, 3);
   const slides = [];
-  // 1) Vitrina: so'nggi kelgan telefonlar — katta rasm
-  for (const [i, p] of fresh.entries()) {
-    const b = batt(p), mo = fromMonthly(p.price, s.plans, s);
-    slides.push(`<div class="banner show" data-act="open" data-id="${p.id}">
-      <img class="bg" src="${esc(img(p))}" alt="" ${i ? 'loading="lazy"' : 'fetchpriority="high"'}>
-      <div class="shade"></div>
-      <div class="top-tag"><span class="tag">${ic("spark", "xs")}${T(i === 0 ? "Yangi keldi" : "Vitrinada")}</span></div>
-      <div class="bt">
-        <h2>${esc(p.name)}</h2>
-        <div class="spec">${[p.mem, b ? T("{b}% batareya", { b }) : "", TV(p.cond)].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}</div>
-        <div class="buy"><div><b class="num">${usd(p.price)}</b>${mo ? `<small class="num">${T("yoki oyiga {x} dan", { x: usd(mo) })}</small>` : ""}</div><span class="go">${T("Ko‘rish")} <i>${ic("arrow", "xs")}</i></span></div>
-      </div></div>`);
-  }
   // 2) Muddatli to'lov — foizlarsiz, misol bilan
   const ex = fresh[0] || products()[0];
   const exMo = ex ? fromMonthly(ex.price, s.plans, s) : 0;
@@ -149,23 +136,18 @@ function banners() {
       <div class="mbar"><i></i><i></i><i></i><i></i><i class="o"></i><i class="o"></i></div>
       <div class="mok">${ic("check", "xs")}${T("Tasdiqlandi")}</div></div></div>` : ""}
   </div>`);
-  // 2b) Nasiya hamkorlari — logotip va foizlar
-  for (const [k, v] of Object.entries(PROVIDERS)) {
-    slides.push(`<div class="banner prov">
-      <div class="pvtop"><span class="pl"><img src="${v.logo}" alt="${v.name}"></span></div>
+  // Hamkorlar — birinchi bo'lib ko'rinadi
+  const provSlides = Object.entries(PROVIDERS).map(([k, v]) => {
+    const pl = plans(k);
+    return `<div class="banner prov pv-${k}">
+      <i class="orb o1"></i><i class="orb o2"></i>
+      <div class="pvtop"><img class="ab" src="/brand/logo-white.png?v=4" alt="Apple Bagdad"><span class="x">×</span><span class="pl"><img src="${v.logo}" alt="${v.name}"></span></div>
       <h2>${T("{n} bilan muddatli to‘lov", { n: v.name })}</h2>
-      <div class="pchips">${plans(k).map((x) => `<span><b>${T("{n} oy", { n: x.months })}</b><em>${x.pct}%</em></span>`).join("")}</div>
-      <button class="go" data-act="prov-go" data-id="${k}">${T("Hisoblash")} <i>${ic("arrow", "xs")}</i></button>
-    </div>`);
-  }
-  // 3) Trade-in
-  slides.push(`<div class="banner trade">
-    <div class="l"><span class="tag">${ic("swap", "xs")}Trade-in</span>
-      <h2>${T("Eskisini topshiring, yangisini oling")}</h2>
-      <p>${T("Telefoningizni bepul baholaymiz — qiymati yangi telefon narxidan ayriladi.")}</p>
-      <button class="go" data-act="sub" data-id="tradein">${T("Baholatish")} <i>${ic("arrow", "xs")}</i></button></div>
-    <div class="r"><div class="phones"><div class="pp old">${ic("phone")}</div><div class="swp">${ic("swap", "s")}</div><div class="pp new">${APPLE}</div></div></div>
-  </div>`);
+      <div class="pchips" style="--n:${pl.length}">${pl.map((x) => `<span><b>${x.months}</b><u>${T("oy")}</u><em>+${x.pct}%</em></span>`).join("")}</div>
+      <div class="pvfoot"><small>${ic("check", "xs")}${T("Boshlang‘ich to‘lovsiz ham mumkin")}</small><button class="go" data-act="prov-go" data-id="${k}">${T("Hisoblash")} <i>${ic("arrow", "xs")}</i></button></div>
+    </div>`;
+  });
+  slides.unshift(...provSlides);
   return `<div class="banners"><div class="btrack" id="btrack">${slides.join("")}</div><div class="bdots" id="bdots">${slides.map((_, i) => `<i class="${i ? "" : "on"}"></i>`).join("")}</div></div>`;
 }
 

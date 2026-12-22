@@ -89,6 +89,8 @@ const RU = {
   // Kalkulyator
   "{n}-oy": "{n}-й месяц",
   "Muddatni tanlang": "Выберите срок",
+  "Boshlang‘ich to‘lovsiz ham mumkin": "Можно без первоначального взноса",
+  "oy": "мес.",
   "{n} bilan muddatli to‘lov": "Рассрочка {n}",
   "Nasiya hamkori": "Партнёр рассрочки",
   "Hamkor": "Партнёр",
