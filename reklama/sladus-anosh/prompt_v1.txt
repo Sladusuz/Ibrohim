@@ -1,0 +1,18 @@
+30s 9:16 3D animated commercial, premium family-cartoon look, gentle slapstick comedy. Nine shots, clean cuts. Real-time speed, natural weight, feet on the floor, no floating, no frozen frames. Every shot sharp and clearly lit, never murky.
+Sheets show one character each; never duplicate.
+@image1 = PRODUCT, copy exactly: Sladus Anosh candies. Oval candy in a glossy foil twist-wrapper with two twisted fan ends; body purple, red or dark brown with gold 'Sladus' and gold script 'Anosh'; ends gold with small repeated 'Sladus' text. Inside: a round milk-chocolate shell filled with crunchy chocolate crisp. Size of a walnut. Ignore the background and big logo.
+@image2 = Ali: little boy, brown hair, light-blue shirt, red bow tie, navy shorts, white sneakers.
+@image3 = Laylo: little girl, long brown hair, side braids, gold butterfly clips, pink puffed-sleeve tulle dress, white tights.
+@image4 = Dad: young man, short dark hair, trimmed beard, olive shirt over white T-shirt, dark jeans, brown shoes, wristwatch.
+@image5 = Sladus: glossy chocolate-brown egg mascot, big round eyes, wide smile, red-and-yellow 'Sladus' cap worn forward, white gloves, red sneakers. No skateboard.
+SETTING: cosy home at night. Kitchen: wooden table, cupboard, a glass candy bowl full of @image1 candies, one pendant lamp. Kids' bedroom: two small beds, night light. Short hallway between.
+Shot 1 (0-3s): kitchen, soft night light: Dad tiptoes to the cupboard, lifts down the glass bowl of candies, glances over his shoulder, guilty grin.
+Shot 2 (3-7s): close-up of Dad's hands: he very slowly untwists one end of a purple candy; every tiny turn crinkles loudly; he freezes, winces, looks at the door, tries again even slower.
+Shot 3 (7-9s): kids' bedroom: Ali and Laylo, in their beds under blankets, open their eyes at the same moment. Sladus sits on the shelf above them; his eyes pop open too.
+Shot 4 (9-12s): kitchen: the wrapper finally opens, Dad pops the chocolate ball (not the wrapper) into his mouth and bites: a huge cartoon CRUNCH; the pendant lamp swings, the spoons in a cup rattle. Dad's eyes go wide with joy.
+Shot 5 (12-16s): hallway: Ali, Laylo and Sladus tiptoe in a line like little detectives, Laylo cupping her ear toward each crunch, Ali leading, Sladus last, copying their steps.
+Shot 6 (16-19s): the kitchen light clicks on: Dad caught mid-chew, cheeks full, empty purple wrapper in hand. The kids fold their arms, Sladus taps his foot. Dad hides the wrapper behind his back and smiles sheepishly.
+Shot 7 (19-22s): Dad laughs, kneels and holds out the bowl: Laylo takes a red candy, Ali a dark-brown one, Sladus a purple one.
+Shot 8 (22-25s): macro, warm golden background, no characters: a red candy from @image1 untwists, the foil opens, the chocolate ball rolls out and breaks in half: thin glossy shell, crunchy chocolate crisp inside, a few crumbs fly. Shape and colours stay exact.
+Shot 9 (25-30s): all four at the kitchen table, each holding an unwrapped chocolate ball, wrappers on the table. They bite at the same moment: one giant CRUNCH, the pendant lamp swings, they look at each other and burst out laughing. Candy bowl in front, wrappers readable. Empty space at top.
+Rules: on-model faces, no morphing, flicker or extra limbs; objects never appear, vanish or pass through bodies; every wrapper matches @image1, sharp and readable, never misspelled; nobody ever bites a wrapper. Kids never hurt or in danger. No speech, lip-sync or music; sound effects only: crinkles, crunches, footsteps. No captions, no watermark.
