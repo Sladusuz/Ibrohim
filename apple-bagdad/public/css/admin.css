@@ -265,3 +265,11 @@
 .co b { display: block; font-size: 18px; font-weight: 800; }
 .co span { display: block; font-size: 11px; color: var(--text-3); }
 .co em { display: block; margin-top: 2px; font-style: normal; font-size: 12px; font-weight: 700; color: #4ade80; }
+
+/* Trafik */
+.tchart { display: flex; align-items: flex-end; gap: 4px; height: 110px; margin-top: 16px; }
+.tb { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 3px; min-width: 0; }
+.tb i { display: block; width: 100%; max-width: 22px; border-radius: 6px 6px 3px 3px; background: color-mix(in srgb, var(--navy, #0a3a63) 35%, transparent); }
+.tb.now i { background: var(--navy, #0a3a63); }
+.tb .tv { font-size: 10px; font-weight: 700; opacity: .75; min-height: 12px; }
+.tb .tl { font-size: 10px; opacity: .5; }

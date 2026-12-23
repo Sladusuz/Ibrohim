@@ -406,6 +406,33 @@ const fmtAt = (t, period) => {
 };
 const SRC_TXT = { bot: ["Bot orqali", "bag"], kanal: ["Kanalda “sotildi”", "megaphone"], admin: ["Admin belgiladi", "user"] };
 
+async function loadTraffic() {
+  if (st._trLoading) return;
+  st._trLoading = true;
+  try { st.traffic = await api("/admin/traffic"); } catch (e) { st.traffic = { err: e.message }; }
+  st._trLoading = false;
+  if (st.tab === "stats") render();
+}
+function trafficPanel() {
+  const t = st.traffic;
+  if (!t) { loadTraffic(); return `<div class="panel"><div class="sk" style="height:210px;border-radius:18px"></div></div>`; }
+  if (t.err) return "";
+  const A = t.app, B = t.bot, mx = Math.max(...t.series.map((x) => x.users), 1);
+  const wd = ["Ya", "Du", "Se", "Ch", "Pa", "Ju", "Sh"];
+  const bars = t.series.map((x, i) => {
+    const d = new Date(x.day + "T00:00:00Z");
+    return `<div class="tb ${i === t.series.length - 1 ? "now" : ""}" title="${x.day}: ${x.users} kishi"><span class="tv num">${x.users || ""}</span><i style="height:${Math.max(3, (x.users / mx) * 100)}%"></i><span class="tl">${wd[d.getUTCDay()]}</span></div>`;
+  }).join("");
+  const tile = (l, v, sub) => `<div class="kp"><small>${l}</small><b class="num">${v}</b>${sub ? `<span class="dl">${sub}</span>` : ""}</div>`;
+  return `<div class="panel">
+    <div class="ph-h"><div><h3>Mini-app: nechta odam kirdi</h3><small>Har bir odam kuniga bir marta sanaladi (adminlarsiz)</small></div></div>
+    <div class="kgrid">${tile("Bugun", A.today, `${A.opensToday} ta ochilish`)}${tile("Kecha", A.yesterday)}${tile("Oxirgi 7 kun", A.week, `${A.new7} tasi yangi`)}${tile("Oxirgi 30 kun", A.month, `${A.new30} tasi yangi`)}</div>
+    <div class="tchart">${bars}</div>
+    <div class="ph-h" style="margin-top:18px"><div><h3>Botga yozganlar</h3><small>Botga shaxsiy xabar yoki /start yuborgan odamlar</small></div></div>
+    <div class="kgrid">${tile("Jami", B.total)}${tile("Bugun faol", B.activeToday, `${B.newToday} tasi yangi`)}${tile("7 kunda faol", B.active7)}${tile("7 kunda yangi", B.new7, `30 kunda ${B.new30}`)}</div>
+    <p style="margin:12px 2px 0;font-size:12px;opacity:.6">${t.since ? "Hisob " + new Date(t.since + 5 * 3600e3).toLocaleDateString("ru-RU") + " dan boshlangan." : "Hisob hozir boshlandi — ma’lumot to‘planib boradi."}</p>
+  </div>`;
+}
 function viewStats() {
   const a = st.stats;
   const head = `<div class="adm-h"><div><h1>Analitika</h1><div class="sub">Sotuvlar: bot buyurtmalari, kanal va qo‘lda belgilanganlar</div></div>
@@ -498,7 +525,7 @@ function viewStats() {
           <b class="num rp">${usd(r.price)}</b><button class="rx" data-act="sale-del" data-id="${r.id}" aria-label="O‘chirish">${ic("close", "xs")}</button></div>`).join("")}</div>` : `<div class="muted">Bu davrda sotuv yo‘q</div>`}
     </div>`;
 
-  return head + `<div class="an">${hero}${kpis}${chart}${models}<div class="two">${pay}${src}</div>${brands}${recent}</div>`;
+  return head + `<div class="an">${trafficPanel()}${hero}${kpis}${chart}${models}<div class="two">${pay}${src}</div>${brands}${recent}</div>`;
 }
 const emptyA = (h, p) => `<div class="empty sm"><div class="ic">${ic("chart")}</div><h3>${h}</h3><p>${p}</p></div>`;
 
@@ -645,7 +672,7 @@ document.addEventListener("click", async (e) => {
       st.tab = id;
       haptic();
       if (id === "orders") loadOrders();
-      if (id === "stats") st.stats = null;
+      if (id === "stats") { st.stats = null; st.traffic = null; }
       if (id === "customers") { st.cust = null; loadCustomers(); }
       render();
       return window.scrollTo({ top: 0 });
@@ -736,7 +763,7 @@ document.addEventListener("click", async (e) => {
     case "aper": st.period = id; st.off = 0; st.stats = null; st.selBar = null; haptic(); return render();
     case "aoff": st.off = Math.max(0, st.off + Number(id)); st.stats = null; st.selBar = null; haptic(); return render();
     case "ametric": st.metric = id; haptic(); return render();
-    case "a-refresh": st.stats = null; return render();
+    case "a-refresh": st.stats = null; st.traffic = null; return render();
     case "sale-del":
       if (!(await confirmBox("Bu sotuvni analitikadan o‘chirasizmi?"))) return;
       await api(`/admin/sales/${id}`, { method: "DELETE" });

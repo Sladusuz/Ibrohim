@@ -830,6 +830,67 @@ function sumSales(rows) {
   const markup = rows.reduce((s, r) => s + (r.markup || 0), 0);
   return { sold: rows.length, revenue, markup, avg: rows.length ? revenue / rows.length : 0 };
 }
+/* ---------------- Trafik: mini-app kirishlari va bot foydalanuvchilari ---------------- */
+let trafficReady = null;
+const ensureTraffic = (env) =>
+  (trafficReady ||= env.DB.batch([
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS visits(day TEXT, tg_id INTEGER, opens INTEGER DEFAULT 1, first_at INTEGER, last_at INTEGER, PRIMARY KEY(day, tg_id))"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS bot_users(tg_id INTEGER PRIMARY KEY, first_at INTEGER, last_at INTEGER, msgs INTEGER DEFAULT 0)"),
+  ]).catch((e) => { trafficReady = null; throw e; }));
+const dayKey = (ts) => new Date(ts + TZ).toISOString().slice(0, 10);
+async function isAdminId(env, id) {
+  return !!(await env.DB.prepare("SELECT 1 FROM admins WHERE tg_id=?").bind(id).first());
+}
+async function trackVisit(env, user) {
+  if (!user?.id || (await isAdminId(env, user.id))) return;
+  await ensureTraffic(env);
+  const now = Date.now();
+  await env.DB.prepare("INSERT INTO visits(day,tg_id,opens,first_at,last_at) VALUES(?,?,1,?,?) ON CONFLICT(day,tg_id) DO UPDATE SET opens=opens+1,last_at=excluded.last_at")
+    .bind(dayKey(now), user.id, now, now).run();
+}
+async function trackBotUser(env, user) {
+  if (!user?.id || user.is_bot || (await isAdminId(env, user.id))) return;
+  await ensureTraffic(env);
+  const now = Date.now();
+  await env.DB.prepare("INSERT INTO bot_users(tg_id,first_at,last_at,msgs) VALUES(?,?,?,1) ON CONFLICT(tg_id) DO UPDATE SET last_at=excluded.last_at,msgs=msgs+1")
+    .bind(user.id, now, now).run();
+}
+async function traffic(env) {
+  await ensureTraffic(env);
+  const now = Date.now();
+  const today = dayKey(now), d = (n) => dayKey(now - n * 864e5);
+  const startOfToday = Date.parse(today + "T00:00:00Z") - TZ;
+  const q = (sql, ...b) => env.DB.prepare(sql).bind(...b).first();
+  const [daily, u1, u7, u30, uAll, new7, new30, bAll, bToday, b7, bNew1, bNew7, bNew30] = await Promise.all([
+    env.DB.prepare("SELECT day, COUNT(*) u, SUM(opens) o FROM visits WHERE day>=? GROUP BY day").bind(d(29)).all(),
+    q("SELECT COUNT(*) c FROM visits WHERE day=?", today),
+    q("SELECT COUNT(DISTINCT tg_id) c FROM visits WHERE day>=?", d(6)),
+    q("SELECT COUNT(DISTINCT tg_id) c FROM visits WHERE day>=?", d(29)),
+    q("SELECT COUNT(DISTINCT tg_id) c FROM visits"),
+    q("SELECT COUNT(*) c FROM (SELECT tg_id, MIN(day) f FROM visits GROUP BY tg_id) WHERE f>=?", d(6)),
+    q("SELECT COUNT(*) c FROM (SELECT tg_id, MIN(day) f FROM visits GROUP BY tg_id) WHERE f>=?", d(29)),
+    q("SELECT COUNT(*) c FROM bot_users"),
+    q("SELECT COUNT(*) c FROM bot_users WHERE last_at>=?", startOfToday),
+    q("SELECT COUNT(*) c FROM bot_users WHERE last_at>=?", startOfToday - 6 * 864e5),
+    q("SELECT COUNT(*) c FROM bot_users WHERE first_at>=?", startOfToday),
+    q("SELECT COUNT(*) c FROM bot_users WHERE first_at>=?", startOfToday - 6 * 864e5),
+    q("SELECT COUNT(*) c FROM bot_users WHERE first_at>=?", startOfToday - 29 * 864e5),
+  ]);
+  const map = Object.fromEntries(daily.results.map((r) => [r.day, r]));
+  const series = [];
+  for (let i = 13; i >= 0; i--) {
+    const k = d(i);
+    series.push({ day: k, users: map[k]?.u || 0, opens: map[k]?.o || 0 });
+  }
+  const yesterday = map[d(1)]?.u || 0;
+  return {
+    app: { today: u1.c, yesterday, week: u7.c, month: u30.c, total: uAll.c, new7: new7.c, new30: new30.c, opensToday: map[today]?.o || 0 },
+    bot: { total: bAll.c, activeToday: bToday.c, active7: b7.c, newToday: bNew1.c, new7: bNew7.c, new30: bNew30.c },
+    series,
+    since: (await q("SELECT MIN(first_at) t FROM visits"))?.t || null,
+  };
+}
+
 async function analytics(env, period, off) {
   await ensureSales(env);
   if (!["day", "week", "month", "year"].includes(period)) period = "month";
@@ -1327,6 +1388,7 @@ async function handleUpdate(env, u, origin) {
   if (!m) return;
   const chat = m.chat.id;
   if (m.chat.type !== "private") return;
+  trackBotUser(env, m.from).catch((e) => console.log("track bot", e.message));
   const t = (m.text || "").trim();
   const lang = await userLang(env, m.from);
   if (m.contact) {
@@ -1515,6 +1577,11 @@ a{display:inline-block;margin-top:18px;padding:16px 28px;border-radius:16px;back
     ]);
     const { last_sync, sync_enabled, ...pub } = S;
     return J({ settings: pub, bot, categories: c.results, products: p.results.map(rowToProduct) }, 200, { "cache-control": "public, max-age=15" });
+  }
+  if (method === "POST" && path === "/visit") {
+    const user = await verifyInitData(env, req.headers.get("x-init-data"));
+    if (user) await trackVisit(env, user).catch((e) => console.log("visit", e.message));
+    return J({ ok: true });
   }
   if (method === "POST" && path === "/orders") return createOrder(env, req);
   if (method === "POST" && path === "/tradein") return createTradein(env, req);
@@ -1724,6 +1791,7 @@ async function adminApi(req, env, url, path, origin) {
       return J({ ok: true });
     }
   }
+  if (method === "GET" && path === "/traffic") return J(await traffic(env));
   if (method === "GET" && path === "/analytics") return J(await analytics(env, url.searchParams.get("period"), url.searchParams.get("off")));
   if ((m = /^\/sales\/(\d+)$/.exec(path)) && method === "DELETE") {
     await ensureSales(env);

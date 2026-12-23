@@ -1022,3 +1022,10 @@ async function boot() {
   else if (location.hash) history.replaceState(null, "", location.pathname);
 }
 boot();
+// Statistika: mini-app ochilganini bir marta (va 30 daqiqadan keyin qaytsa yana) yozib qo'yamiz
+(function trackOpen() {
+  const send = () => { if (initData()) fetch("/api/visit", { method: "POST", headers: { "x-init-data": initData() }, keepalive: true }).catch(() => {}); };
+  let last = Date.now();
+  send();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - last > 30 * 60e3) { last = Date.now(); send(); } });
+})();
