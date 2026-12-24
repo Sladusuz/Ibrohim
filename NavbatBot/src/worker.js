@@ -23,7 +23,7 @@ export class NavbatDO extends DurableObject {
   fetch(request) { return handler.fetch(request, this.env, this.ctx); }
   /** Har daqiqada: eslatmalar, "bordingizmi?", muddati o'tgan bronlar, takroriy eslatma */
   async alarm() {
-    try { runScheduler(); } catch (e) { console.error('[scheduler]', e); }
+    try { if (this.env.BOT_DISABLED !== '1') runScheduler(); } catch (e) { console.error('[scheduler]', e); }
     let next = 60_000;
     try { // kategoriya fotosuratlari yetishmasa, AI bilan yaratiladi (har safar 3 tadan)
       if (this.env.AI && needsCatWork()) { await genCatImages(this.env, 3); if (needsCatWork()) next = 12_000; }

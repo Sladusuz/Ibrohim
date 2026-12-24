@@ -18,6 +18,7 @@ new_sqlite_classes = ["NavbatDO"]
 [vars]
 NODE_ENV = "production"
 DEV_AUTH = "0"
+BOT_DISABLED = "1"   # "1" = bot o'chirilgan (xabar/eslatma yuborilmaydi). Yoqish: "0" qilib deploy + /tg-setup
 TZ_OFFSET_MIN = "300"
 WEBAPP_URL = "https://navbat-bot.impro-6c9a2d.workers.dev"
 

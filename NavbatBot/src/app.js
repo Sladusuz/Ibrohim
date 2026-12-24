@@ -32,12 +32,17 @@ export async function createApp() {
   app.post('/tg/:secret', json(1_000_000), async (req, res) => {
     const sec = webhookSecret();
     if (!config.botToken || req.params.secret !== sec || req.get('x-telegram-bot-api-secret-token') !== sec) return res.status(403).end();
+    if (process.env.BOT_DISABLED === '1') return res.json({ ok: true }); // bot o'chirilgan
     await handleUpdate(req.body || {});
     res.json({ ok: true });
   });
   // Webhook va bot sozlamalarini bir marta o'rnatish: POST /tg-setup/<maxfiy kalit>
   app.post('/tg-setup/:secret', async (req, res) => {
     if (!config.botToken || req.params.secret !== webhookSecret()) return res.status(403).end();
+    if (req.query.off === '1') { // botni o'chirish: webhook olib tashlanadi
+      const r = await fetch(`https://api.telegram.org/bot${config.botToken}/deleteWebhook?drop_pending_updates=true`).then((x) => x.json()).catch((e) => ({ ok: false, error: String(e) }));
+      return res.json(r);
+    }
     const origin = config.webappUrl || `https://${req.get('host')}`;
     res.json({ ok: await initBot({ webhookUrl: `${origin}/tg/${webhookSecret()}` }) });
   });
