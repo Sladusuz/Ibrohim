@@ -6,6 +6,7 @@ import { createGrid, RoomWorld } from './rooms-phys.js';
 import { SEATS, SWITCHES, TAPS, ENTRANCE, SLIDING, TOILET, HOMES } from './rooms-data.js';
 import { ITEMS, buildItem, buildHeld, disposeTextures } from './rooms-items.js';
 import { cutLeaf, beyondPlane, entranceDoor, slidingDoor, wallSwitch, toilet, water, disposeGroup } from './rooms-props.js';
+import { createRoutines, BED } from './rooms-routines.js';
 import { createBody } from './rooms-body.js';
 import { createRoomAudio } from './rooms-audio.js';
 
@@ -26,7 +27,7 @@ export default function createRoom(game) {
   let room = null, O = null, grid = null, world = null, props = null, body = null;
   let doors = [], switches = [], taps = [], wc = null, seats = [];
   const items = new Map(), shadow = {};
-  let sit = null, glide = null, lock = 0, wet = 0, fp = null, leaving = false, time = 0, consumed = null, thrown = null;
+  let routines = null, sit = null, glide = null, lock = 0, wet = 0, fp = null, leaving = false, time = 0, consumed = null, thrown = null;
 
   const flags = () => { const f = game.state.flags; f.items ||= {}; f.left ||= {}; f.fx ||= {}; return f; };
   const heldId = () => (game.state.held?.id?.startsWith(PREFIX) ? game.state.held.id.slice(PREFIX.length) : null);
@@ -424,6 +425,7 @@ export default function createRoom(game) {
       for (const d of doors) swing(d, 0);
       taps = (TAPS[room.id] || []).map((t) => { const w = water(t); props.add(w.root); if (w.tub) props.add(w.tub); return w; });
       seats = SEATS[room.id] || [];
+      routines = createRoutines({ game, props, audio, origin: O, standUp, closeDoors: () => { for (const d of doors) if (d.want) toggleDoor(d, false); } });
 
       const w = room.meta.walk;
       world = new RoomWorld(grid, O);
@@ -462,6 +464,7 @@ export default function createRoom(game) {
       // qo'ldagi buyum xona yorug'lik xaritasiga bog'liq qolmasin (xona xotiradan chiqariladi)
       heldObj()?.traverse((o) => { if (o.isMesh && o.material.isMeshStandardMaterial) { o.material.envMap = game.env(); o.material.needsUpdate = true; } });
       if (fp) { disposeGroup(fp); fp = null; }
+      routines?.dispose(); routines = null;
       disposeGroup(props); props = null;
       sit = glide = null; world = this.world = null; grid = null; doors = []; switches = []; taps = []; wc = null;
       host.show(false); room = null;
@@ -487,6 +490,7 @@ export default function createRoom(game) {
       wc?.update(dt);
       for (const w of taps) w.update(dt, t ?? time);
       const shower = taps.find((w) => w.tap.shower);
+      routines.update(dt, sit, !!shower?.on && Math.hypot(P.x - O.x - shower.tap.from[0], P.z - O.z - shower.tap.from[2]) < .36);
       if (shower?.on && wet < 9 && Math.hypot(P.x - O.x - shower.tap.from[0], P.z - O.z - shower.tap.from[2]) < .36) {
         wet += dt; if (wet >= 2.5) { wet = 9; game.host.toast("Dushda yuvindingiz! Sochiq bilan artining"); }
       }
@@ -505,7 +509,7 @@ export default function createRoom(game) {
       updateView();
       // yelka osha kamera devor ortiga o'tib ketmasin
       const cam = this.camera;
-      cam.pivot = sit ? 1.32 : 1.72; cam.eye = sit ? 1.16 : 1.62; cam.dist = sit ? 1.7 : 1.9;
+      cam.pivot = routines.sleeping ? .5 : sit ? 1.32 : 1.72; cam.eye = sit ? 1.16 : 1.62; cam.dist = sit ? 1.7 : 1.9;
       let shoulder = sit ? 0 : .32;
       if (shoulder) {
         const y = 1.6, x = P.x - O.x, z = P.z - O.z, h = grid.cast(x, y, z, x - Math.cos(rig.yaw) * .46, y, z + Math.sin(rig.yaw) * .46, true);
@@ -514,7 +518,7 @@ export default function createRoom(game) {
       cam.shoulder = shoulder;
     },
     actions() {
-      if (!room || leaving || lock > 0 || glide) return [];
+      if (!room || leaving || lock > 0 || glide || routines.sleeping) return [];
       const list = [], id = heldId(), type = heldType();
       // qo'ldagi narsa bilan ishlar: yaqin atrofdagi nuqtalardan keyin turadi
       const mine = (aid, label, run, rank = .55) => list.push({ id: aid, label, x: P.x + rank, z: P.z, radius: 1, run });
@@ -547,6 +551,12 @@ export default function createRoom(game) {
         const { type: k, at, pos, n } = s.sw;
         near(`sw-${k}`, SWITCH[k][room.pressed()[k] ? 1 : 0], at[0], at[1], .9, () => reach(toWorld(pos[0] + n[0] * .03, pos[1], pos[2] + n[1] * .03), () => { s.press(); audio.play('switch'); toggle(k); }, { stand: toWorld(at[0], 0, at[1]) }));
       }
+      if (room.id === 'bedroom') near('sleep', 'Uxlash', BED.stand[0], BED.stand[1], .9, () => routines.sleep());
+      const basin = flags().needWash && taps.find((w) => !w.tap.shower && !w.tap.tub);
+      if (basin) near('wash-hands', "Qo'l yuvish", basin.tap.at[0], basin.tap.at[1], .9, () => {
+        basin.set(true); audio.water(basin.tap.id, true, false);
+        reach(toWorld(basin.tap.from[0], basin.tap.from[1] - .12, basin.tap.from[2]), () => { basin.set(false); audio.water(basin.tap.id, false, false); flags().needWash = false; game.save(); game.host.toast("Qo'llaringiz top-toza bo'ldi"); }, { dur: 1.8, when: .8, stand: toWorld(basin.tap.at[0], 0, basin.tap.at[1]) });
+      });
       for (const [i, seat] of seats.entries()) near(`sit-${i}`, seat.label, seat.stand[0], seat.stand[1], .8, () => sitDown(seat));
       for (const [i, w] of taps.entries()) {
         const T = w.tap, label = T.shower ? (w.on ? "Dushni o'chirish" : 'Dushni yoqish') : T.tub ? (w.on ? 'Vanna suvini yopish' : 'Vannaga suv quyish') : (w.on ? "Jo'mrakni yopish" : "Jo'mrakni ochish");

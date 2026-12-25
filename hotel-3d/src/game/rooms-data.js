@@ -18,7 +18,7 @@ export const SEATS = {
     { label: "Bar stuliga o'tirish", hip: [1.32, -2.43], top: .72, yaw: Math.PI / 2, stand: [.8, -2.43] },
   ],
   bath: [
-    { label: "Unitazga o'tirish", hip: [-.35, -3.42], top: .43, yaw: 0, stand: [-.35, -2.82], toilet: true },
+    { label: 'Hojatxonadan foydalanish', hip: [-.35, -3.42], top: .43, yaw: 0, stand: [-.35, -2.82], toilet: true },
     { label: "Kursiga o'tirish", hip: [-1.8, -1.38], top: .48, yaw: Math.PI / 2, stand: [-1.28, -1.38] },
   ],
 };
