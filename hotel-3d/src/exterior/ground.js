@@ -151,12 +151,14 @@ function signals(L) {
 }
 
 /** tekis suv aksi: sahnaning 1-qatlami oynalangan kameradan past o'lchamli nishonga chiziladi */
-function lakeMirror(height) {
+function lakeMirror(height, box) {
+  const fr = new THREE.Frustum(), pm = new THREE.Matrix4();
   const target = new THREE.WebGLRenderTarget(PHONE ? 320 : 640, PHONE ? 180 : 360, { type: THREE.HalfFloatType });
   const matrix = new THREE.Matrix4(), cam = new THREE.PerspectiveCamera(), plane = new THREE.Plane(), clip = new THREE.Vector4(), q = new THREE.Vector4();
   const N = new THREE.Vector3(0, 1, 0), at = new THREE.Vector3(0, height, 0), eye = new THREE.Vector3(), view = new THREE.Vector3(), look = new THREE.Vector3(), tgt = new THREE.Vector3(), rot = new THREE.Matrix4(), size = new THREE.Vector2();
   function render(renderer, scene, camera) {
     if (camera === cam || camera.userData.mirrorK) return;
+    if (!fr.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)).intersectsBox(box)) return; // hovuz ko'rinmasa chizilmaydi
     eye.setFromMatrixPosition(camera.matrixWorld); at.set(eye.x, height, eye.z); if (eye.y <= height) return;
     view.subVectors(at, eye).reflect(N).negate().add(at);
     rot.extractRotation(camera.matrixWorld); look.set(0, 0, -1).applyMatrix4(rot).add(eye); tgt.subVectors(at, look).reflect(N).negate().add(at);
@@ -165,7 +167,7 @@ function lakeMirror(height) {
     // suv ostidagi narsalar aksga tushmasin (qiya kesish tekisligi)
     plane.setFromNormalAndCoplanarPoint(N, at).applyMatrix4(cam.matrixWorldInverse); clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
     const e = cam.projectionMatrix.elements; q.set((Math.sign(clip.x) + e[8]) / e[0], (Math.sign(clip.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); clip.multiplyScalar(2 / clip.dot(q)); e[2] = clip.x; e[6] = clip.y; e[10] = clip.z + 1; e[14] = clip.w;
-    cam.layers.set(1); renderer.getDrawingBufferSize(size); cam.userData.mirrorK = target.height / Math.max(1, size.y);
+    cam.layers.set(1); if (eye.y < 30) cam.layers.enable(2); renderer.getDrawingBufferSize(size); cam.userData.mirrorK = target.height / Math.max(1, size.y);
     const rt = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate, ac = renderer.autoClear;
     renderer.shadowMap.autoUpdate = false; renderer.autoClear = true; renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, cam);
     renderer.setRenderTarget(rt); renderer.shadowMap.autoUpdate = auto; renderer.autoClear = ac;
@@ -197,7 +199,8 @@ export function buildGround(L, noise, waterN) {
   // ---- suv ----
   const ls = new THREE.Shape(); for (let i = 0; i <= 160; i++) { const [x, z] = lakePt(i / 160 * TAU, .05); i ? ls.lineTo(x, -z) : ls.moveTo(x, -z); }
   const lg = new THREE.ShapeGeometry(ls); lg.rotateX(-Math.PI / 2); lg.translate(0, -.35, 0);
-  const refl = lakeMirror(-.35);
+  lg.computeBoundingBox();
+  const refl = lakeMirror(-.35, lg.boundingBox);
   const water = new THREE.Mesh(lg, new THREE.ShaderMaterial({ depthWrite: false, transparent: true, uniforms: { uW: { value: waterN }, uT: uniforms.uT, uE: uniforms.uE, uR: { value: refl.target.texture }, uM: { value: refl.matrix } },
     vertexShader: `uniform mat4 uM; varying vec3 vP; varying vec4 vR; void main(){ vP=position; vR=uM*vec4(position,1.); gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`,
     fragmentShader: `uniform sampler2D uW,uR; uniform float uT; varying vec3 vP; varying vec4 vR; ${SKY_GLSL} ${emiGLSL}

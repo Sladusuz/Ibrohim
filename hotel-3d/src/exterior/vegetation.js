@@ -36,7 +36,7 @@ const SPECIES = {
   'grass-c': { kind: 'small', near: 40, wind: .06 },
 };
 export const VEG_IDS = Object.keys(SPECIES).map((s) => `veg-${s}`);
-const ELEV = [.12, .52, 1.0], AZ = 8;
+const ELEV = [.12, .52, 1.0, 1.47], AZ = 8;   // oxirgi qator - tepadan qaralganda
 // shomgi ko'k yorug'lik barglarni kulrang qilib yubormasligi uchun
 const GREEN = { 'archa-column': [1.12, 1.25, .92], 'archa-thuja': [1.15, 1.25, .9], 'archa-tog': [1.15, 1.25, .95], 'spruce-a': [1.1, 1.22, .9], 'fir-b': [.95, 1.08, .8], pine: [1.15, 1.22, .85], chinar: [1.25, 1.35, .75], linden: [1.2, 1.35, .75], elm: [1.2, 1.3, .75], 'tree-lite': [1.15, 1.3, .75], birch: [1.25, 1.35, .7], willow: [1.25, 1.35, .7], 'laurel-tree': [1.15, 1.25, .85], 'bush-round': [1.15, 1.25, .85], 'bush-laurel': [1.1, 1.2, .85], 'archa-shrub-a': [1.15, 1.25, .9], 'archa-shrub-b': [1.15, 1.25, .9], 'archa-shrub-c': [1.15, 1.25, .9], 'grass-a': [1.1, 1.2, .85], 'grass-c': [1.1, 1.2, .85], 'spruce-blue': [1.0, 1.1, 1.05] };
 
@@ -166,35 +166,39 @@ function bake(renderer, m, kind) {
   return { tex: rt.texture, Wm, Hm };
 }
 
-function impostorMaterial(im, key) {
+function impostorMaterial(im) {
   const mat = new THREE.MeshStandardMaterial({ map: im.tex, alphaTest: .42, alphaToCoverage: true, roughness: .9, metalness: 0 });
-  return patch(mat, {
-    fade: 'inv', mipBoost: true, emiK: 1, envK: 1, key: 'imp' + key,
+  // o'lchamlar uniform: barcha turlar bitta shader dasturini ishlatadi
+  const u = { uImH: { value: im.H }, uImW: { value: im.Wm }, uImHm: { value: im.Hm } };
+  patch(mat, {
+    fade: 'inv', mipBoost: true, emiK: 1, envK: .65, key: 'imp',
     vertex: (v, head) => {
-      head.push('varying vec2 vImpQ;');
+      head.push('varying vec2 vImpQ; uniform float uImH, uImW, uImHm;');
       return v.replace('vExtW = (modelMatrix * w).xyz; }', `vExtW = (modelMatrix * w).xyz; }
       { vec3 base = instanceMatrix[3].xyz; float sc = length(instanceMatrix[1].xyz); float wd = length(instanceMatrix[0].xyz);
-        vec3 ctr = base + vec3(0., ${(im.H / 2).toFixed(3)}*sc, 0.);
+        vec3 ctr = base + vec3(0., uImH*.5*sc, 0.);
         vec3 tc = cameraPosition - ctr; float dist = length(tc); tc /= dist;
-        float el = asin(clamp(tc.y,-1.,1.)); float row = el < ${((ELEV[0] + ELEV[1]) / 2).toFixed(3)} ? 0. : el < ${((ELEV[1] + ELEV[2]) / 2).toFixed(3)} ? 1. : 2.;
+        float el = asin(clamp(tc.y,-1.,1.)); float row = el < ${((ELEV[0] + ELEV[1]) / 2).toFixed(3)} ? 0. : el < ${((ELEV[1] + ELEV[2]) / 2).toFixed(3)} ? 1. : el < ${((ELEV[2] + ELEV[3]) / 2).toFixed(3)} ? 2. : 3.;
         float az = atan(tc.x, tc.z) - atan(instanceMatrix[2].x, instanceMatrix[2].z);
         float col = mod(floor(az/6.2831853*${AZ}. + .5), ${AZ}.);
         vec3 rt_ = normalize(cross(vec3(0.,1.,0.), tc) + vec3(1e-5,0.,0.)); vec3 up_ = cross(tc, rt_);
-        vec3 wp = ctr + rt_*position.x*${im.Wm.toFixed(3)}*wd + up_*position.y*${im.Hm.toFixed(3)}*sc;
+        vec3 wp = ctr + rt_*position.x*uImW*wd + up_*position.y*uImHm*sc;
         // yerga kirib qolmasligi uchun kamera tomon suramiz (ekrandagi o'rni o'zgarmaydi)
-        float pull = min(.5, ${(im.Wm * .45).toFixed(3)}*sc/dist);
+        float pull = min(.5, uImW*.45*sc/dist);
         wp = cameraPosition + (wp - cameraPosition)*(1. - pull);
         vImpQ = position.xy;
         #ifdef USE_MAP
           vMapUv = vec2((col + uv.x)/${AZ}., (row + uv.y)/${ELEV.length}.);
         #endif
-        mvPosition = viewMatrix * vec4(wp,1.); gl_Position = projectionMatrix * mvPosition; vExtW = base + vec3(0., (position.y+.5)*${im.H.toFixed(3)}*sc, 0.); }`);
+        mvPosition = viewMatrix * vec4(wp,1.); gl_Position = projectionMatrix * mvPosition; vExtW = base + vec3(0., (position.y+.5)*uImH*sc, 0.); }`);
     },
     fragment: (f, head) => {
       head.push('varying vec2 vImpQ;');
       return f.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vec3(vImpQ.x*2.1, vImpQ.y*1.7+.2, .72)); vec3 nonPerturbedNormal = normal;');
     },
   });
+  const hook = mat.onBeforeCompile; mat.onBeforeCompile = (sh) => { hook(sh); Object.assign(sh.uniforms, u); };
+  return mat;
 }
 
 // ---------- tizim ----------
@@ -213,14 +217,14 @@ export function buildVegetation(renderer, L) {
     const near = m.parts.map((p) => {
       const g = new THREE.BufferGeometry(); g.index = p.geometry.index; for (const k of Object.keys(p.geometry.attributes)) g.setAttribute(k, p.geometry.attributes[k]); g.setAttribute('aFade', nearF);
       const mat = patch(new THREE.MeshStandardMaterial({ map: p.map, color: p.color, vertexColors: true, alphaTest: p.alphaTest, alphaToCoverage: p.alphaTest > 0, side: p.leaf ? THREE.DoubleSide : THREE.FrontSide, roughness: .88, metalness: 0 }),
-        { foliage: p.leaf, fade: 'in', wind: cfg.wind ? [cfg.wind, +m.H.toFixed(2)] : null, key: 'veg' });
+        { foliage: p.leaf, fade: 'in', wind: cfg.wind ? [cfg.wind, +m.H.toFixed(2)] : null, key: 'veg', envK: .6 });
       const im = new THREE.InstancedMesh(g, mat, n); im.instanceMatrix = nearM; im.count = 0; im.frustumCulled = false; group.add(im); return im;
     });
     let far = null;
     try {
       const atlas = bake(renderer, m, cfg.kind); atlas.H = m.H;
       const g = new THREE.PlaneGeometry(1, 1); g.setAttribute('aFade', farF);
-      far = new THREE.InstancedMesh(g, impostorMaterial(atlas, sp), n); far.instanceMatrix = farM; far.count = 0; far.frustumCulled = false; group.add(far);
+      far = new THREE.InstancedMesh(g, impostorMaterial(atlas), n); far.instanceMatrix = farM; far.count = 0; far.frustumCulled = false; group.add(far);
     } catch (e) { console.warn('impostor chizilmadi:', sp, e); }
     kinds[sp] = { cfg, m, list, mats, near, far, nearM, nearF, farM, farF };
   }
@@ -258,8 +262,8 @@ export function buildVegetation(renderer, L) {
       info.near += nn; info.far += nf; info.tris += nn * m.tris;
     }
     // uchburchak byudjeti
-    if (info.tris > 850000 && budgetK > .45) { budgetK *= Math.max(.7, Math.sqrt(850000 / info.tris)); update(camera, true); }
-    else if (info.tris < 450000 && budgetK < 1) budgetK = Math.min(1, budgetK * 1.12);
+    if (info.tris > 700000 && budgetK > .45) { budgetK *= Math.max(.7, Math.sqrt(700000 / info.tris)); update(camera, true); }
+    else if (info.tris < 400000 && budgetK < 1) budgetK = Math.min(1, budgetK * 1.12);
   }
   return { group, update, info, plants, kinds };
 }

@@ -1668,6 +1668,7 @@ class Room:
         islands = _glb_islands(J, bin_)
         den = _Denoiser(oidn)
         meta_at = {}
+        lit = {}      # denoised lamp light per atlas (only used when self.bevel_light_aware)
         rng = np.random.RandomState(0)
         for o in atlases:
             name = o.name
@@ -1679,10 +1680,12 @@ class Room:
             L_, N_, T_ = [F[len(a)](den(R[len(a)](a))) for a in (L_, N_, T_)]
             n, t = N_ @ lum, T_ @ lum
             a, b = np.percentile(n, 99.7) + 1e-6, np.percentile(t, 99.7) + 1e-6
+            lit[name] = L_
             r1 = _save_lm(L_, f'{self.out}/lm_{name}_lamp.webp', rng)
             r2 = _save_lm(np.dstack([n / a, t / b, 0 * n]), f'{self.out}/lm_{name}_nt.webp', rng)
             meta_at[name] = dict(lamp=f'lm_{name}_lamp.webp', nt=f'lm_{name}_nt.webp', k=[r1, float(a) * r2, float(b) * r2])
-        _bevel_fix(J, bin_, {o.name: sizes[o.name][0] for o in atlases}, os.path.join(self.out, 'room.glb'))
+        _bevel_fix(J, bin_, {o.name: sizes[o.name][0] for o in atlases}, os.path.join(self.out, 'room.glb'),
+                   light=lit if getattr(self, 'bevel_light_aware', False) else None)
         log('atlases packed, room.glb', os.path.getsize(os.path.join(self.out, 'room.glb')) // 1024, 'KB')
         # environment probes
         self._state('lamp')
@@ -1928,8 +1931,10 @@ def _save_lm(a, path, rng):
     return r
 
 
-def _bevel_fix(J, B, sizes, out):
-    """Lightmap islands that came out very thin (bevel strips) sample the light of the nearest large face instead."""
+def _bevel_fix(J, B, sizes, out, light=None):
+    """Lightmap islands that came out very thin (bevel strips) sample the light of the nearest large face instead.
+    light (opt-in, L.bevel_light_aware = True): {atlas: lamp light}; large faces that baked black (hidden back / under sides)
+    are then never used as the source, and faces with a matching normal are preferred more strongly."""
     from scipy.spatial import cKDTree
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
@@ -1978,18 +1983,31 @@ def _bevel_fix(J, B, sizes, out):
         FN = np.cross(pos[T[:, 1]] - pos[T[:, 0]], pos[T[:, 2]] - pos[T[:, 0]])
         FN /= np.linalg.norm(FN, axis=1, keepdims=True) + 1e-12
         big = T[~sm]
+        bfn = FN[~sm]
+        wn_ = .02
+        if light is not None and nd['name'] in light:
+            im = light[nd['name']]
+            n_ = len(im)
+            bc = np.array([[1 / 3, 1 / 3, 1 / 3], [.6, .2, .2], [.2, .6, .2], [.2, .2, .6]])
+            q = np.einsum('kj,tjc->tkc', bc, uv[big])
+            x = np.clip((q[..., 0] * n_).astype(int), 0, n_ - 1)
+            y = np.clip(((1 - q[..., 1]) * n_).astype(int), 0, n_ - 1)
+            v = np.median(im[y, x] @ np.array([.2126, .7152, .0722]), axis=1)
+            keep = v > max(.004, .1 * float(np.median(v[v > 0])) if (v > 0).any() else 0)
+            if keep.any():
+                big, bfn, wn_ = big[keep], bfn[keep], .25
         bp = pos[big].reshape(-1, 3)
         bu = uv[big]
         cu = bu.mean(1, keepdims=True)
         dv = cu - bu
         ln = np.linalg.norm(dv, axis=2, keepdims=True) + 1e-9
         bu = (bu + dv * np.minimum(.6, 2.5 / S_ / ln)).reshape(-1, 2)
-        bn = np.repeat(FN[~sm], 3, 0)
+        bn = np.repeat(bfn, 3, 0)
         S = np.where(sm)[0]
         cen = pos[T[S]].mean(1)
         kk = min(24, len(bp))
         D, I = cKDTree(bp).query(cen, k=kk)
-        score = D + .02 * (1 - np.einsum('ij,ikj->ik', FN[S], bn[I]))
+        score = D + wn_ * (1 - np.einsum('ij,ikj->ik', FN[S], bn[I]))
         best = np.argmin(score, 1)
         good = D[np.arange(len(S)), best] < .3
         tgt = bu[I[np.arange(len(S)), best]]

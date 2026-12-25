@@ -130,20 +130,21 @@ export function buildEntrance() {
   }
   // ---------- foye ----------
   { const lights = [[-7, 5.2, 37.5, 1.0, 3.2], [7, 5.2, 37.5, 1.0, 3.2], [0, 5.3, 39, 1.25, 4], [-11, 5.2, 41, .55, 2.5], [11, 5.2, 41, .55, 2.5], [0, 2.2, 34.4, .8, 2.2]];
-    const inMat = (map, color, key) => patch(new THREE.MeshBasicMaterial({ map, color, vertexColors: true }), { key: 'lobby' + key });
+    const baskets = new Map(); // tekstura -> geometriyalar
+    const lob = (list, map, color) => { const c = new THREE.Color(color); for (let g of list) { const a = g.attributes.color; for (let i = 0; i < a.count; i++) a.setXYZ(i, a.getX(i) * c.r, a.getY(i) * c.g, a.getZ(i) * c.b); for (const n of Object.keys(g.attributes)) if (!['position', 'uv', 'color'].includes(n)) g.deleteAttribute(n); if (g.index) g = g.toNonIndexed(); if (!baskets.has(map)) baskets.set(map, []); baskets.get(map).push(g); } };
     const zb = 33, zf = 43.2, w = 27, d = zf - zb;
-    add([baked(plane(w, d, 1.5, -Math.PI / 2, 0, 0, .31, zb + d / 2, 2.6), lights, .25)], inMat(tex('marble_c'), 0xd8cbb8, 'floor'));
-    add([baked(plane(w, d, 1, Math.PI / 2, 0, 0, 6.25, zb + d / 2, 3), lights, .34)], inMat(null, 0xb8a892, 'ceil'));
-    add([baked(plane(w, 6, 2, 0, 0, 0, 3.3, zb, 2.4), lights, .14), baked(plane(d, 6, 1.5, 0, Math.PI / 2, -w / 2, 3.3, zb + d / 2, 2.4), lights, .2), baked(plane(d, 6, 1.5, 0, -Math.PI / 2, w / 2, 3.3, zb + d / 2, 2.4), lights, .2)], inMat(tex('wood_c'), 0xc59a72, 'wall'));
+    lob([baked(plane(w, d, 1.5, -Math.PI / 2, 0, 0, .31, zb + d / 2, 2.6), lights, .25)], tex('marble_c'), 0xd8cbb8);
+    lob([baked(plane(w, d, 1, Math.PI / 2, 0, 0, 6.25, zb + d / 2, 3), lights, .34)], null, 0xb8a892);
+    lob([baked(plane(w, 6, 2, 0, 0, 0, 3.3, zb, 2.4), lights, .14), baked(plane(d, 6, 1.5, 0, Math.PI / 2, -w / 2, 3.3, zb + d / 2, 2.4), lights, .2), baked(plane(d, 6, 1.5, 0, -Math.PI / 2, w / 2, 3.3, zb + d / 2, 2.4), lights, .2)], tex('wood_c'), 0xc59a72);
     // yog'och reykalar, yoritilgan panel, qabulxona
     const slats = []; for (let x = -12.8; x <= 12.8; x += .42) { if (Math.abs(x) < 4.2) continue; slats.push(baked(box(.16, 5.9, .12, x, 3.25, zb + .1, 2), lights, .16)); }
-    add(slats, inMat(tex('wood_c'), 0xa9805c, 'slat'));
-    add([baked(plane(8, 5.2, 2, 0, 0, 0, 3.3, zb + .06, 3.2), lights, .9)], inMat(tex('marble_c'), 0xffe2bd, 'onyx'));
+    lob(slats, tex('wood_c'), 0xa9805c);
+    lob([baked(plane(8, 5.2, 2, 0, 0, 0, 3.3, zb + .06, 3.2), lights, .9)], tex('marble_c'), 0xffe2bd);
     // ---------- qabulxona: marmar old devor, tik yog'och qirralar, tosh stol usti, monitorlar ----------
     const DC = 32.3, arcG = (r, h, y, a0 = .62, seg = 48) => new THREE.CylinderGeometry(r, r, h, seg, 6, true, -a0, a0 * 2).translate(0, y, DC);
-    add([baked(arcG(3.6, 1.06, .84), lights, .34)], inMat(tex('marble_c'), 0xd9c9b0, 'desk'));
+    lob([baked(arcG(3.6, 1.06, .84), lights, .34)], tex('marble_c'), 0xd9c9b0);
     const flutes = []; for (let a = -.6; a <= .601; a += .0285) flutes.push(baked(new THREE.CylinderGeometry(.036, .036, .74, 6, 4, true, -Math.PI / 2, Math.PI).rotateY(a).translate(Math.sin(a) * 3.62, .9, DC + Math.cos(a) * 3.62), lights, .2));
-    add(flutes, inMat(tex('wood_c'), 0x9a6c46, 'flute'));
+    lob(flutes, tex('wood_c'), 0x9a6c46);
     G.polished.push(new THREE.RingGeometry(3.22, 3.8, 56, 1, -Math.PI / 2 - .65, 1.3).rotateX(-Math.PI / 2).translate(0, 1.41, DC), arcG(3.8, .06, 1.38, .65));
     G.brass.push(arcG(3.625, .035, 1.29), arcG(3.625, .035, .49), arcG(3.64, .12, .37));
     G.light.push(arcG(3.66, .025, 1.33, .61), arcG(3.67, .025, .44, .61));
@@ -154,7 +155,7 @@ export function buildEntrance() {
       const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
       const m = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 1.12), patch(new THREE.MeshBasicMaterial({ map: t, transparent: true, alphaTest: .2 }), { key: 'lobbyname' })); m.position.set(0, 3.9, zb + .09); g.add(m); }
     for (const x of [-8.6, 8.6]) G.brass.push(cylinder(.4, .4, .16, x, .3, 40.2), cylinder(.4, .4, .16, x, 6.08, 40.2));
-    add([-8.6, 8.6].map((x) => baked(cylinder(.34, .34, 5.95, x, .3, 40.2, 24), lights, .24)), inMat(tex('marble_c'), 0xe8dccb, 'col'));
+    lob([-8.6, 8.6].map((x) => baked(cylinder(.34, .34, 5.95, x, .3, 40.2, 24), lights, .24)), tex('marble_c'), 0xe8dccb);
     // qandil: halqalar va billur donalari
     const bead = new THREE.OctahedronGeometry(.045, 0), beads = [];
     for (const [r, y, n] of [[1.7, 5.0, 46], [1.15, 4.55, 34], [.62, 4.12, 22]]) { G.brass.push(new THREE.TorusGeometry(r, .03, 8, 48).rotateX(Math.PI / 2).translate(0, y, 39), cylinder(.008, .008, 6.2 - y, r, y, 39, 5), cylinder(.008, .008, 6.2 - y, -r, y, 39, 5)); for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; for (let k = 0; k < 4; k++) beads.push([Math.cos(a) * r, y - .08 - k * .11 - (i % 2) * .06, 39 + Math.sin(a) * r, 1 - k * .16]); } }
@@ -167,10 +168,11 @@ export function buildEntrance() {
       c.strokeStyle = 'rgba(222,190,130,.35)'; for (let x = 66; x < 460; x += 38) for (let y = 66; y < 330; y += 38) { c.beginPath(); c.moveTo(x, y - 14); c.lineTo(x + 14, y); c.lineTo(x, y + 14); c.lineTo(x - 14, y); c.closePath(); c.stroke(); }
       const R = rng(12); for (let i = 0; i < 9000; i++) { c.fillStyle = `rgba(${R() < .5 ? '0,0,0' : '255,230,200'},.07)`; c.fillRect(R() * 512, R() * 384, 2, 2); }
       const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-      add([-7.4, 7.4].map((x) => { const q = new THREE.PlaneGeometry(5.4, 4, 16, 12).rotateX(-Math.PI / 2).translate(x, .322, 39.8); return baked(q, lights, .3); }), inMat(t, 0xffffff, 'rug')); }
-    const by = new Map();
+      lob([-7.4, 7.4].map((x) => { const q = new THREE.PlaneGeometry(5.4, 4, 16, 12).rotateX(-Math.PI / 2).translate(x, .322, 39.8); return baked(q, lights, .3); }), t, 0xffffff); }
+    const by = new Map(), parts = new Map();
     const put = (id, x, z, ry, y = .31, sc = 1, amb = .38) => {
-      for (const p of modelProps(id)) {
+      if (!parts.has(id)) parts.set(id, modelProps(id));
+      for (const p of parts.get(id)) {
         const q = p.geometry.clone().applyMatrix4(new THREE.Matrix4().makeRotationY(ry).scale(new V3(sc, sc, sc)).setPosition(x, y, z));
         for (const n of Object.keys(q.attributes)) if (!['position', 'normal', 'uv'].includes(n)) q.deleteAttribute(n);
         const m = p.material; if (!by.has(m)) by.set(m, []); by.get(m).push(baked(q, lights, amb));
@@ -184,7 +186,8 @@ export function buildEntrance() {
     for (const [x, z] of [[-11.4, 41.6], [11.4, 41.6], [-4.6, 34.6], [4.6, 34.6]]) { G.brass.push(cylinder(.34, .46, .62, x, .3, z, 20)); put('veg-laurel-tree', x, z, x, .7, .82, .42); }
     for (const [m, geos] of by) add(geos, patch(new THREE.MeshBasicMaterial({ map: m.map, color: m.map ? 0xffffff : m.color, vertexColors: true, alphaTest: m.alphaTest, side: m.side }), { key: 'lobbyprop' + (m.alphaTest ? 'a' : '') }));
     // old oynadan ko'rinadigan yon galereyalardagi rasmlar
-    for (const x of [-10.5, -6.2, 6.2, 10.5]) { G.brass.push(box(1.7, 2.2, .06, x, 3.2, zb + .2)); add([baked(plane(1.54, 2.04, 3, 0, 0, x, 3.2, zb + .24, 1.6), lights, .5)], inMat(tex('marble_c'), [0x7d8fa6, 0xb98a62, 0x8aa08c, 0xa8767a][(x + 11) / 5.5 & 3], 'art' + x)); }
+    for (const x of [-10.5, -6.2, 6.2, 10.5]) { G.brass.push(box(1.7, 2.2, .06, x, 3.2, zb + .2)); lob([baked(plane(1.54, 2.04, 3, 0, 0, x, 3.2, zb + .24, 1.6), lights, .5)], tex('marble_c'), [0x7d8fa6, 0xb98a62, 0x8aa08c, 0xa8767a][(x + 11) / 5.5 & 3]); }
+    for (const [map, geos] of baskets) add(geos, patch(new THREE.MeshBasicMaterial({ map, vertexColors: true }), { key: 'lobby' + (map ? 'm' : '') }));
   }
   add(G.stone, stone); add(G.granite, granite); add(G.polished, polished); add(G.bronze, bronze); add(G.brass, brass); add(G.dark, darkMetal); add(G.soffit, soffit);
   add(G.light, lightM); add(G.strip, stripM); add(G.pane, paneM, 3);

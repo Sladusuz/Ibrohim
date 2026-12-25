@@ -38,12 +38,13 @@ export function patch(mat, opts = {}) {
   const o = { emiK: 1, ...opts };
   if (uniforms.uEnv.value && 'envMapIntensity' in mat) { mat.envMap = uniforms.uEnv.value; mat.envMapIntensity = o.envK ?? 1; }
   mat.fog = false;
-  const key = ['ext', o.foliage ? 'f' : '', o.wind ? 'w' + o.wind.join(',') : '', o.fade ? 'd' + o.fade : '', o.mipBoost ? 'm' : '', o.vpbr ? 'v' : '', o.emiK, o.key || ''].join('|');
+  const key = ['ext', o.foliage ? 'f' : '', o.wind ? 'w' : '', o.fade ? 'd' + o.fade : '', o.mipBoost ? 'm' : '', o.vpbr ? 'v' : '', o.emiK, o.key || ''].join('|');
   mat.customProgramCacheKey = () => key;
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uE = uniforms.uE; sh.uniforms.uT = uniforms.uT;
     let v = sh.vertexShader, f = sh.fragmentShader;
-    const vHead = ['varying vec3 vExtW; uniform float uT;'], fHead = ['varying vec3 vExtW; uniform float uT;', SKY_GLSL, emiGLSL];
+    if (o.wind) sh.uniforms.uWind = { value: new THREE.Vector2(...o.wind) };
+    const vHead = ['varying vec3 vExtW; uniform float uT;' + (o.wind ? ' uniform vec2 uWind;' : '')], fHead = ['varying vec3 vExtW; uniform float uT;', SKY_GLSL, emiGLSL];
     if (o.fade) {
       vHead.push('attribute float aFade; varying float vFade;');
       v = v.replace('#include <begin_vertex>', '#include <begin_vertex>\n vFade = aFade;');
@@ -52,13 +53,12 @@ export function patch(mat, opts = {}) {
       f = f.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n if (ign(gl_FragCoord.xy) ${o.fade === 'inv' ? '<' : '>='} vFade) discard;`);
     }
     if (o.wind) {
-      const [amp, h] = o.wind;
-      v = v.replace('#include <begin_vertex>', `#include <begin_vertex>
+            v = v.replace('#include <begin_vertex>', `#include <begin_vertex>
         { vec3 ip = vec3(0.);
           #ifdef USE_INSTANCING
             ip = instanceMatrix[3].xyz;
           #endif
-          float k = pow(clamp(position.y/${h.toFixed(2)},0.,1.2),2.)*${amp.toFixed(3)};
+          float k = pow(clamp(position.y/uWind.y,0.,1.2),2.)*uWind.x;
           float ph = ip.x*.31+ip.z*.17;
           transformed.x += (sin(uT*1.15+ph+position.y*.35)+.35*sin(uT*3.1+ph*2.+position.z*2.1))*k;
           transformed.z += (cos(uT*.93+ph*1.3+position.y*.3)*.6+.3*sin(uT*2.6+position.x*2.4))*k; }`);

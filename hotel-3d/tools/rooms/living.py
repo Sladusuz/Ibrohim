@@ -338,6 +338,7 @@ bulb = L.emit('bulb_warm', '3900K', 40, web=28)
 bulb.cycles.emission_sampling = 'NONE'
 crystal = L.glass('crystal', '#f4f8fa', opacity=.4, rough=.02)
 smoke = L.plain('crystal_smoke', '#2a2a30', rough=.04, metal=.9)
+bead = L.plain('crystal_bead', '#f4f8fc', rough=.03, metal=.72)      # small cut crystals: mirror-like sparkle
 
 
 def drop(c, r, mat):
@@ -407,25 +408,25 @@ for i in range(5):
     for k, (r, z) in enumerate(((.268, 2.343), (.21, 2.232), (.135, 2.228))):
         q = A(r + (.035 if k == 0 else 0), z)
         for n in range(2):
-            L.sphere((q[0], q[1], q[2] - .012 - n * .016), .0058, crystal, seg=8, group='probe')
-        drop((q[0], q[1], q[2] - .040), .0105 if k != 1 else .008, smoke if k != 2 else crystal)
+            L.sphere((q[0], q[1], q[2] - .012 - n * .016), .0062, bead, seg=8, group='probe')
+        drop((q[0], q[1], q[2] - .040), .0105 if k != 1 else .008, smoke if k != 2 else bead)
     # bead swag from the top crown to the arm cup
     p0, p1 = Vector(A(.115, 2.49)), Vector(A(.255, 2.352))
     for n in range(1, 9):
         t = n / 9
         q = p0.lerp(p1, t) - Vector((0, 0, .05 * math.sin(math.pi * t)))
-        L.sphere(tuple(q), .0052, crystal, seg=7, group='probe')
+        L.sphere(tuple(q), .0056, bead, seg=7, group='probe')
     for r0, z0, r1, z1, sag, nb in ((.262, 2.345, .06, 2.285, .06, 11), (.12, 2.515, .03, 2.61, .012, 6)):
         q0, q1 = Vector(A(r0, z0)), Vector(A(r1, z1))
         for n in range(1, nb):
             t = n / nb
             q = q0.lerp(q1, t) - Vector((0, 0, sag * math.sin(math.pi * t)))
-            L.sphere(tuple(q), .0048, crystal, seg=7, group='probe')
+            L.sphere(tuple(q), .0052, bead, seg=7, group='probe')
             if n == nb // 2:
-                drop((q[0], q[1], q[2] - .006), .0085, crystal)
+                drop((q[0], q[1], q[2] - .006), .0095, bead)
     am = a + math.radians(36)
     qm = (CX + .10 * math.cos(am), CY + .10 * math.sin(am), 2.285)
-    drop(qm, .012, smoke if i % 2 else crystal)
+    drop(qm, .012, smoke if i % 2 else bead)
     L.point_light((c[0], c[1], 2.455), 8.0, '4300K', radius=.02)
 
 # ================================================================ window wall

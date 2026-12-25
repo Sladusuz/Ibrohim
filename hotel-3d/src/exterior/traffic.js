@@ -257,7 +257,7 @@ export function buildTraffic(L) {
       if (!fr.intersectsSphere(sph)) continue;
       const d = sph.center.distanceTo(camera.position) * fk;
       if (d > 230) { farM.array.set(M.elements, nf * 16); farT.array.set([...c.col, c.on], nf * 4); if (types[c.k].t === 'taxi') farT.array.set([.9, .55, .02, c.on], nf * 4); nf++; info.tris += 36; continue; }
-      const l = d < 48 ? 0 : 1, set = sets[c.k][l], n = cnt[c.k][l]++;
+      const l = d < 32 ? 0 : 1, set = sets[c.k][l], n = cnt[c.k][l]++;
       set.mats.array.set(M.elements, n * 16); set.tint.array.set([...c.col, c.on], n * 4); set.roll.array[n] = c.tr ? (c.v * t / set.radius) % (Math.PI * 2) : 0; info.tris += set.tris;
     }
     init = false;

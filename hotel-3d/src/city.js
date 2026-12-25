@@ -99,9 +99,16 @@ export async function buildCity({ noise, waterN, renderer }) {
   for (let i = 0; i < 7000; i++) { const t = R() * TAU, r = 700 + R() ** .8 * 3100, k = R(); lamps.push([CX + Math.cos(t) * r, 3 + R() * 14 + (r > 2000 ? R() * 22 : 0), CZ + Math.sin(t) * r, ...(k < .72 ? [1, .6, .28] : k < .9 ? [1, .85, .65] : [.6, .8, 1]), .5 + R() * 1.0, false]); }
   const fxm = fx.mesh(fm), glm = glow.mesh(); g.add(fxm, glm);
   // ko'l suvida aks etadigan narsalar (1-qatlam)
-  for (const x of [fxm, glm, built?.group, g.children[0]]) x?.traverse((o) => o.layers.enable(1));
+  for (const x of [fxm, glm, g.children[0]]) x?.traverse((o) => o.layers.enable(1));
+  // birinchi halqa binolarining yengil nusxasi - faqat suv aksida ko'rinadi (1-qatlam)
+  { const pr = new Facades(); for (const l of lots) pr.box(l.x, l.z, l.w, l.d, 0, l.floors * 3.15 + 4.2, -l.t + Math.PI / 2, { style: 0, seed: l.x, lit: .45, cell: [2.8, 3.15], win: [.5, .55], wall: [.3, .24, .2], glow: [1, .7, .4], h: l.floors * 3.15 + 4.2 });
+    pr.box(MALL[0], MALL[1], 72, 100, 0, 15, 0, { style: 2, seed: 2, lit: .7, cell: [3.4, 5], win: [.86, .84], wall: [.3, .26, .22], glow: [1, .65, .35], h: 15 });
+    const m = pr.mesh(fm); m.layers.set(1); g.add(m); }
   // daraxtlardan faqat impostorlar (yengil) aks etadi - byudjet uchun
-  for (const k of Object.values(veg?.kinds || {})) k.far?.layers.enable(1);
+  for (const k of Object.values(veg?.kinds || {})) if (k.cfg.kind === 'tree') k.far?.layers.enable(2);   // 2-qatlam: faqat past kamerada aksga qo'shiladi
+  // shaderlarni yuklash paytida oldindan kompilyatsiya qilish (birinchi kadrda qotib qolmasin)
+  if (msg) msg.textContent = 'Shaderlar tayyorlanmoqda…';
+  try { const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), prev = renderer.getRenderTarget(); renderer.setRenderTarget(rt); const done = renderer.compileAsync(g, new THREE.PerspectiveCamera()); renderer.setRenderTarget(prev); await done; rt.dispose(); } catch (e) { console.warn('oldindan kompilyatsiya bajarilmadi', e); }
   const size = new THREE.Vector2(); let last = null;
   return {
     group: g, lamps, facade: fm, parts: { veg, cars, animals, people, layout: L },

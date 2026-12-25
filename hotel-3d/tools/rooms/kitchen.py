@@ -1181,6 +1181,23 @@ L.camera('Back', P(-3.6, -3.4, 1.55), P(.2, -.2, .9))
 L.camera('Back2', P(.1, -3.9 + 3.0, 1.55), P(-2.6, 1.2, .9))
 # BITTA probe: bir nechta probe bo'lsa lib atlaslarni 'shell_p0' deb nomlaydi, web esa ularni topa olmaydi (lightmap yo'qoladi)
 L.probe(P(-3.3, -3.9, 1.45), (-W / 2, 0, 0), (W / 2, D, H))
+# web'da sof metall lightmap ololmaydi (diffuz bake = qora -> shader env aksini ham o'chiradi): ular env probe bilan yoritiladi
+def _is_metal(m):
+    n = m.node_tree.nodes.get('Principled BSDF') if m and m.use_nodes else None
+    if n is None:
+        n = next((x for x in m.node_tree.nodes if x.type == 'BSDF_PRINCIPLED'), None) if m and m.use_nodes else None
+    return bool(n) and not n.inputs['Metallic'].is_linked and n.inputs['Metallic'].default_value >= .6
+
+
+for o in L._objs:
+    mats = [m for m in o.data.materials if m]
+    if o['bk'] in ('shell', 'furn', 'vertex') and mats and all(_is_metal(m) for m in mats):
+        o['bk'] = 'probe'
+    elif o['bk'] in ('shell', 'furn'):
+        lo, hi = L.bounds(o)
+        if max(hi - lo) < .34:      # mayda buyumlar (likopcha, ramka, quti): atlasda 1-2 teksel, env probe toza ko'rinadi
+            o['bk'] = 'probe'
+L.bevel_light_aware = True          # ingichka yuzalar qora (ko'rinmaydigan) tomondan yorug'lik olmasin
 if not L.args.preview:
     L.exposure = 1.3       # web: lampalarning to'g'ridan-to'g'ri aksi yo'q, preview'dan sal qorong'iroq chiqadi
 if os.environ.get('TRIS'):

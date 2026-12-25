@@ -934,8 +934,44 @@ for ob_ in cur:
 L.hotspot('curtain', P(1.75, 1.35, ZW - .28), (2.6, .2, 2.3))
 
 # ---------------------------------------------------------------- reading corner by the window
-L.prop('bed-chair', P(2.72, .0, 3.98), yaw=218, group='vertex', max_edge=.12)
-cushion(.40, .26, .12, (2.80, .43, 4.085), 16, 128, pil_g, seed=41)
+def armchair(cx, cz, yaw):
+    """Curved-back lounge chair: walnut legs, boucle seat and wrap-around back. yaw as in L.prop."""
+    boucle = L.pbr('boucle', 'acg_fabric_030', tile=.22, color='#d6cfc2', rough=.95, normal=1.3, size=512)
+    fx, fz = math.sin(math.radians(yaw)), math.cos(math.radians(yaw))       # front direction (scene x, z)
+
+    def at(u, y, w):
+        return (cx - fz * u + fx * w, y, cz + fx * u + fz * w)
+    for u in (-.25, .25):
+        for w in (-.23, .23):
+            rod(at(u * 1.08, 0, w * 1.1), at(u, .24, w), .019, walnut, group='furn', seg=12)
+    drop_bottom(L.soft_box(P(*at(0, .29, .01)), (.62, .60, .16), boucle, radius=.075, puff=.006, rot=(0, 0, yaw), res=.04, wrinkle=.001, name='chairseat'), .21)
+    L.soft_box(P(*at(0, .415, .05)), (.50, .48, .11), boucle, radius=.05, puff=.022, rot=(0, 0, yaw), res=.03, wrinkle=.002, name='chaircush')
+    # wrap-around back: superellipse section swept along an arc, rounded ends
+    span, n, m = math.radians(112), 34, 18
+    stations = [(-span - .10, .45), (-span - .06, .80)] + [(-span + 2 * span * i / n, 1.0) for i in range(n + 1)] + [(span + .06, .80), (span + .10, .45)]
+    verts, faces = [], []
+    for phi, k in stations:
+        t_ = min(1.0, abs(phi) / span)
+        top = .80 - .15 * t_ ** 2.2
+        mid, hh = (top + .25) / 2, (top - .25) / 2
+        for j in range(m):
+            t = 2 * math.pi * j / m
+            ct, st = math.cos(t), math.sin(t)
+            rr = .315 + .055 * k * math.copysign(abs(ct) ** .7, ct)
+            y = mid + hh * (.55 + .45 * k) * math.copysign(abs(st) ** .45, st)
+            verts.append(at(rr * math.sin(phi), y, -rr * math.cos(phi)))
+    S = len(stations)
+    for i in range(S - 1):
+        for j in range(m):
+            a_, b_ = i * m + j, i * m + (j + 1) % m
+            faces.append((a_, b_, b_ + m, a_ + m))
+    faces.append(tuple(range(m))[::-1])
+    faces.append(tuple(range((S - 1) * m, S * m)))
+    mesh(verts, faces, boucle, angle=60, name='chairback')
+    cushion(.40, .27, .12, at(0, .465, -.15), 14, math.degrees(math.atan2(-fz, fx)), pil_g, seed=41)
+
+
+armchair(2.72, 3.98, 218)
 # side table
 cyl(2.16, 0, 4.22, .16, .016, brass, group='furn', seg=40, bevel=.004)
 cyl(2.16, .016, 4.22, .018, .50, brass, group='furn', seg=16)
@@ -972,6 +1008,7 @@ L.camera('D_shelf', P(.95, 1.25, 3.55), P(-.2, 1.05, 3.12), lens=32)
 L.camera('D_bed', P(1.75, 1.45, 2.95), P(.35, .65, 1.65), lens=28)
 L.camera('D_ward', P(1.75, 1.45, 1.55), P(.85, 1.2, -.3), lens=24)
 L.camera('D_door', P(2.7, 1.3, .9), P(2.45, 1.0, -1.6), lens=24)
+L.camera('D_chair', P(1.55, 1.15, 2.95), P(2.72, .5, 3.98), lens=40)
 L.spot('Umumiy', P(2.27, 1.38, 3.38), P(2.27 - 2 * s40, 1.30, 3.38 - 2 * c40))     # photo view, stepped clear of the armchair
 L.spot('Karavot', P(2.72, 1.55, .62), P(.35, .70, 2.35))
 L.spot('Shkaf', P(2.62, 1.45, 2.05), P(.55, 1.22, -.35))
