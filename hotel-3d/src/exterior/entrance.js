@@ -151,7 +151,7 @@ export function buildEntrance() {
     for (const x of [-1.25, 1.25]) { const z = DC + 3.2; G.dark.push(box(.52, .32, .025, x, 1.66, z), box(.05, .1, .05, x, 1.47, z), box(.22, .012, .16, x, 1.43, z)); }
     for (const x of [-.25, .25]) G.brass.push(cylinder(.07, .05, .02, x * 8, 1.43, DC + 3.05, 12), cylinder(.008, .008, .28, x * 8, 1.44, DC + 3.05, 6)), G.light.push(cylinder(.09, .06, .07, x * 8, 1.7, DC + 3.05, 12));
     // orqa devorda mehmonxona nomi
-    { const cv = document.createElement('canvas'); cv.width = 512; cv.height = 160; const c = cv.getContext('2d'); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#6d4a1f'; c.font = '104px Marcellus, serif'; c.fillText(BRAND.name.toUpperCase().split('').join(' '), 256, 74); c.fillRect(150, 138, 212, 3);
+    { const cv = document.createElement('canvas'); cv.width = 512; cv.height = 160; const c = cv.getContext('2d'); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#6d4a1f'; c.font = '104px Marcellus, serif'; c.fillText(BRAND.name.toUpperCase().split('').join(' '), 256, 74, 500); c.fillRect(150, 138, 212, 3); // uzun nom sig'sin
       const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
       const m = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 1.12), patch(new THREE.MeshBasicMaterial({ map: t, transparent: true, alphaTest: .2 }), { key: 'lobbyname' })); m.position.set(0, 3.9, zb + .09); g.add(m); }
     for (const x of [-8.6, 8.6]) G.brass.push(cylinder(.4, .4, .16, x, .3, 40.2), cylinder(.4, .4, .16, x, 6.08, 40.2));

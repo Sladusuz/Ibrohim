@@ -111,7 +111,7 @@ export async function buildCity({ noise, waterN, renderer }) {
   try { const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), prev = renderer.getRenderTarget(); renderer.setRenderTarget(rt); const done = renderer.compileAsync(g, new THREE.PerspectiveCamera()); renderer.setRenderTarget(prev); await done; rt.dispose(); } catch (e) { console.warn('oldindan kompilyatsiya bajarilmadi', e); }
   const size = new THREE.Vector2(); let last = null;
   return {
-    group: g, lamps, facade: fm, parts: { veg, cars, animals, people, layout: L },
+    group: g, lamps, facade: fm, parts: { veg, cars, animals, people, props, layout: L },
     update(t, dt, camera) {
       uniforms.uT.value = t; fm.uniforms.uT.value = t; upd.forEach((f) => f(t));
       const d = last === null ? 0 : Math.min(.1, Math.max(0, dt || 0)); last = t;

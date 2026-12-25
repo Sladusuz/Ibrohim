@@ -222,7 +222,7 @@ export function buildTraffic(L) {
   glows.frustumCulled = false; glows.renderOrder = 4; group.add(glows);
   moving.forEach((c, i) => { for (let j = 0; j < 4; j++) gc.set(j < 2 ? [1.5, 1.36, 1.1] : [.9, .03, .02], (i * 4 + j) * 3); });
   // ---------- kirish oldidagi "premium" mashinalar ----------
-  const hero = [];
+  const hero = {}; // id -> Group
   for (const [id, x, z, ry, col] of [['suv-a-hi', -11, 52.2, Math.PI / 2, [.012, .013, .016]], ['sedan-a-hi', 9.6, 52.6, -Math.PI / 2, [.74, .75, .77]], ['sport-hi', -19.5, 53.2, Math.PI / 2 + .12, null]]) {
     if (!models.has(`veh-${id}`)) continue;
     try {
@@ -231,7 +231,7 @@ export function buildTraffic(L) {
       for (const p of b.textured) g.add(new THREE.Mesh(p.geometry, carTexMaterial(p, false, true)));
       if (b.glass) { const gm = new THREE.Mesh(b.glass, glassM); gm.renderOrder = 2; g.add(gm); }
       const sh = new THREE.Mesh(flatQuad(), shadowMaterial(shadowTexture('car'), .85)); sh.scale.set(b.size.x * 1.35, 1, b.size.z * 1.22); sh.position.y = .015; g.add(sh);
-      group.add(g); hero.push(g);
+      group.add(g); hero[id] = g;
     } catch (e) { console.warn('mashina tayyorlanmadi:', id, e); }
   }
   // ---------- yangilash ----------
@@ -246,13 +246,14 @@ export function buildTraffic(L) {
       const c = cars[i];
       if (c.tr) { c.tr.at(c.s + c.dir * c.v * t, c.off, o); c.x = o[0]; c.z = o[1]; c.ry = Math.atan2(o[2] * c.dir, o[3] * c.dir); }
       M.makeRotationY(c.ry).setPosition(c.x, 0, c.z);
+      if (c.hidden) { shadows.setMatrixAt(i, H.makeScale(0, 0, 0)); c.dirty = true; continue; }
       if (c.tr) {
         const s = Math.sin(c.ry), co = Math.cos(c.ry), sz = types[c.k].size, hl = sz.z / 2 + .02, hw = sz.x * .31;
         head.setMatrixAt(mi, H.copy(M).setPosition(c.x + s * hl, 0, c.z + co * hl)); tail.setMatrixAt(mi, H.copy(M).setPosition(c.x - s * hl, 0, c.z - co * hl));
         for (let j = 0; j < 4; j++) { const side = j % 2 ? 1 : -1, fwd = j < 2 ? 1 : -1, lx = side * hw, lz = fwd * hl, q = (mi * 4 + j) * 3; gp[q] = c.x + lx * co + lz * s; gp[q + 1] = j < 2 ? .68 : .82; gp[q + 2] = c.z - lx * s + lz * co; gd[q] = s * fwd; gd[q + 1] = 0; gd[q + 2] = co * fwd; }
         mi++;
       }
-      if (c.tr || init) { const sz = types[c.k].size; const S = M.clone().scale(new THREE.Vector3(sz.x * 1.32, 1, sz.z * 1.22)); S.elements[13] = .016; shadows.setMatrixAt(i, S); }
+      if (c.tr || init || c.dirty) { c.dirty = false; const sz = types[c.k].size; const S = M.clone().scale(new THREE.Vector3(sz.x * 1.32, 1, sz.z * 1.22)); S.elements[13] = .016; shadows.setMatrixAt(i, S); }
       sph.center.set(c.x, .9, c.z); sph.radius = types[c.k].size.z * .6;
       if (!fr.intersectsSphere(sph)) continue;
       const d = sph.center.distanceTo(camera.position) * fk;
@@ -268,5 +269,27 @@ export function buildTraffic(L) {
     head.count = tail.count = mi; gg.setDrawRange(0, mi * 4); shadows.count = cars.length;
     info.shown = cnt.reduce((a, b) => a + b[0] + b[1], nf);
   }
-  return { group, update, info, uH, cars };
+  /** alohida (instansiyasiz) mashina, masalan haydash uchun. id: 'sedan-a', 'sedan-a-hi', ... (veh-<id>.glb yuklangan bo'lishi kerak).
+   *  Qaytadi: { group (yuzi +z, g'ildiraklar y=0 da), size, radius (g'ildirak), setRoll(rad), setOn(chiroqlar va haydovchi silueti), dispose() } */
+  function makeCar(id, { color = [.74, .75, .77], driver } = {}) {
+    if (!models.has(`veh-${id}`)) return null;
+    const b = bakeCar(`veh-${id}`, { keepPaint: !!color, translucent: true, driver }); if (!b) return null;
+    const g = new THREE.Group(), rolls = [], own = [];
+    const tint = new THREE.InstancedBufferAttribute(new Float32Array([...(color || [1, 1, 1]), 0]), 4);
+    const add = (geo, mat) => {
+      const roll = new THREE.InstancedBufferAttribute(new Float32Array(1), 1); geo.setAttribute('aRoll', roll); geo.setAttribute('aTint', tint); rolls.push(roll);
+      const im = new THREE.InstancedMesh(geo, mat, 1); im.setMatrixAt(0, new THREE.Matrix4()); im.frustumCulled = false; g.add(im); own.push(geo); return im;
+    };
+    if (b.merged) add(b.merged, merged0);
+    const texm = b.textured.map((p) => { const m = carTexMaterial(p, true, false); add(p.geometry, m); return m; });
+    if (b.glass) { const gm = new THREE.Mesh(b.glass, glassM); gm.renderOrder = 2; g.add(gm); own.push(b.glass); }
+    const sh = new THREE.Mesh(flatQuad(), shadowMaterial(shadowTexture('car'), .85)); sh.scale.set(b.size.x * 1.35, 1, b.size.z * 1.22); sh.position.y = .015; g.add(sh);
+    return {
+      group: g, size: b.size, radius: b.radius,
+      setRoll(a) { for (const r of rolls) { r.array[0] = a; r.needsUpdate = true; } },
+      setOn(on) { tint.array[3] = on ? 1 : 0; tint.needsUpdate = true; },
+      dispose() { g.removeFromParent(); for (const x of own) x.dispose(); for (const m of texm) m.dispose(); sh.geometry.dispose(); sh.material.map.dispose(); sh.material.dispose(); },
+    };
+  }
+  return { group, update, info, uH, cars, hero, makeCar };
 }
