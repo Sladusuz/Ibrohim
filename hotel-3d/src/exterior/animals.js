@@ -1,5 +1,6 @@
 // Hayvonlar: yo'lakda yurayotgan itlar, mushuk, don cho'qiyotgan kaptarlar, ko'ldagi o'rdak va oqqushlar, osmondagi qushlar.
 import * as THREE from 'three';
+import { PHONE } from '../mobile.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { rng } from '../config.js';
 import { models, staticParts } from './assets.js';
@@ -9,7 +10,7 @@ import { Track } from './layout.js';
 export const ANIMAL_IDS = ['dog-shepherd', 'dog-shiba', 'dog-jackrussell', 'cat', 'pigeon', 'pigeon-rock', 'sparrow', 'seagulls', 'duck', 'duck-swim', 'swan-swim'].map((a) => `ani-${a}`);
 const TAU = Math.PI * 2;
 
-export function buildAnimals() {
+export function buildAnimals(L) {
   const R = rng(63), group = new THREE.Group(), list = [], mats = new Map(), shTex = shadowTexture();
   const shMat = shadowMaterial(shTex, .85), quad = flatQuad();
   // tint: patlari / juni rangi (bir xil hayvonlar "nusxa" bo'lib ko'rinmasin); atrofdagidan yorug' ko'rinmasin
@@ -44,19 +45,23 @@ export function buildAnimals() {
   const walker = (id, pts, speed, o = {}) => { const a = spawn(id, { clip: 'walk', shadow: o.shadow ?? 1, s: o.s ?? 1 }); if (!a) return; const tr = new Track(pts, true); a.play('walk', speed / (o.base ?? speed), 0); const out = [0, 0, 0, 0]; let s = (o.s0 ?? R()) * tr.length;
     a.step = (dt) => { s += dt * speed; tr.at(s, 0, out); a.root.position.set(out[0], o.y ?? 0, out[1]); a.root.rotation.y = Math.atan2(out[2], out[3]); }; a.step(0); };
   const lane = (x0, x1, z, w = 1.2) => [[x0, z], [(x0 + x1) / 2, z + .25], [x1, z], [x1 + Math.sign(x1 - x0), z + w / 2], [x1, z + w], [(x0 + x1) / 2, z + w - .3], [x0, z + w], [x0 - Math.sign(x1 - x0), z + w / 2]];
-  guard(() => walker('dog-shepherd', lane(4, 34, 69.2, 1.6), .5, { base: .41, s0: .1, shadow: 1.1 }));
-  guard(() => walker('dog-shepherd', lane(-44, -12, 84.2, 1.8), .46, { base: .41, s0: .6, shadow: 1.1, s: .92 }));
-  guard(() => walker('dog-shepherd', [[52, 193], [44, 197], [34, 200.5], [24, 201.8], [24, 203.4], [35, 202.6], [46, 199], [54, 195]], .44, { base: .41, s0: .2, shadow: 1.1 }));
-  guard(() => walker('cat', [[21, 79.6], [23.5, 80.4], [27, 79.2], [30, 80.5], [28, 82.2], [23, 82]], .32, { base: .35, shadow: .7, s0: 0 }));
-  guard(() => walker('cat', [[-9, 71.6], [-16, 72.2], [-24, 71.4], [-18, 70.7]], .3, { base: .35, shadow: .7 }));
-  guard(() => walker('duck', [[24.5, 194.6], [21, 196], [17, 196.4], [19, 197.6], [25, 196.4]], .22, { base: .3, shadow: .5, s0: .1 }));
+  // hovuz (favvora yonidagi eng keng joy) va uning qirg'og'i
+  const F = L.fountain, ca = Math.cos(F.a), sa = Math.sin(F.a), K = F.r;
+  const lake = (u, v) => [F.x + u * ca - v * sa, F.z + u * sa + v * ca];           // u - hovuz bo'ylab, v - ko'ndalang
+  /** (x,z) dan +-r ichidagi quruq joy */
+  const dry = (x, z) => !L.inWater(x, z) && !L.inBuilding(x, z) && L.roadNear(x, z).d > .6;
+  guard(() => walker('dog-shepherd', lane(8, 40, 58.6, 1.4), .5, { base: .41, s0: .1, shadow: 1.1 }));
+  guard(() => walker('dog-shepherd', lane(-46, -14, 58.8, 1.4), .46, { base: .41, s0: .6, shadow: 1.1, s: .92 }));
+  guard(() => walker('cat', [[36, 45.6], [40, 46.4], [44, 45.2], [42, 46.8], [38, 46.6]], .32, { base: .35, shadow: .7, s0: 0 }));
+  guard(() => walker('cat', [[-40, 45.6], [-46, 47.2], [-52, 46], [-44, 45]], .3, { base: .35, shadow: .7 }));
   // ---- o'tirgan / turgan ----
   const at = (x, z, tx, tz) => Math.atan2(tx - x, tz - z);
-  guard(() => { spawn('dog-shiba', { x: 19.6, z: 80.6, ry: at(19.6, 80.6, 26, 95), clip: 'idle_sit', shadow: .75 }); spawn('dog-shiba', { x: -7.6, z: 93.5, ry: at(-7.6, 93.5, -2, 100), clip: 'idle_stand', shadow: .75 }); });
-  guard(() => { still('dog-jackrussell', { x: 33.4, z: 80.2, ry: at(33.4, 80.2, 20, 86), shadow: .6 }); still('dog-jackrussell', { x: 39.5, z: 199.4, ry: at(39.5, 199.4, 55, 210), shadow: .6, s: 1.05 }); });
+  guard(() => { spawn('dog-shiba', { x: 29.6, z: 50.6, ry: at(29.6, 50.6, 36, 65), clip: 'idle_sit', shadow: .75 }); spawn('dog-shiba', { x: -37.6, z: 53.5, ry: at(-37.6, 53.5, -32, 70), clip: 'idle_stand', shadow: .75 }); });
+  guard(() => { still('dog-jackrussell', { x: 33.4, z: 52.2, ry: at(33.4, 52.2, 20, 66), shadow: .6 }); });
   // ---- kaptarlar: to'da-to'da ----
-  const pigeons = [];
-  for (const [cx, cz, r, n] of [[16.5, 80, 2.4, 8], [-4, 89, 2.4, 5], [41, 200.5, 2.0, 5], [-2, 56.5, 1.6, 2]]) {
+  const pigeons = [], flockAt = [[24, 47.5, 2.4, 7], [-24, 47.5, 2.4, 5], [-64, 20, 2.0, 5]];
+  for (const v of [1, -1]) { for (let k = K - 2; k < K + 40; k += 2) { const [x, z] = lake(6, v * k); if (dry(x, z) && dry(x + 2, z) && dry(x, z + 2)) { flockAt.push([x, z, 2.2, 6]); break; } } }
+  for (const [cx, cz, r, n] of flockAt) {
     for (let i = 0; i < n; i++) guard(() => {
       const rock = i % 5 === 3; const x = cx + (R() - .5) * r * 1.8, z = cz + (R() - .5) * r;
       if (rock) { still('pigeon-rock', { x, z, ry: R() * TAU, s: 1.15, shadow: .3 }); return; }
@@ -68,18 +73,16 @@ export function buildAnimals() {
       };
     });
   }
-  // oq kaptarlar: yerda yuradi (uchish klipli model "havoda osilib" qolmasin)
-  guard(() => { for (const [x, z] of [[13.2, 80.9], [-6.4, 87.4]]) { const a = spawn('pigeon', { x, z, ry: R() * TAU, s: 1.18, shadow: .34, clip: 'peck', tint: [3.2, 3.2, 3.3] }); if (!a) continue; a.far = 75; let t = R() * 3, st = 'peck'; a.step = (dt) => { if ((t -= dt) < 0) { st = st === 'peck' ? 'idle' : 'peck'; t = 1.5 + R() * 3; a.play(st); } }; } });
-  // ---- ko'l qushlari ----
-  const swim = (id, cx, cz, rx, rz, w, ph, s = 1) => guard(() => { const a = still(id, { s, shadow: 1.1 }); if (!a) return; let t = ph;
-    a.step = (dt) => { t += dt * w; const x = cx + Math.cos(t) * rx, z = cz + Math.sin(t) * rz; a.root.position.set(x, -.345 + Math.sin(t * 17 + ph) * .008, z); a.root.rotation.y = Math.atan2(-Math.sin(t) * rx * Math.sign(w), Math.cos(t) * rz * Math.sign(w)) + Math.sin(t * 9) * .08; }; a.step(0); });
-  for (let i = 0; i < 5; i++) swim('duck-swim', 27 - i * .8, 183.5 + (i % 2), 6.5 + i * .5, 2.4 + i * .25, .085, i * .55, 1.1 + (i % 3) * .06);
-  for (let i = 0; i < 4; i++) swim('duck-swim', -30, 178, 7 + i, 3 + i * .5, -.07, i * 1.3, 1.1);
-  swim('swan-swim', 36, 176, 5, 3, .055, 1.2, 1.15); swim('swan-swim', 36.6, 176.4, 5.6, 3.4, .055, .75, 1.05); swim('swan-swim', 8, 140, 12, 7, -.04, 2.4, 1.15);
+  // ---- ko'l qushlari (suv sathi y=.07) ----
+  const swim = (id, u, rx, rz, w, ph, s = 1) => guard(() => { const a = still(id, { s, shadow: 1.1 }); if (!a) return; let t = ph;
+    a.step = (dt) => { t += dt * w; const [x, z] = lake(u + Math.cos(t) * rx, Math.sin(t) * rz), [x2, z2] = lake(u + Math.cos(t + .02 * Math.sign(w)) * rx, Math.sin(t + .02 * Math.sign(w)) * rz); if (!L.inWater(x, z)) return; a.root.position.set(x, .075 + Math.sin(t * 17 + ph) * .008, z); a.root.rotation.y = Math.atan2(x2 - x, z2 - z) + Math.sin(t * 9) * .08; }; a.step(0); });
+  for (let i = 0; i < 5; i++) swim('duck-swim', K * .5 - i * .8, 6.5 + i * .5, 2.4 + i * .25, .085, i * .55, 1.1 + (i % 3) * .06);
+  for (let i = 0; i < 4; i++) swim('duck-swim', -K * .7, 7 + i, 3 + i * .5, -.07, i * 1.3, 1.1);
+  swim('swan-swim', K * .2, 5, 8, .055, 1.2, 1.15); swim('swan-swim', K * .22, 5.6, 8.4, .055, .75, 1.05); swim('swan-swim', -K * .3, 12, 7, -.04, 2.4, 1.15);
   // ---- osmondagi qushlar ----
-  for (const [x, y, z, s, w] of [[-4, 24, 160, 1.0, .08], [26, 17, 150, .85, -.11], [-60, 62, 60, 1.15, .05]]) guard(() => { const a = spawn('seagulls', { x, y, z, s, clip: 'fly' }); if (!a) return; let t = R() * TAU; a.r = 9 * s; a.far = 700;
+  for (const [x, y, z, s, w] of [[F.x, 24, F.z, 1.0, .08], [F.x + 30, 17, F.z + 20, .85, -.11], [-60, 62, 60, 1.15, .05]]) guard(() => { const a = spawn('seagulls', { x, y, z, s, clip: 'fly' }); if (!a) return; let t = R() * TAU; a.r = 9 * s; a.far = 700;
     a.step = (dt) => { t += dt * w; a.root.position.set(x + Math.cos(t) * 14, y + Math.sin(t * 2.3) * 1.5, z + Math.sin(t) * 9); a.root.rotation.y = -t; }; a.step(0); });
-  for (let i = 0; i < 4; i++) guard(() => { const a = spawn('sparrow', { clip: 'fly', s: 1.15 }); if (!a) return; let t = R() * TAU; const cx = [4, 12, 40, 44][i], cz = [86, 74, 80, 196][i], rr = 3 + i, y = 2.4 + i * .45;
+  for (let i = 0; i < 4; i++) guard(() => { const a = spawn('sparrow', { clip: 'fly', s: 1.15 }); if (!a) return; let t = R() * TAU; const cx = [30, -34, 44, F.x][i], cz = [52, 56, 66, F.z][i], rr = 3 + i, y = 2.4 + i * .45;
     a.step = (dt) => { t += dt * .9 / rr * 4; a.root.position.set(cx + Math.cos(t) * rr, y + Math.sin(t * 3) * .5, cz + Math.sin(t) * rr * .6); a.root.rotation.y = Math.atan2(-Math.sin(t) * rr, Math.cos(t) * rr * .6); }; a.step(0); });
 
   // statik hayvonlarni instansiyalash
@@ -114,7 +117,7 @@ export function buildAnimals() {
       a.step?.(dt);
       sph.center.copy(a.root.position); sph.radius = a.r;
       const d = sph.center.distanceTo(camera.position);
-      const vis = d < (a.far || 150) && fr.intersectsSphere(sph);
+      const vis = d < (a.far || 150) * (PHONE && !a.id.includes('gull') ? .45 : 1) && fr.intersectsSphere(sph);
       a.root.visible = vis;
       if (vis && a.mixer) { a.mixer.update(dt + (acc.get(a) || 0)); acc.set(a, 0); } else acc.set(a, ((acc.get(a) || 0) + dt) % 20);
     }

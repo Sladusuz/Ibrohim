@@ -18,7 +18,7 @@ export class Glow { // yorug' lentalar (LED)
 }
 const { floors, floorH, base, w, d, r } = TOWER, H = floors * floorH, F = d / 2;
 const hw = (t) => 4.0 + (t < .6 ? 8.5 * Math.pow((.6 - t) / .6, 2.4) : 2.6 * Math.pow((t - .6) / .4, 1.7));
-export function podiumPath(n = 180, s = 1) { const P = []; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, c = Math.cos(a), q = Math.sin(a), e = 2 / 4.2; const wob = 1 + .035 * Math.sin(a * 3 + 1) + .025 * Math.sin(a * 5); P.push([Math.sign(c) * Math.abs(c) ** e * 56 * wob * s, Math.sign(q) * Math.abs(q) ** e * 44 * wob * s]); } return P.reverse(); }
+export function podiumPath(n = 180, s = 1) { const P = []; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, c = Math.cos(a), q = Math.sin(a), e = 2 / 4.2; const wob = 1 + .035 * Math.sin(a * 3 + 1) + .025 * Math.sin(a * 5); P.push([Math.sign(c) * Math.abs(c) ** e * 56 * wob * s, Math.sign(q) * Math.abs(q) ** e * (q < 0 ? 30 : 44) * wob * s]); } return P.reverse(); }
 /** yopiq kontur bo'ylab yoy uzunligidagi nuqta va tashqi normal */
 function walker(path) {
   const S = [0]; for (let i = 1; i <= path.length; i++) { const a = path[i - 1], b = path[i % path.length]; S.push(S[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
@@ -77,7 +77,7 @@ function podiumRoof(pp) {
   const wk = walker(pp); for (let u = 0; u < wk.L; u += 2.4) { const p = wk.at(u); geos.push(new THREE.BoxGeometry(.05, .98, .05).translate(p.x - p.nx * .56, base + 1.21, p.z - p.nz * .56)); }
   const rail = new THREE.Mesh(mergeGeometries(geos.map((g) => (g.index ? g.toNonIndexed() : g)).map((g) => { g.deleteAttribute('uv'); if (!g.attributes.normal) g.computeVertexNormals(); return g; }), false), metal);
   const R = rng(5), P = [], add = (x, z, a, b) => { const g = new THREE.CircleGeometry(1, 18).rotateX(-Math.PI / 2).scale(a, 1, b).translate(x, base + .03 + R() * .02, z); P.push(g); };
-  for (const [x, z, a, b] of [[-37, 18, 7, 6], [37, 17, 8, 6], [-36, -20, 6, 7], [36, -21, 7, 6], [0, 29, 12, 4]]) add(x, z, a, b);
+  for (const [x, z, a, b] of [[-37, 18, 7, 6], [37, 17, 8, 6], [-36, -15, 6, 7], [36, -16, 7, 6], [0, 29, 12, 4]]) add(x, z, a, b);
   const green = new THREE.Mesh(mergeGeometries(P, false), patch(new THREE.MeshStandardMaterial({ map: textures.get('grass_c'), color: 0x9fb27a, roughness: .95 }), { key: 'hgreen', emiK: .2 }));
   return [rail, green];
 }
@@ -121,7 +121,7 @@ export function buildHotel(mat, warm) {
   for (let i = 0; i < pp.length; i += 5) if (!gate(pp[i])) warm.push([pp[i][0] * .97, base + .5, pp[i][1] * .97, 1, .68, .35, .55]);
   const eq = { lit: 0, win: [0, 0], wall: [.17, .2, .27], glow: [.05, .06, .1] };
   g.add(...podiumRoof(pp));
-  { const R = rng(31); for (let i = 0; i < 70; i++) { const x = (R() - .5) * 92, z = (R() - .5) * 70; if (Math.abs(x) < 26 && Math.abs(z) < 19) continue; if ((x / 50) ** 4 + (z / 38) ** 4 > 1) continue;
+  { const R = rng(31); for (let i = 0; i < 70; i++) { const x = (R() - .5) * 92; let z = (R() - .5) * 70; if (z < 0) z *= .66; if (Math.abs(x) < 26 && Math.abs(z) < 19) continue; if ((x / 50) ** 4 + (z / 38) ** 4 > 1) continue;
       const bw = 1.2 + R() * 3.2, bd = 1 + R() * 2.4, h = .5 + R() * 1.2; f.box(x, z, bw, bd, base, base + h, R() < .5 ? 0 : Math.PI / 2, { ...eq, wall: [.2 + R() * .12, .22 + R() * .12, .28 + R() * .1] }); f.box(x, z, bw * .7, bd * .7, base + h, base + h + .12, 0, { ...eq, wall: [.07, .08, .1] }); if (R() < .3) f.box(x + bw * .8, z, 3 + R() * 4, .5, base + .3, base + .75, 0, { ...eq, wall: [.3, .32, .36] }); } }
   const m = f.mesh(mat), l = L.mesh(); g.add(m, l);
   // --- yozuv ---

@@ -1,10 +1,10 @@
 import { PHONE } from '../mobile.js';
 // O'simliklar: haqiqiy 3D modellar (yaqinda), o'sha modellardan chizilgan impostorlar (uzoqda), dithering bilan o'tish.
 import * as THREE from 'three';
-import { PARK, rng } from '../config.js';
+import { rng } from '../config.js';
 import { staticParts } from './assets.js';
 import { patch, shadowTexture, shadowMaterial, flatQuad } from './shared.js';
-import { inLake, lakePt, podiumXZ, Track, CLEAR, blocksView } from './layout.js';
+import { podiumXZ, Track, blocksView } from './layout.js';
 
 const TAU = Math.PI * 2;
 // kind: tree | bush | small ; near: to'liq model masofasi; tint: barg rangi ko'paytmasi
@@ -41,69 +41,53 @@ const ELEV = [.12, .52, 1.0, 1.47], AZ = 8;   // oxirgi qator - tepadan qaralgan
 const GREEN = { 'archa-column': [1.12, 1.25, .92], 'archa-thuja': [1.15, 1.25, .9], 'archa-tog': [1.15, 1.25, .95], 'spruce-a': [1.1, 1.22, .9], 'fir-b': [.95, 1.08, .8], pine: [1.15, 1.22, .85], chinar: [1.25, 1.35, .75], linden: [1.2, 1.35, .75], elm: [1.2, 1.3, .75], 'tree-lite': [1.15, 1.3, .75], birch: [1.25, 1.35, .7], willow: [1.25, 1.35, .7], 'laurel-tree': [1.15, 1.25, .85], 'bush-round': [1.15, 1.25, .85], 'bush-laurel': [1.1, 1.2, .85], 'archa-shrub-a': [1.15, 1.25, .9], 'archa-shrub-b': [1.15, 1.25, .9], 'archa-shrub-c': [1.15, 1.25, .9], 'grass-a': [1.1, 1.2, .85], 'grass-c': [1.1, 1.2, .85], 'spruce-blue': [1.0, 1.1, 1.05] };
 
 // ---------- joylashtirish ----------
+// Daraxtlar: avval OSM dagi haqiqiy nuqtalar (natural=tree), keyin xaritadagi maysazorlar to'ldiriladi.
 export function plantWorld(L) {
   const R = rng(29), P = [];
   const add = (sp, x, z, s = 1, y = 0, w = 1) => P.push({ sp, x, y, z, s: s * (.9 + R() * .2), w: sp === 'archa-column' ? 1.4 : w, ry: R() * TAU });
   const pick = (a) => a[R() * a.length | 0];
-  const clearOK = (x, z) => !CLEAR.some(([a, b, r]) => Math.hypot(x - a, z - b) < r) && !blocksView(x, z, 3);
-  // Kirish kamerasi konusi: baland daraxt qo'ymaymiz
-  const inCone = (x, z) => z < 100 && z > 30 && Math.abs(x - (25 - 28 * (96 - z) / 76)) < .62 * Math.max(0, 96 - z) + 5;
-
-  // xiyobon: ikki qator ustunsimon archa
-  for (const x of [-11.6, 3.6]) for (const z of [72.6, 80.4, 98, 105.5, 119]) add('archa-column', x, z, x > 0 && z < 90 ? .62 : .85);
-  // gulzorlar
-  L.beds.forEach(([bx, bz, rx, rz, rot], bi) => {
-    const c = Math.cos(rot), s = Math.sin(rot); const at = (u, v) => [bx + u * c - v * s, bz + u * s + v * c];
-    const long = rz > rx * 2;
-    for (let u = -rx; u <= rx; u += .42) for (let v = -rz; v <= rz; v += .42) {
-      const ju = u + (R() - .5) * .22, jv = v + (R() - .5) * .22; const e = (ju / rx) ** 2 + (jv / rz) ** 2; if (e > .9) continue;
-      const [x, z] = at(ju, jv); const band = long ? Math.floor((jv + rz) / 1.6) % 3 : (e < .22 ? 0 : e < .6 ? 1 : 2);
-      if (band === 0) { if (R() < .16) add(pick(['bush-laurel', 'bush-round', 'archa-shrub-a']), x, z, .55); else if (R() < .5) add('flowers-daisy', x, z, 1); }
-      else if (band === 1) add(bi % 3 === 1 ? 'flowers-geranium' : 'flowers-purple', x, z, bi % 3 === 1 ? 1.05 : .9);
-      else add('flowers-geranium', x, z, .85);
-    }
-    if (!long) add(bi % 2 ? 'archa-shrub-c' : 'laurel-tree', bx, bz, bi % 2 ? 1.5 : .8);
-    else for (const v of [-rz * .55, rz * .55]) { const [x, z] = at(0, v); add('archa-shrub-c', x, z, 1.35); }
-  });
-  // podium atrofidagi yashil to'siq
-  { const t = new Track(podiumXZ(160, 1.085), true); t.each(1.25, (x, z, dx, dz, s) => { if (z > 0 && Math.abs(x) < 24) return; const k = Math.floor(s / 6.25) % 2; add(k ? 'bush-round' : 'archa-shrub-b', x, z, .85); });
-    const t2 = new Track(podiumXZ(160, 1.14), true); t2.each(5.2, (x, z) => { if (z > 0 && Math.abs(x) < 26) return; add('archa-shrub-c', x, z, 2.1); }); }
-  // kirish yonidagi ko'k archalar
-  for (const x of [-25.5, 25.5]) { add('spruce-blue', x, 48.5, .82); add('archa-thuja', x + Math.sign(x) * 4.6, 51, .8); add('archa-shrub-a', x - Math.sign(x) * 1.6, 52.5, 1.1); add('bush-round', x + Math.sign(x) * 1.8, 53, 1); }
-  // halqa yo'l bo'ylab xiyobon
-  L.hr.each(10.5, (x, z, dx, dz) => {
-    const f = L.front(x, z); const o = f ? 7.6 : 14.2; const X = x - dz * L.OUT * o, Z = z + dx * L.OUT * o;
-    if (Math.abs(X) < 30 && Z > 0) return; if (!clearOK(X, Z) || inCone(X, Z) || (X > 70 && Math.abs(Z - 6) < 10) || (X < -70 && Math.abs(Z + 4) < 10) || inLake(X, Z, 8)) return;
-    add(Z > 40 ? 'archa-column' : pick(['linden', 'elm', 'linden']), X, Z, Z > 40 ? .95 : .8);
-  });
-  // mehmonxona yon maydoni: archalar qatori (Ko'cha ko'rinishi uchun ramka)
-  for (const sx of [-1, 1]) for (const [x, z, sp] of [[33, 54, 'archa-column'], [40, 53.4, 'archa-thuja'], [47, 52, 'spruce-blue'], [54, 48.5, 'archa-column'], [60, 40, 'spruce-blue'], [63, 26, 'archa-thuja'], [63.5, 14, 'archa-column']]) { if (!blocksView(sx * x, z, 1)) add(sp, sx * x, z, sp === 'spruce-blue' ? .75 : .8); }
-  // old bog': yirik daraxtlar (kompozitsiya)
-  for (const [sp, x, z, s] of [['linden', -33, 97, 1], ['chinar', -47, 88, .95], ['archa-tog', -22, 91, .9], ['birch', -25, 77, .75], ['spruce-blue', -34, 74, .8], ['elm', -55, 74, 1], ['linden', -30, 112, .9], ['birch', -20, 118, .8],
-    ['birch', 17, 117, .85], ['linden', 30, 106, .9], ['elm', 44, 98, .95], ['archa-tog', 34, 114, .85], ['chinar', 57, 92, 1], ['spruce-blue', 46, 79, .85], ['pine', 58, 80, .8], ['elm', -12, 126, .8],
-    ['willow', -55, 122, 1], ['willow', 47, 122, 1.05], ['willow', 68, 188, 1.1], ['willow', 26, 213, .9], ['birch', 80, 170, .9], ['linden', 46, 232, 1],
-    ['archa-thuja', -18, 70.5, .7], ['archa-thuja', -44, 68, .8], ['chinar', 84, 92, 1], ['linden', 92, 64, .95], ['spruce-a', 96, 40, .8], ['pine', 90, 108, .9], ['fir-b', 76, 104, .8]]) add(sp, x, z, s);
-  // archa guruhlari (o'rta plan)
-  for (const [x, z] of [[-42, 102], [52, 108], [-64, 96], [72, 92], [20, 130], [-34, 126]]) for (let i = 0; i < 7; i++) { const a = R() * TAU, r = R() * 6; const X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r; if (inLake(X, Z, 7) || inCone(X, Z) || !L.isGrass(X, Z)) continue; add(pick(['archa-column', 'archa-thuja', 'spruce-blue', 'archa-shrub-a']), X, Z, .55 + R() * .45); }
-  // bog': guruh-guruh daraxtlar
-  const grassAround = (x, z, m) => L.isGrass(x, z) && L.isGrass(x + m, z) && L.isGrass(x - m, z) && L.isGrass(x, z + m) && L.isGrass(x, z - m);
-  const clusters = [];
-  for (let i = 0; i < 2400 && clusters.length < 250; i++) { const x = PARK.x + (R() - .5) * 2 * PARK.r, z = PARK.z + (R() - .5) * 2 * PARK.r; if (L.free(x, z, 6) && grassAround(x, z, 3) && clearOK(x, z) && !(z > 62 && z < 128 && Math.abs(x + 4) < 66)) clusters.push([x, z]); }
-  let trees = 0;
-  for (const [cx, cz] of clusters) {
-    const t = R(); const set = t < .22 ? ['spruce-a', 'spruce-a', 'fir-b', 'pine'] : t < .34 ? ['archa-column', 'archa-thuja', 'spruce-blue'] : t < .56 ? ['linden', 'linden', 'elm'] : t < .72 ? ['chinar', 'tree-lite', 'elm'] : t < .82 ? ['birch', 'tree-lite'] : ['tree-lite', 'linden', 'elm', 'fir-b'];
-    const n = 4 + R() * 6 | 0;
-    for (let i = 0; i < n; i++) { const a = R() * TAU, r = 2 + R() * 11; const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r; if (!L.free(x, z, 3) || !grassAround(x, z, 2) || !clearOK(x, z) || inCone(x, z)) continue; if (P.some((p) => SPECIES[p.sp].kind === 'tree' && Math.abs(p.x - x) < 3.4 && Math.abs(p.z - z) < 3.4)) continue; add(pick(set), x, z, .72 + R() * .45); trees++; }
-    if (Math.hypot(cx, cz - 60) < 190) for (let i = 0; i < 4; i++) { const x = cx + (R() - .5) * 14, z = cz + (R() - .5) * 14; if (L.free(x, z, 2) && grassAround(x, z, 1)) add(pick(['bush-round', 'bush-laurel', 'archa-shrub-a', 'archa-shrub-b', 'grass-b']), x, z, 1 + R() * .5); }
+  const PARKSET = ['chinar', 'linden', 'linden', 'elm', 'tree-lite', 'tree-lite', 'birch', 'spruce-a', 'archa-thuja', 'pine'], STREET = ['chinar', 'linden', 'elm', 'linden'];
+  const near = new Map(), key = (x, z) => `${Math.floor(x / 4)},${Math.floor(z / 4)}`;
+  const crowded = (x, z) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (near.has(key(x + i * 4, z + j * 4))) return true; return false; };
+  const tree = (sp, x, z, s) => { near.set(key(x, z), 1); add(sp, x, z, s); };
+  // haqiqiy daraxtlar
+  const T = L.data.trees;
+  for (let i = 0; i < T.length; i += 2) {
+    const x = T[i], z = T[i + 1], d = Math.hypot(x, z);
+    if (L.inPlot(x, z, 1) || L.inBuilding(x, z) || L.inWater(x, z) || blocksView(x, z, 3)) continue;
+    const street = L.roadNear(x, z).d < 6;
+    let wet = false; for (const [dx, dz] of [[7, 0], [-7, 0], [0, 7], [0, -7]]) if (L.inWater(x + dx, z + dz)) wet = true;
+    tree(wet ? 'willow' : pick(street ? STREET : PARKSET), x, z, d < 250 ? .62 + R() * .3 : .7 + R() * .35);
   }
-  // tashqi halqa
-  for (let i = 0; i < 190; i++) { const t = i / 190 * TAU, r = PARK.r + 15; add(['tree-lite', 'spruce-a', 'linden', 'fir-b'][i % 4], PARK.x + Math.cos(t) * r, PARK.z + Math.sin(t) * r, .65 + R() * .2); }
-  // ko'l bo'yi: qamishsimon o't va butalar
-  for (let i = 0; i < 70; i++) { const a = R() * TAU; const [x, z] = lakePt(a, -.9); const k = 3 + R() * 4 | 0; for (let j = 0; j < k; j++) { const X = x + (R() - .5) * 2, Z = z + (R() - .5) * 2; if (inLake(X, Z, -.35)) add(pick(['grass-b', 'grass-b', 'grass-c', 'grass-a']), X, Z, 1 + R() * .7, -.42); } }
-  // Bog' kamerasi oldidagi pastki o'simliklar
-  for (let i = 0; i < 150; i++) { const x = 30 + R() * 34, z = 190 + R() * 18; if (inLake(x, z, 8.5) === false && L.isGrass(x, z) && Math.hypot(x - 62, z - 214) > 8) add(pick(['grass-a', 'grass-c', 'bush-round', 'archa-shrub-a', 'flowers-daisy', 'flowers-purple', 'flowers-geranium', 'grass-b']), x, z, .8 + R() * .5); }
-  // old bog' maysasidagi butalar
-  for (let i = 0; i < 420; i++) { const x = -52 + R() * 112, z = 72 + R() * 52; if (!L.isGrass(x, z) || !L.isGrass(x + 1.2, z) || !L.isGrass(x - 1.2, z) || Math.hypot(x - 25, z - 96) < 9) continue; const n = Math.sin(x * .31 + 2) * Math.cos(z * .27) + R() * .6; if (n < .5) continue; add(pick(['bush-round', 'bush-laurel', 'archa-shrub-a', 'archa-shrub-b', 'grass-a', 'grass-c', 'grass-b']), x, z, .7 + R() * .6); }
+  // maysazorlarni to'ldirish (yaqin atrofda zichroq)
+  let extra = 0;
+  const scatter = (step, r0, r1) => {
+    for (let gx = -r1; gx < r1; gx += step) for (let gz = -r1; gz < r1; gz += step) {
+      const x = gx + (R() - .5) * step * .8, z = gz + (R() - .5) * step * .8, d = Math.hypot(x, z);
+      if (d < r0 || d >= r1 || extra > 2300 || !L.isGrass(x, z) || !L.free(x, z, 1.6) || blocksView(x, z, 3)) continue;
+      const k = R();
+      if (k < .5 && !crowded(x, z)) { tree(pick(PARKSET), x, z, .72 + R() * .42); extra++; }
+      else if (k < .74 && d < 380) { add(pick(['bush-round', 'bush-laurel', 'archa-shrub-a', 'archa-shrub-b', 'archa-shrub-c']), x, z, .8 + R() * .6); extra++; }
+      else if (k < .84 && d < 240) { add(pick(['grass-b', 'grass-a', 'grass-c', 'flowers-daisy', 'flowers-purple', 'flowers-geranium']), x, z, .8 + R() * .5); extra++; }
+    }
+  };
+  scatter(5.5, 0, 200); scatter(8, 200, 420); scatter(13, 420, 750);
+  // hovuz bo'yi: qamishsimon o't
+  if (L.lakeArea) new Track(L.lakeArea.o, true).each(4.5, (x, z, dx, dz) => { if (R() < .5) return; const s = (R() < .5 ? 1 : -1) * 1.9, X = x - dz * s, Z = z + dx * s; if (!L.inWater(X, Z) && L.isGrass(X, Z)) add(pick(['grass-b', 'grass-b', 'grass-c', 'grass-a']), X, Z, 1 + R() * .6); });
+
+  // ---------- mehmonxona maydoni ----------
+  for (const [bx, bz, rx, rz] of L.beds) {
+    for (let u = -rx; u <= rx; u += .45) for (let v = -rz; v <= rz; v += .45) {
+      const x = bx + u + (R() - .5) * .2, z = bz + v + (R() - .5) * .2, e = (u / rx) ** 2 + (v / rz) ** 2; if (e > .88) continue;
+      add(e < .2 ? 'flowers-geranium' : e < .55 ? 'flowers-purple' : 'flowers-daisy', x, z, .9);
+    }
+    add(rx > 4 ? 'archa-shrub-c' : 'laurel-tree', bx, bz, rx > 4 ? 1.4 : .75);
+  }
+  // podium atrofidagi yashil to'siq
+  { const t = new Track(podiumXZ(160, 1.075), true); t.each(1.25, (x, z, dx, dz, s) => { if (z > 0 && Math.abs(x) < 24) return; const k = Math.floor(s / 6.25) % 2; add(k ? 'bush-round' : 'archa-shrub-b', x, z, .8); }); }
+  // kirish yonidagi ko'k archalar
+  for (const x of [-25.5, 25.5]) { add('spruce-blue', x, 47.5, .72); add('archa-thuja', x + Math.sign(x) * 4.6, 49, .75); add('archa-shrub-a', x - Math.sign(x) * 1.6, 49.5, 1.1); add('bush-round', x + Math.sign(x) * 1.8, 50, 1); }
+  for (const sx of [-1, 1]) for (const [x, z, sp] of [[56, 38, 'spruce-blue'], [56.5, 24, 'archa-column'], [56.5, 8, 'archa-thuja'], [56.5, -8, 'archa-column'], [55, -24, 'archa-thuja']]) if (!blocksView(sx * x, z, 1)) add(sp, sx * x, z, sp === 'spruce-blue' ? .7 : .75);
   return P;
 }
 
@@ -201,6 +185,38 @@ function impostorMaterial(im) {
   return mat;
 }
 
+// ---------- uzoq shahar daraxtlari: Toshkent ko'chalari qalin daraxtzor (yengil soyabonlar, 20 uchburchak) ----------
+function farCanopy(data) {
+  const R = rng(83), busy = new Set(), key = (x, z) => `${Math.floor(x / 12)},${Math.floor(z / 12)}`;
+  for (const [x, z, w, d] of data.far.buildings) { const r = Math.max(w, d) * .42; for (let i = x - r; i <= x + r + 11; i += 12) for (let j = z - r; j <= z + r + 11; j += 12) busy.add(key(Math.min(i, x + r), Math.min(j, z + r))); }
+  const P = [], cap = PHONE ? 4200 : 7000;
+  const put = (x, z) => { if (P.length < cap && !busy.has(key(x, z))) P.push([x, z, 2.6 + R() * 2.2]); };
+  // yaqinroq ko'chalar birinchi
+  const roads = data.far.roads.slice().sort((a, b) => Math.hypot(a.p[0], a.p[1]) - Math.hypot(b.p[0], b.p[1]));
+  for (const r of roads) for (let i = 0; i + 3 < r.p.length && P.length < cap * .65; i += 2) {
+    const ax = r.p[i], az = r.p[i + 1], dx = r.p[i + 2] - ax, dz = r.p[i + 3] - az, l = Math.hypot(dx, dz) || 1;
+    for (let t = R() * 14; t < l; t += 13 + R() * 9) for (const k of [-1, 1]) { const o = k * (r.w * .5 + 3.5 + R() * 3); if (R() < .72) put(ax + dx * t / l - dz / l * o, az + dz * t / l + dx / l * o); }
+  }
+  // hovlilardagi daraxtlar
+  const B = data.far.buildings;
+  for (let i = 0; i < cap * 3 && P.length < cap; i++) { const b = B[(R() * B.length) | 0], a = R() * TAU, r = Math.max(b[2], b[3]) * .7 + 4 + R() * 14; put(b[0] + Math.cos(a) * r, b[1] + Math.sin(a) * r); }
+  const geo = new THREE.IcosahedronGeometry(1, 0), pos = geo.attributes.position, nrm = geo.attributes.normal;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), k = 1 + .28 * Math.sin(x * 9.1 + y * 5.3 + z * 7.7);
+    nrm.setXYZ(i, x, y * .8 + .25, z); pos.setXYZ(i, x * k, y * k, z * k);
+  }
+  const mat = patch(new THREE.MeshStandardMaterial({ roughness: .95, metalness: 0 }), { key: 'farTree', envK: .55 });
+  const g = new THREE.Group(), M = new THREE.Matrix4(), col = new THREE.Color(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), S = new THREE.Vector3(), T = new THREE.Vector3();
+  // 4 chorak: kadrdan tashqaridagilari chizilmaydi
+  for (let k = 0; k < 4; k++) {
+    const list = P.filter(([x, z]) => (x > -200 ? 1 : 0) + (z > 0 ? 2 : 0) === k); if (!list.length) continue;
+    const im = new THREE.InstancedMesh(geo, mat, list.length);
+    list.forEach(([x, z, r], i) => { im.setMatrixAt(i, M.compose(T.set(x, r * 1.05, z), Q.setFromAxisAngle(UP, R() * TAU), S.set(r, r * (.9 + R() * .5), r))); im.setColorAt(i, col.setRGB(.035 + R() * .04, .085 + R() * .055, .025 + R() * .02)); });
+    im.computeBoundingSphere(); g.add(im);
+  }
+  return g;
+}
+
 // ---------- tizim ----------
 export function buildVegetation(renderer, L) {
   const group = new THREE.Group(), plants = plantWorld(L);
@@ -262,8 +278,10 @@ export function buildVegetation(renderer, L) {
       info.near += nn; info.far += nf; info.tris += nn * m.tris;
     }
     // uchburchak byudjeti
-    if (info.tris > 700000 && budgetK > .45) { budgetK *= Math.max(.7, Math.sqrt(700000 / info.tris)); update(camera, true); }
-    else if (info.tris < 400000 && budgetK < 1) budgetK = Math.min(1, budgetK * 1.12);
+    const cap = PHONE ? 150000 : 500000;
+    if (info.tris > cap && budgetK > .25) { budgetK *= Math.max(.7, Math.sqrt(cap / info.tris)); update(camera, true); }
+    else if (info.tris < cap * .6 && budgetK < 1) budgetK = Math.min(1, budgetK * 1.12);
   }
+  if (L.data.far) group.add(farCanopy(L.data));
   return { group, update, info, plants, kinds };
 }

@@ -1,9 +1,8 @@
 // Tashqi sahna uchun umumiy narsalar: ko'cha chiroqlari xaritasi, osmon tumani, PBR materiallarni "shomga" moslash.
 import * as THREE from 'three';
-import { PARK } from '../config.js';
 import { SKY_GLSL } from '../sky.js';
 
-export const EMI = { S: 600, CX: PARK.x, CZ: PARK.z };   // emissiya/niqob kanvaslari qamragan kvadrat (metr)
+export const EMI = { S: 1600, CX: -200, CZ: -20 };   // emissiya/niqob kanvaslari qamragan kvadrat (metr)
 export const uniforms = {
   uE: { value: null },        // ko'cha chiroqlari yorug'ligi (yuqoridan, XZ bo'yicha)
   uT: { value: 0 },

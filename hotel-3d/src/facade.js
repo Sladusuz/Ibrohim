@@ -122,11 +122,29 @@ export function facadeMaterial() {
         float st=vA.x, seed=vA.y, litP=vA.z, Hh=vA.w; vec2 cs=vC.xy, win=vC.zw;
         vec3 V=normalize(vP-cameraPosition), n=normalize(vN); vec3 c;
         vec3 up=vG*exp(-vU.y/max(7.,Hh*.22));
-        if(abs(n.y)>.5){
-          vec2 rp=vP.xz; float gn=texture2D(uN,rp*.09).g, gf=hash1(floor(rp*7.)), fw=fwidth(rp.x*7.); // shag'alli tekis tom
-          vec3 rc=mix(vec3(.055,.052,.055),vec3(.11,.10,.095),smoothstep(.35,.65,texture2D(uN,rp*.021).r))*(.75+.5*gn)*mix(.7+.6*gf,1.,smoothstep(.3,1.,fw)); vec2 e=abs(fract(rp/6.)-.5); rc*=1.-.25*(1.-smoothstep(0.,.012+fwidth(rp.x/6.),.5-max(e.x,e.y)));
-          if(st!=3.) rc=mix(rc,vWc*.22,.35); c=rc*(1.+skyBase(vec3(0.,1.,0.))*5.);
-          vec2 q=abs(fract(vP.xz/vec2(6.,4.))-.5); c*=.75+.25*step(.02,min(q.x,q.y));
+        if(st==14.){ // tomdagi yoysimon shisha fonar: osmon aksi, ichkaridan iliq nur, po'lat rom
+          vec2 gq=vU/vec2(1.6,1.1), gw=fwidth(gq); float fr_=mix(max(band(fract(gq.x),0.,.07,max(gw.x,.01)),band(fract(gq.y),0.,.09,max(gw.y,.01))),.14,smoothstep(.3,.9,max(gw.x,gw.y)));
+          float warm=.35+.65*hash1(vec2(floor(vU.x/4.8),seed));
+          c=envRefl(uRefl,reflect(V,n))*.85+vec3(.50,.32,.15)*warm*(1.-.55*max(n.y,0.));
+          c=mix(c,vec3(.20,.22,.26),fr_);
+          gl_FragColor=vec4(clamp(fogMix(c,vP,cameraPosition),0.,60.),1.); return; }
+        if(st==12.){ // nishabli metall tom (tunuka): chokli qovurg'alar, shom yorug'ligi
+          float x=vU.x/.62, fx=fwidth(x); float seam=mix(band(fract(x),0.,.14,max(fx,.01)),.14,smoothstep(.25,.8,fx));
+          float sun=max(dot(n,normalize(vec3(-.83,.35,.55))),0.);
+          c=vWc*(.45+.55*n.y+sun*.9+skyBase(vec3(0.,1.,0.))*4.)*(.82+.3*texture2D(uN,vP.xz*.07).g)*(1.-.3*seam);
+          c*=1.-.35*band(vU.y,-.1,.22,max(fwidth(vU.y),.02));
+          gl_FragColor=vec4(clamp(fogMix(c,vP,cameraPosition),0.,60.),1.); return; }
+        if(abs(n.y)>.5){ // tekis tom: har bir binoning o'z qoplamasi (membrana, bitum, shag'al)
+          vec2 rp=vP.xz; float gn=texture2D(uN,rp*.09).g, gf=hash1(floor(rp*7.)), fw=fwidth(rp.x*7.);
+          float kind=hash1(vec2(seed,5.3));
+          vec3 base=kind<.42?vec3(.150,.148,.150):kind<.68?vec3(.060,.058,.064):kind<.88?vec3(.135,.112,.090):vec3(.120,.062,.046);
+          if(st==13.) base=vec3(.175,.172,.170);
+          if(st==3.) base=vec3(.075,.072,.078);
+          vec3 rc=base*(.72+.56*texture2D(uN,rp*.021).r)*(.85+.3*gn)*mix(.82+.36*gf,1.,smoothstep(.3,1.,fw));
+          vec2 sw=st==13.?vec2(2.4,12.):vec2(5.,7.); vec2 q=abs(fract(rp/sw)-.5); vec2 qw=fwidth(rp/sw);
+          float seam=max(band(q.x,.5-.04/sw.x,.6,max(qw.x,.002)),band(q.y,.5-.05/sw.y,.6,max(qw.y,.002))); rc*=1.-.28*seam*(1.-smoothstep(.05,.25,max(qw.x,qw.y)));
+          float stain=smoothstep(.55,.8,texture2D(uN,rp*.047+seed).g); rc*=1.-.22*stain;
+          c=rc*(1.+skyBase(vec3(0.,1.,0.))*5.);
           gl_FragColor=vec4(clamp(fogMix(c,vP,cameraPosition),0.,60.),1.); return; }
         vec2 u=vU/cs, id=floor(u), f=u-id, w=fwidth(u); float lod=smoothstep(.35,.9,max(w.x,w.y));
         float h=hash1(id+seed), h2=hash1(id*1.7+seed+9.), h3=hash1(id+seed*2.+31.);
@@ -207,6 +225,22 @@ export function facadeMaterial() {
           float fin=fract(vU.x/6.4); float fl2=mix(band(fin,.485,.515,max(fwidth(vU.x/6.4),.003)),.03,smoothstep(.15,.5,fwidth(vU.x/6.4)));
           c+=vG*fl2*(.55+.45*smoothstep(.0,.35,vU.y/Hh));
           c+=vG*band(vU.y,Hh-1.1,Hh-.5,max(fwidth(vU.y),.05))*1.1; }
+        else if(st==10.){ // kulrang-ko'k shisha minora, oqish tik qovurg'alar (Nest One turi)
+          float x=vU.x/1.5, fx=fwidth(x); float fin=mix(band(fract(x),0.,.13,max(fx,.004)),.13,smoothstep(.3,.8,fx));
+          float fy=fract(vU.y/3.9), fw=fwidth(vU.y/3.9); float sp=mix(band(fy,0.,.09,max(fw,.004)),.09,smoothstep(.3,.8,fw));
+          vec3 r2=reflect(V,normalize(n+(vec3(hash1(vec2(floor(x/3.),id.y)+seed),0.,hash1(vec2(id.y,floor(x/3.))+seed*2.))-.5)*.016*(1.-lod)));
+          c=vec3(.016,.034,.060)+envRefl(uRefl,r2)*(.55+.7*fr)*vec3(.74,.92,1.10);
+          vec2 cid=vec2(floor(vU.x/4.5),id.y); float on=step(hash1(cid+seed),litP); on=mix(on,litP,lod);
+          c=mix(c,vec3(.95,.74,.46)*(.3+.45*hash1(cid*1.7))+c*.3,on*.75);
+          c=mix(c,c*.55,sp); c=mix(c,vec3(.42,.48,.58)*(.55+.45*skyBase(vec3(n.x,.3,n.z)).b*3.)+vG*.25,fin*.85);
+          c+=vG*band(vU.y,Hh-1.6,Hh-.4,max(fwidth(vU.y),.05))*1.4; }
+        else if(st==11.){ // mehmonxona plastinasi: gorizontal alyumin lentalar va shisha
+          float fy=fract(vU.y/cs.y); float band_=mix(band(fy,0.,.27,max(w.y,.004)),.27,lod);
+          float mull=mix(band(fract(vU.x/cs.x),0.,.04,max(w.x,.004)),.04,lod);
+          vec3 g2=mix(vec3(.012,.022,.04)+refl*(fr+.3),inC*1.05+refl*fr*.4,lit);
+          g2=mix(g2,vec3(.03,.034,.042),mull);
+          vec3 alu=vec3(.40,.42,.47)*(.6+skyBase(vec3(n.x,.35,n.z))*1.6)+vG*.10*exp(-vU.y/30.);
+          c=mix(g2,alu,band_); c+=vG*band(vU.y,Hh-.9,Hh-.3,max(fwidth(vU.y),.05)); }
         else if(st==5.){ c=mix(vec3(.05,.03,.12),mix(vec3(.42,.20,1.35),vec3(1.1,.75,1.5),step(.72,h))*(.35+.85*f.y),isW); c+=vec3(1.3,.75,.35)*band(vU.y,Hh-.9,Hh-.2,max(fwidth(vU.y),.05)); }
         // atmosfera chuqurligi: uzoq binolar ufq rangiga singib boradi
         float dist=distance(vP.xz,cameraPosition.xz); float haze=(1.-exp(-max(dist-330.,0.)*.00055))*exp(-max(vP.y,0.)*.007);
@@ -236,6 +270,24 @@ export class Facades {
     if (roof) { const sh = THREE.ShapeUtils.triangulateShape(pts.map((p) => new THREE.Vector2(p[0], p[1])), []); const s = this.p.length / 3; for (const p of pts) this._v(p[0], y1, p[1], 0, 1, 0, 0, 0, o);
       for (const t of sh) { const [a, b, c] = t; const cr = (pts[b][0] - pts[a][0]) * (pts[c][1] - pts[a][1]) - (pts[b][1] - pts[a][1]) * (pts[c][0] - pts[a][0]); cr > 0 ? this.i.push(s + a, s + c, s + b) : this.i.push(s + a, s + b, s + c); } }
     return this;
+  }
+  /** 4 nuqtali tekislik (uchburchak uchun oxirgi nuqta takrorlanadi); normal (deyarli) yuqoriga/tashqariga hisoblanadi */
+  quad(pts, uv, o) {
+    const [a, b, c] = pts, ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1, flip = ny < 0; const k = (flip ? -1 : 1) / l; nx *= k; ny *= k; nz *= k;
+    const s = this.p.length / 3; for (let i = 0; i < 4; i++) this._v(...pts[i], nx, ny, nz, uv[i][0], uv[i][1], o);
+    if (flip) this.i.push(s, s + 2, s + 1, s, s + 3, s + 2); else this.i.push(s, s + 1, s + 2, s, s + 2, s + 3);
+  }
+  /** to'rt nishabli (hip) metall tom: markaz, o'lcham, burilish; y = karniz balandligi */
+  hip(cx, cz, w, d, y, rot, color, over = .45) {
+    if (d > w) { [w, d] = [d, w]; rot += Math.PI / 2; }
+    const c = Math.cos(rot), s = Math.sin(rot), P = (x, z, h) => [cx + x * c + z * s, h, cz - x * s + z * c];
+    const hw = w / 2 + over, hd = d / 2 + over, r = Math.max(0, hw - hd), rise = Math.min(4.2, hd * .48), sl = Math.hypot(hd, rise);
+    const o = { style: 12, seed: 1, lit: 0, cell: [3, 3], win: [0, 0], wall: color, glow: [0, 0, 0], h: rise };
+    for (const k of [1, -1]) {
+      this.quad([P(-hw, k * hd, y), P(hw, k * hd, y), P(r, 0, y + rise), P(-r, 0, y + rise)], [[-hw, 0], [hw, 0], [r, sl], [-r, sl]], o);
+      this.quad([P(k * hw, -hd, y), P(k * hw, hd, y), P(k * r, 0, y + rise), P(k * r, 0, y + rise)], [[-hd, 0], [hd, 0], [0, sl], [0, sl]], o);
+    }
   }
   box(cx, cz, w, d, y0, y1, rot, o, opt) { const c = Math.cos(rot), s = Math.sin(rot); const P = [[-w / 2, d / 2], [w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]].map(([x, z]) => [cx + x * c + z * s, cz - x * s + z * c]); return this.prism(P, y0, y1, o, opt); }
   mesh(mat) { const g = new THREE.BufferGeometry(); const f = (n, a, k) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, k)); f('position', this.p, 3); f('normal', this.n, 3); f('uv', this.u, 2); f('aA', this.A, 4); f('aC', this.C, 4); f('aW', this.W, 3); f('aG', this.G, 3); g.setIndex(this.i); const m = new THREE.Mesh(g, mat); m.matrixAutoUpdate = false; return m; }

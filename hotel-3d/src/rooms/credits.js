@@ -1,7 +1,7 @@
 // "Mualliflar" oynasi: CC-BY modellar mualliflari ko'rsatilishi shart.
 // Manbalar: public/models/credits.<guruh>.json (guruh = tools/models/*.json nomi) va public/rooms/<id>/credits.json
-const GROUPS = Object.keys(import.meta.glob('../../tools/models/*.json')).map((p) => p.split('/').pop().replace('.json', ''));
-const LIC = { 'CC BY 4.0': 'https://creativecommons.org/licenses/by/4.0/', CC0: 'https://creativecommons.org/publicdomain/zero/1.0/' };
+const GROUPS = [...Object.keys(import.meta.glob('../../tools/models/*.json')).map((p) => p.split('/').pop().replace('.json', '')), 'map'];   // map - xarita ma'lumotlari
+const LIC = { 'CC BY 4.0': 'https://creativecommons.org/licenses/by/4.0/', CC0: 'https://creativecommons.org/publicdomain/zero/1.0/', 'ODbL 1.0': 'https://opendatacommons.org/licenses/odbl/1-0/' };
 
 export function initCredits(base, roomIds) {
   const dlg = document.querySelector('#credits'), list = dlg.querySelector('.list');
