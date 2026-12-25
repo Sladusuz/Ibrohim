@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { BRAND } from './config.js';
+import { shrink } from './mobile.js';
 
 export const ROOM_LIST = [
   { id: 'bedroom', label: 'Yotoqxona' }, { id: 'living', label: 'Mehmonxona' },
@@ -150,7 +151,7 @@ export function createRooms(renderer, { base = './rooms/', mirrorSize = 1024 } =
     let glbFrac = 0, done = 0;
     const report = () => progress(glbFrac * .7 + (files.length ? done / files.length : 0) * .3);
     const track = (p) => { files.push(p); p.then(() => { done++; report(); }, () => {}); return p; };
-    const lmTex = async (f) => { const t = await tl.loadAsync(url(f)); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.channel = 1; t.anisotropy = 4; return t; };
+    const lmTex = async (f) => { const t = await tl.loadAsync(url(f)); t.image = shrink(t.image, 1024); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.channel = 1; t.anisotropy = 4; return t; };
     const atlases = {}; const probes = [];
     for (const [name, a] of Object.entries(meta.atlases || {})) atlases[name] = { lamp: track(lmTex(a.lamp)), nt: track(lmTex(a.nt)), k: new THREE.Vector3(...a.k) };
     for (const p of meta.probes) probes.push({ ...p, tex: ['lamp', 'night', 'tv'].map((s) => (p[s] ? track(hl.loadAsync(url(p[s]))) : null)) });

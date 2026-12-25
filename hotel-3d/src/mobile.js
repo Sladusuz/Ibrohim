@@ -20,10 +20,10 @@ if (PHONE && window.createImageBitmap) {
 }
 
 /** TextureLoader rasmlari uchun: telefonda MAX pikselgacha kichraytirilgan nusxa. */
-export function shrink(img) {
+export function shrink(img, max = MAX) {
   const big = Math.max(img.width, img.height);
-  if (!PHONE || big <= MAX) return img;
-  const c = document.createElement('canvas'); c.width = Math.round(img.width * MAX / big); c.height = Math.round(img.height * MAX / big);
+  if (!PHONE || big <= max) return img;
+  const c = document.createElement('canvas'); c.width = Math.round(img.width * max / big); c.height = Math.round(img.height * max / big);
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return c;
 }
