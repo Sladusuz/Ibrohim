@@ -45,7 +45,9 @@ export function buildLayout() {
   // ---------- yo'llar ----------
   const ring = new Track(arc(CX, CZ, PARK.r, 0, TAU, 220).slice(0, -1), true);
   const hrPts = podiumXZ(140, 1).map(([x, z]) => [x * 1.36, z * 1.42]); const hr = new Track(hrPts, true);
-  const rad1 = new Track([[76, 6], [160, 0], [238, 6]]), rad2 = new Track([[-75, -4], [-106, -4]]);
+  // radial yo'l mehmonxona halqasining o'q chizig'idan boshlanadi (yo'lakka "toshib" chiqmaydi)
+  const jx = Math.max(...hrPts.filter(([x, z]) => x > 0 && Math.abs(z - 6) < 6).map(([x]) => x));
+  const rad1 = new Track([[jx, 6], [160, 0], [238, 6]]), mouth = jx + 10.7, FIL = 4.5;
   // hr uchun "tashqariga" ishorasi
   const probe = hr.at(0, 1), OUT = Math.hypot(probe[0], probe[1]) > Math.hypot(...hr.at(0)) ? 1 : -1;
   const front = (x, z) => z > 0 && Math.abs(x) < 27;
@@ -65,7 +67,7 @@ export function buildLayout() {
   // ---------- avtoturargoh ----------
   const parked = [], bayLines = [];
   hr.each(3.0, (x, z, dx, dz) => {
-    if (front(x, z) || Math.hypot(x - 70, z - 74) < 17 || (x > 62 && Math.abs(z - 6) < 9) || (x < -62 && Math.abs(z + 4) < 9)) return;
+    if (front(x, z) || Math.hypot(x - 70, z - 74) < 17 || (x > 62 && Math.abs(z - 6) < 11)) return;
     const nx = -dz * OUT, nz = dx * OUT, X = x + nx * 7.7, Z = z + nz * 7.7;
     bayLines.push([X - dx * 1.5, Z - dz * 1.5, nx, nz, 5.0]);
     if (R() < .62) parked.push({ x: X + nx * (R() - .5) * .3, z: Z + nz * (R() - .5) * .3, ry: Math.atan2(nx, nz) + (R() < .65 ? Math.PI : 0) + (R() - .5) * .05 });
@@ -88,7 +90,7 @@ export function buildLayout() {
   line('paving', arc(CX, CZ, PARK.r + 19.5, 0, TAU, 240), 15, true);
   // shahar halqasi va radial yo'llar
   line('paving', ring.p, 24, true);
-  for (const t of [rad1, rad2]) line('paving', t.p, 14);
+  line('paving', rad1.p, 14, false, 'butt');
   // mehmonxona halqasi
   line('paving', hr.p, 17, true);
   line('paving', hr.points(3, OUT * 6), 15, true);
@@ -99,10 +101,12 @@ export function buildLayout() {
   for (const [x, z] of [NEST, MALL]) { const w = x === MALL[0] ? 92 : 62, h = x === MALL[0] ? 116 : 62; rect('granite', x, z, w, h); }
   for (const [x, z, r] of PAV) rect('paving', x, z, 22, 16, -r);
   line('asphalt', ring.p, 17, true);
-  for (const t of [rad1, rad2]) line('asphalt', t.p, 9);
+  line('asphalt', rad1.p, 9, false, 'butt');
   // turargoh asfalti (tashqi tomonda), old tomonda faqat yo'l
   { const P = []; hr.each(2.5, (x, z, dx, dz) => { const o = front(x, z) ? 1.5 : 6.2; P.push([x - dz * OUT * o, z + dx * OUT * o]); }); line('asphalt', P, 9, true); }
   line('asphalt', hr.p, 9.2, true);
+  // chorrahaning yumaloqlangan burchaklari
+  for (const k of [-1, 1]) both((c, i) => { c.fillStyle = COL.asphalt[i]; const z = 6 + k * 4.45; c.beginPath(); c.moveTo(mouth - .4, z - k * .1); c.lineTo(mouth - .4, z + k * FIL); c.lineTo(mouth, z + k * FIL); c.quadraticCurveTo(mouth, z, mouth + FIL, z); c.lineTo(mouth + FIL, z - k * .1); c.closePath(); c.fill(); });
   // kirish oldidagi tushirish maydonchasi (soyabon osti)
   rect('granite', 0, 51.5, 44, 12.5);
   for (const [x, z, rx, rz, rot] of beds) ell('soil', x, z, rx, rz, rot);
@@ -149,5 +153,5 @@ export function buildLayout() {
   const tex = (c) => { const t = new THREE.CanvasTexture(c); t.flipY = false; t.anisotropy = 8; return t; };
   const tA = tex(cA), tB = tex(cB), tE = tex(cE);
   if (PHONE) for (const [t, c] of [[tA, cA], [tB, cB]]) t.onUpdate = () => { c.width = c.height = 1; t.onUpdate = null; }; // GPU ga o'tgach kanvas bo'shatiladi tE.colorSpace = THREE.SRGBColorSpace;
-  return { R, ring, hr, rad1, rad2, OUT, front, paths, lake, alley, plaza, promenade, beds, parked, bayLines, lamps, posts, tA, tB, tE, isGrass, free, nearCam };
+  return { R, ring, hr, rad1, mouth, FIL, OUT, front, paths, lake, alley, plaza, promenade, beds, parked, bayLines, lamps, posts, tA, tB, tE, isGrass, free, nearCam };
 }

@@ -99,7 +99,11 @@ function markings(L) {
   dashed(L.ring, 0, 4, 0.001, .14); dashed(L.ring, .34, 4, .001, .14);
   dashed(L.ring, 4.2, 3, 5, .14); dashed(L.ring, -4.2, 3, 5, .14); solid(L.ring, 8.0, .16); solid(L.ring, -8.0, .16);
   dashed(L.hr, 0, 2.4, 2.6, .13, zebra); solid(L.hr, -4.15 * L.OUT, .12, zebra);
-  for (const t of [L.rad1, L.rad2]) { dashed(t, 0, 3, 4, .14); solid(t, 4.1, .13); solid(t, -4.1, .13); }
+  const m0 = L.mouth, inJ = (x) => x < m0 + 7;
+  dashed(L.rad1, 0, 3, 4, .14, inJ); solid(L.rad1, 4.1, .13, (x) => x < m0 + L.FIL); solid(L.rad1, -4.1, .13, (x) => x < m0 + L.FIL);
+  // to'xtash chizig'i va piyodalar o'tish joyi
+  quad(m0 + 6.4, 3.9, 0, 1, 4.1, .4);
+  for (let z = 2.2; z < 10; z += 1.0) quad(m0 + 3.7, z, 1, 0, 3.6, .5);
   for (const [x, z, nx, nz, l] of L.bayLines) quad(x, z, nx, nz, l, .1);
   // piyodalar o'tish joyi (chiziqlar yo'l bo'ylab)
   for (let z = 58.9; z < 67.4; z += 1.05) quad(-4, z, 1, 0, 6.4, .52);
@@ -118,15 +122,31 @@ function kerbs(L) {
     for (let i = 0; i <= n; i++) { const s = i / n * tr.length; tr.at(Math.min(s, tr.length - 1e-3), 0, o); tr.at(Math.min(s, tr.length - 1e-3), offFn(o[0], o[1]), o); if (skip?.(o[0], o[1])) { if (cur.length > 1) pts.push(cur); cur = []; } else cur.push([o[0], o[1]]); }
     if (cur.length > 1) pts.push(cur); for (const c of pts) geos.push(sweep(c, PROF, { uvScale: 1.2 })); };
   const cross = (x, z) => (Math.abs(x + 4) < 3.4 && z > 52 && z < 75);
-  const junction = (x, z) => (x > 60 && Math.abs(z - 6) < 5.5) || (x < -60 && Math.abs(z + 4) < 5);
+  const junction = (x, z) => x > 60 && Math.abs(z - 6) < 4.5 + L.FIL;
+  // burchak bordyurlari
+  for (const k of [-1, 1]) { const z = 6 + k * 4.7, P = []; for (let i = 0; i <= 12; i++) { const t = i / 12, a = 1 - t; P.push([a * a * L.mouth + 2 * a * t * L.mouth + t * t * (L.mouth + L.FIL), a * a * (z + k * L.FIL) + 2 * a * t * z + t * t * z]); } geos.push(sweep(P, PROF, { uvScale: 1.2 })); }
   run(L.hr, () => -4.75 * L.OUT, 1.6, (x, z) => cross(x, z) || (z > 0 && Math.abs(x) < 22));
   run(L.hr, (x, z) => (L.front(x, z) ? 4.75 : 10.8) * L.OUT, 1.6, (x, z) => cross(x, z) || junction(x, z));
   for (const off of [-8.7, 8.7]) run(L.ring, () => off, 4, junctionRing);
   function junctionRing(x, z) { return Math.abs(z - 6) < 5 && x > 200; }
-  for (const t of [L.rad1, L.rad2]) for (const off of [-4.7, 4.7]) run(t, () => off, 3, (x) => (t === L.rad1 ? x < 87 || x > 232 : x > -83 || x < -100));
+  for (const off of [-4.7, 4.7]) run(L.rad1, () => off, 2, (x) => x < L.mouth + L.FIL || x > 232);
   const g = mergeGeometries(geos, false);
   const tex = textures.get('granite_c');
   return new THREE.Mesh(g, patch(new THREE.MeshStandardMaterial({ map: tex, color: 0xa29e98, roughness: .7, side: THREE.DoubleSide }), { key: 'kerb' }));
+}
+
+/** chorrahadagi svetoforlar va "yo'l bering" belgisi */
+function signals(L) {
+  const metal = [], red = [], green = [], white = [], m0 = L.mouth;
+  const post = (x, z, face, lit) => {
+    metal.push(new THREE.CylinderGeometry(.06, .08, 3.3, 10).translate(x, 1.65, z), new THREE.CylinderGeometry(.14, .16, .1, 10).translate(x, .05, z), new THREE.BoxGeometry(.26, .86, .3).translate(x, 3.6, z));
+    for (let i = 0; i < 3; i++) { const y = 3.87 - i * .27; const lens = new THREE.CircleGeometry(.085, 14).rotateY(face).translate(x + Math.sin(face) * .156, y, z + Math.cos(face) * .156); (i === lit ? (lit ? green : red) : metal).push(lens);
+      metal.push(new THREE.CylinderGeometry(.11, .11, .14, 12, 1, true, -1.3, 2.6).rotateX(Math.PI / 2).rotateY(face).translate(x + Math.sin(face) * .2, y, z + Math.cos(face) * .2)); }
+  };
+  post(m0 + 6.6, 1.0, Math.PI / 2, 0); post(m0 + .9, 11.2, -Math.PI / 2, 2);
+  for (const [x, z, face] of [[m0 + 8, 11.2, Math.PI / 2]]) { metal.push(new THREE.CylinderGeometry(.04, .04, 2.4, 8).translate(x, 1.2, z)); white.push(new THREE.CircleGeometry(.42, 3, -Math.PI / 2).rotateY(face).translate(x + Math.sin(face) * .05, 2.55, z)); red.push(new THREE.RingGeometry(.42, .54, 3, 1, -Math.PI / 2).rotateY(face).translate(x + Math.sin(face) * .055, 2.55, z)); }
+  const mk = (geos, o, key) => new THREE.Mesh(mergeGeometries(geos.map((q) => (q.index ? q.toNonIndexed() : q)), false), patch(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, ...o }), { key }));
+  return [mk(metal, { color: 0x1a1c20, roughness: .45, metalness: .75 }, 'sigm'), mk(red, { color: 0x300000, emissive: 0xff2010, emissiveIntensity: 2.2 }, 'sigr'), mk(green, { color: 0x002008, emissive: 0x20ff80, emissiveIntensity: 1.8 }, 'sigg'), mk(white, { color: 0xdedad2, roughness: .5, emissive: 0x222222 }, 'sigw')];
 }
 
 export function buildGround(L, noise, waterN) {
@@ -136,7 +156,7 @@ export function buildGround(L, noise, waterN) {
   const ho = new THREE.Path(); for (let i = 0; i <= 160; i++) { const [x, z] = lakePt(i / 160 * TAU); i ? ho.lineTo(x, -z) : ho.moveTo(x, -z); } sh.holes.push(ho);
   const gg = new THREE.ShapeGeometry(sh, 64); gg.rotateX(-Math.PI / 2);
   const ground = new THREE.Mesh(gg, groundMaterial(L, noise)); ground.renderOrder = -1; g.add(ground);
-  g.add(markings(L), kerbs(L));
+  g.add(markings(L), kerbs(L), ...signals(L));
   // ---- tosh hoshiyalar: ko'l va gulzorlar ----
   const lp = []; for (let i = 0; i < 200; i++) lp.push(lakePt(i / 200 * TAU, 0));
   const stoneMat = patch(new THREE.MeshStandardMaterial({ map: textures.get('granite_c'), color: 0xaaa49a, roughness: .55, side: THREE.DoubleSide }), { key: 'coping' });
