@@ -1179,10 +1179,10 @@ L.spot('Qandil', P(-.35, -1.75, 1.35), P(-2.35, -4.6, 1.95))
 L.camera('Ref', P(0, 0, 1.42), P(FWD[0] * 10, FWD[1] * 10, 1.42 - .32), lens=30.5)
 L.camera('Back', P(-3.6, -3.4, 1.55), P(.2, -.2, .9))
 L.camera('Back2', P(.1, -3.9 + 3.0, 1.55), P(-2.6, 1.2, .9))
-L.probe(P(-2.3, -3.9, 1.45), (XC - XR, -6.9 - ZW, 0), (XC + 4.3, ZB - ZW, H))
-L.probe(P(-5.35, -4.2, 1.5), (XC + 4.35, -6.45 - ZW, 0), (XC - XB, -2.5 - ZW, H))
+# BITTA probe: bir nechta probe bo'lsa lib atlaslarni 'shell_p0' deb nomlaydi, web esa ularni topa olmaydi (lightmap yo'qoladi)
+L.probe(P(-3.3, -3.9, 1.45), (-W / 2, 0, 0), (W / 2, D, H))
 if not L.args.preview:
-    L.exposure = 1.68      # web: faqat diffuz lightmap (lampalarning to'g'ridan-to'g'ri aksi yo'q), preview'dan qorong'iroq chiqadi
+    L.exposure = 1.3       # web: lampalarning to'g'ridan-to'g'ri aksi yo'q, preview'dan sal qorong'iroq chiqadi
 if os.environ.get('TRIS'):
     from collections import Counter
     C = Counter()

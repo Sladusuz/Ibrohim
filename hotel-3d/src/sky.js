@@ -27,7 +27,9 @@ export function makeSky(noise) {
       if(d.y>.01){ vec2 p=d.xz/(d.y+.16)*.085; float a=cl(p+uT*.0006); float b=cl(p+vec2(.012,-.008)+uT*.0006);
         float k=smoothstep(.47,.72,a)*smoothstep(.01,.16,d.y); float rim=clamp((a-b)*7.+.5,0.,1.);
         vec3 cc=mix(vec3(.060,.070,.180),vec3(.38,.22,.34),rim*exp(-d.y*1.4)*(.45+.55*(.5+.5*dot(normalize(d.xz+1e-4),normalize(vec2(-.75,.5)))))); c=mix(c,cc,k*.72); 
-        vec2 g=floor(d.xz/(d.y+.5)*260.); float s=step(.9985,hash1(g)); c+=s*(1.-k)*smoothstep(.25,.7,d.y)*.35*hash1(g+3.); }
+        // dumaloq, yumshoq yulduzlar (katak ichida tasodifiy nuqta)
+        vec2 sp=d.xz/(d.y+.5)*170., g=floor(sp); if(hash1(g)>.994){ vec2 o=vec2(hash1(g+7.),hash1(g+13.))*.6+.2; float r=length(sp-g-o); float aa=max(fwidth(sp.x)+fwidth(sp.y),.04);
+          c+=vec3(.85,.9,1.)*smoothstep(aa,0.,r-.03)*(1.-k)*smoothstep(.25,.7,d.y)*(.12+.5*pow(hash1(g+3.),3.)); } }
       gl_FragColor=vec4(c,1.); }`,
   });
   const o = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), m); o.frustumCulled = false; o.renderOrder = -10; return o;

@@ -46,7 +46,7 @@ export function buildLayout() {
   const ring = new Track(arc(CX, CZ, PARK.r, 0, TAU, 220).slice(0, -1), true);
   const hrPts = podiumXZ(140, 1).map(([x, z]) => [x * 1.36, z * 1.42]); const hr = new Track(hrPts, true);
   // radial yo'l mehmonxona halqasining o'q chizig'idan boshlanadi (yo'lakka "toshib" chiqmaydi)
-  const jx = Math.max(...hrPts.filter(([x, z]) => x > 0 && Math.abs(z - 6) < 6).map(([x]) => x));
+  let jx = 76; hrPts.forEach(([x, z], i) => { const [x2, z2] = hrPts[(i + 1) % hrPts.length]; if (x > 0 && (z - 6) * (z2 - 6) <= 0 && z2 !== z) jx = x + (x2 - x) * (6 - z) / (z2 - z); });
   const rad1 = new Track([[jx, 6], [160, 0], [238, 6]]), mouth = jx + 10.7, FIL = 4.5;
   // hr uchun "tashqariga" ishorasi
   const probe = hr.at(0, 1), OUT = Math.hypot(probe[0], probe[1]) > Math.hypot(...hr.at(0)) ? 1 : -1;

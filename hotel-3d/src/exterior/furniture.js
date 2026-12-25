@@ -71,7 +71,10 @@ export function buildFurniture(L) {
   cull.add(lantern.length ? lantern : avenue, byType('lantern'), { maxDist: 320, radius: 3, cy: 2 });
   // ---------- skameyka, urna ----------
   const benches = [], bins = [], sitAt = [];
-  const bench = (x, z, tx, tz, bin = true) => { const ry = Math.atan2(tx - x, tz - z); benches.push(M(x, z, ry, 1.05)); sitAt.push({ x, z, ry }); if (bin) bins.push(M(x + Math.cos(ry) * 1.35, z - Math.sin(ry) * 1.35, ry)); };
+  const bench = (x, z, tx, tz, bin = true) => { const ry = Math.atan2(tx - x, tz - z);
+    // ustun/chiroq ustiga tushib qolmasin: skameyka yon tomonga suriladi (urna ham hisobda)
+    for (let k = 1; k <= 8 && L.posts.some((p) => [0, .7, -.7, 1.35].some((u) => Math.hypot(x + Math.cos(ry) * u - p.x, z - Math.sin(ry) * u - p.z) < .75)); k++) { const d = (k % 2 ? 1 : -1) * k * .55; x += Math.cos(ry) * d; z -= Math.sin(ry) * d; }
+    benches.push(M(x, z, ry, 1.05)); sitAt.push({ x, z, ry }); if (bin) bins.push(M(x + Math.cos(ry) * 1.35, z - Math.sin(ry) * 1.35, ry)); };
   for (const [x, z, tx, tz, b] of [[9, 89, 9, 80, 1], [21, 88.2, 20, 80, 0], [34, 87.6, 33, 78, 1], [-20, 83.6, -20, 90, 1], [-36, 82.3, -36, 90, 0], [-10, 89, 0, 89, 1], [2.2, 95, -10, 95, 0], [-10, 108, 0, 108, 0], [2.2, 108, -10, 108, 1], [44, 72.2, 43, 80, 0]]) bench(x, z, tx, tz, b);
   for (const a of [1.15, 1.33, 1.55, 1.95, 2.3, .85, .55, 4.4, 5.0]) { const [x, z] = lakePt(a, 9.3), [tx, tz] = lakePt(a, 0); if (Math.hypot(x - 62, z - 214) > 9) bench(x, z, tx, tz, a % 2 > 1); }
   cull.add(modelProps('veg-bench'), benches, { maxDist: 220, radius: 1.4, cy: .5 });

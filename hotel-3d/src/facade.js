@@ -149,8 +149,8 @@ export function facadeMaterial() {
         else if(st==1.){ float x=vU.x/1.6, fx=fwidth(x); float l=mix(band(fract(x),.40,.60,max(fx,.02)),.2,smoothstep(.4,1.,fx)); float pulse=.75+.25*sin(vU.y*.06-uT*1.3+floor(x)*.12);
           c=vec3(.006,.018,.09)+refl*(fr*.5+.03)+vec3(.004,.085,1.25)*l*2.*pulse+vec3(.0,.02,.30)*.3; }
         else if(st==2.){ vec2 e=vec2(band(f.x,.0,.09,max(w.x,.01))+band(f.x,.91,1.,max(w.x,.01)), band(f.y,.0,.12,max(w.y,.01))); float g=clamp(mix(max(e.x,e.y),.28,lod),0.,1.);
-          float fl=id.y; float orn=step(23.5,fl)*step(fl,25.5)+step(24.5+seed*0.,fl)*0.; c=mix(c,vec3(.62,.72,1.)*(.55+.35*sin(vU.y*.02+1.)),g*.85);
-          c=mix(c,vec3(1.5,.17,.02)*(.7+.5*step(.12,f.x)),orn); }
+          float fl=id.y; float orn=step(23.5,fl)*step(fl,25.5)+step(24.5+seed*0.,fl)*0.; c=mix(c,vec3(.24,.29,.42)*(.75+.3*sin(vU.y*.02+1.))+refl*.12,g*.8);
+          c=mix(c,vec3(.55,.28,.10)*(.25+.55*band(f.x,.1,.9,max(w.x,.01))*band(f.y,.15,.85,max(w.y,.01))),orn*.85); }
         else if(st==3.){ // mehmonxona: to'q ko'k shisha, qavatlar bo'ylab impostlar
           float x=vU.x, fl=floor(vU.y/${TOWER.floorH.toFixed(2)})+1.; float mul=band(f.x,.0,.045,max(w.x,.008)); mul=mix(mul,.045,lod);
           c=mix(glass*vec3(.55,.85,1.25)+vec3(.003,.014,.045),inC*1.1+refl*fr,lit*isW); c=mix(c,vec3(.03,.07,.16)+refl*.1,mul);

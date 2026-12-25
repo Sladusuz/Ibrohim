@@ -6,22 +6,24 @@ import { models, staticParts } from './assets.js';
 import { patch, shadowTexture, shadowMaterial, flatQuad } from './shared.js';
 import { Track } from './layout.js';
 
-export const ANIMAL_IDS = ['dog-shepherd', 'dog-shiba', 'dog-jackrussell', 'cat', 'pigeon', 'pigeon-rock', 'sparrow', 'dove', 'seagulls', 'duck', 'duck-swim', 'swan-swim'].map((a) => `ani-${a}`);
+export const ANIMAL_IDS = ['dog-shepherd', 'dog-shiba', 'dog-jackrussell', 'cat', 'pigeon', 'pigeon-rock', 'sparrow', 'seagulls', 'duck', 'duck-swim', 'swan-swim'].map((a) => `ani-${a}`);
 const TAU = Math.PI * 2;
 
 export function buildAnimals() {
   const R = rng(63), group = new THREE.Group(), list = [], mats = new Map(), shTex = shadowTexture();
-  const shMat = shadowMaterial(shTex, .55), quad = flatQuad();
-  const mat = (m) => {
-    if (!mats.has(m)) { const c = m.clone(); c.roughness = Math.max(.72, c.roughness ?? 1); c.metalness = 0; if (c.map) c.map.anisotropy = 4; mats.set(m, patch(c, { emiK: 1.15, envK: 1.15, key: 'ani' + (c.alphaTest ? 'a' : ''), mipBoost: c.alphaTest > 0 })); }
-    return mats.get(m);
+  const shMat = shadowMaterial(shTex, .85), quad = flatQuad();
+  // tint: patlari / juni rangi (bir xil hayvonlar "nusxa" bo'lib ko'rinmasin); atrofdagidan yorug' ko'rinmasin
+  const mat = (m, tint = 1) => {
+    const k = `${m.uuid}|${tint}`;
+    if (!mats.has(k)) { const c = m.clone(); c.roughness = Math.max(.8, c.roughness ?? 1); c.metalness = 0; if (c.map) c.map.anisotropy = 4; if (Array.isArray(tint)) c.color.setRGB(...tint); else c.color.multiplyScalar(tint); mats.set(k, patch(c, { emiK: .7, envK: .6, key: 'ani' + (c.alphaTest ? 'a' : ''), mipBoost: c.alphaTest > 0 })); }
+    return mats.get(k);
   };
   /** nusxa: {obj, mixer, actions} */
-  function spawn(id, { x = 0, y = 0, z = 0, ry = 0, s = 1, shadow = 0, clip, speed = 1 } = {}) {
+  function spawn(id, { x = 0, y = 0, z = 0, ry = 0, s = 1, shadow = 0, clip, speed = 1, tint = 1 } = {}) {
     const g = models.get(`ani-${id}`); if (!g) return null;
     const obj = SkeletonUtils.clone(g.scene); const root = new THREE.Group(); root.add(obj); root.position.set(x, y, z); root.rotation.y = ry; root.scale.setScalar(s);
-    obj.traverse((o) => { if (o.isMesh) { o.material = Array.isArray(o.material) ? o.material.map(mat) : mat(o.material); o.frustumCulled = false; } });
-    if (shadow) { const q = new THREE.Mesh(quad, shMat); q.scale.set(shadow * .75, 1, shadow); q.position.y = .012 / s; root.add(q); }
+    obj.traverse((o) => { if (o.isMesh) { o.material = Array.isArray(o.material) ? o.material.map((m) => mat(m, tint)) : mat(o.material, tint); o.frustumCulled = false; } });
+    if (shadow) { const q = new THREE.Mesh(quad, shMat); q.scale.set(shadow * .55, 1, shadow * .8); q.position.y = .012 / s; root.add(q); }
     const a = { root, id, actions: {}, mixer: null, r: (id === 'seagulls' ? 8 : 1.2) * s, ts: speed };
     if (g.animations.length) { a.mixer = new THREE.AnimationMixer(obj); for (const c of g.animations) a.actions[c.name] = a.mixer.clipAction(c); }
     a.play = (name, ts = 1, fade = .35) => { const n = a.actions[name] || Object.values(a.actions)[0]; if (!n || a.cur === n) { if (n) n.timeScale = ts; return; } n.reset(); n.timeScale = ts; n.play(); if (a.cur) a.cur.crossFadeTo(n, fade, false); a.cur = n; };
@@ -58,7 +60,7 @@ export function buildAnimals() {
     for (let i = 0; i < n; i++) guard(() => {
       const rock = i % 5 === 3; const x = cx + (R() - .5) * r * 1.8, z = cz + (R() - .5) * r;
       if (rock) { still('pigeon-rock', { x, z, ry: R() * TAU, s: 1.15, shadow: .3 }); return; }
-      const a = spawn('pigeon', { x, z, ry: R() * TAU, s: 1.12 + R() * .12, shadow: .3, clip: 'idle' }); if (!a) return; a.far = 75;
+      const a = spawn('pigeon', { x, z, ry: R() * TAU, s: 1.05 + R() * .2, shadow: .34, clip: 'idle', tint: [1, .7, 1.25, .5, 1][i % 5] }); if (!a) return; a.far = 75;
       const p = { a, cx, cz, r, t: R() * 2, st: 'idle' }; pigeons.push(p);
       a.step = (dt) => {
         if ((p.t -= dt) < 0) { const k = R(); p.st = k < .42 ? 'peck' : k < .78 ? 'walk' : 'idle'; p.t = 1.2 + R() * 2.8; a.play(p.st, p.st === 'walk' ? 1.6 : 1); if (p.st === 'walk') { const dx = p.cx - a.root.position.x, dz = p.cz - a.root.position.z; a.root.rotation.y = Math.hypot(dx, dz) > p.r * .7 ? Math.atan2(dx, dz) + (R() - .5) : R() * TAU; } }
@@ -66,7 +68,8 @@ export function buildAnimals() {
       };
     });
   }
-  guard(() => { for (const [x, z] of [[13.2, 80.9], [-6.4, 87.4]]) { const a = spawn('dove', { x, z, ry: R() * TAU, s: 1.1, shadow: .3 }); if (a) a.r = 2; } });
+  // oq kaptarlar: yerda yuradi (uchish klipli model "havoda osilib" qolmasin)
+  guard(() => { for (const [x, z] of [[13.2, 80.9], [-6.4, 87.4]]) { const a = spawn('pigeon', { x, z, ry: R() * TAU, s: 1.18, shadow: .34, clip: 'peck', tint: [3.2, 3.2, 3.3] }); if (!a) continue; a.far = 75; let t = R() * 3, st = 'peck'; a.step = (dt) => { if ((t -= dt) < 0) { st = st === 'peck' ? 'idle' : 'peck'; t = 1.5 + R() * 3; a.play(st); } }; } });
   // ---- ko'l qushlari ----
   const swim = (id, cx, cz, rx, rz, w, ph, s = 1) => guard(() => { const a = still(id, { s, shadow: 1.1 }); if (!a) return; let t = ph;
     a.step = (dt) => { t += dt * w; const x = cx + Math.cos(t) * rx, z = cz + Math.sin(t) * rz; a.root.position.set(x, -.345 + Math.sin(t * 17 + ph) * .008, z); a.root.rotation.y = Math.atan2(-Math.sin(t) * rx * Math.sign(w), Math.cos(t) * rz * Math.sign(w)) + Math.sin(t * 9) * .08; }; a.step(0); });
@@ -74,7 +77,7 @@ export function buildAnimals() {
   for (let i = 0; i < 4; i++) swim('duck-swim', -30, 178, 7 + i, 3 + i * .5, -.07, i * 1.3, 1.1);
   swim('swan-swim', 36, 176, 5, 3, .055, 1.2, 1.15); swim('swan-swim', 36.6, 176.4, 5.6, 3.4, .055, .75, 1.05); swim('swan-swim', 8, 140, 12, 7, -.04, 2.4, 1.15);
   // ---- osmondagi qushlar ----
-  for (const [x, y, z, s, w] of [[-4, 24, 160, 1.7, .08], [26, 17, 150, 1.4, -.11], [-60, 62, 60, 2.2, .05]]) guard(() => { const a = spawn('seagulls', { x, y, z, s, clip: 'fly' }); if (!a) return; let t = R() * TAU; a.r = 9 * s; a.far = 700;
+  for (const [x, y, z, s, w] of [[-4, 24, 160, 1.0, .08], [26, 17, 150, .85, -.11], [-60, 62, 60, 1.15, .05]]) guard(() => { const a = spawn('seagulls', { x, y, z, s, clip: 'fly' }); if (!a) return; let t = R() * TAU; a.r = 9 * s; a.far = 700;
     a.step = (dt) => { t += dt * w; a.root.position.set(x + Math.cos(t) * 14, y + Math.sin(t * 2.3) * 1.5, z + Math.sin(t) * 9); a.root.rotation.y = -t; }; a.step(0); });
   for (let i = 0; i < 4; i++) guard(() => { const a = spawn('sparrow', { clip: 'fly', s: 1.15 }); if (!a) return; let t = R() * TAU; const cx = [4, 12, 40, 44][i], cz = [86, 74, 80, 196][i], rr = 3 + i, y = 2.4 + i * .45;
     a.step = (dt) => { t += dt * .9 / rr * 4; a.root.position.set(cx + Math.cos(t) * rr, y + Math.sin(t * 3) * .5, cz + Math.sin(t) * rr * .6); a.root.rotation.y = Math.atan2(-Math.sin(t) * rr, Math.cos(t) * rr * .6); }; a.step(0); });
@@ -97,7 +100,7 @@ export function buildAnimals() {
         sph.center.copy(a.root.position); sph.radius = 1.5;
         if (sph.center.distanceTo(camera.position) > 160 || !fr.intersectsSphere(sph)) continue;
         a.root.updateMatrix(); for (const im of f.meshes) im.setMatrixAt(n, a.root.matrix); n++;
-        const sh = a.shadow || .4; Ms.copy(a.root.matrix).scale(Sv.set(sh * .6, 1, sh)); Ms.elements[13] += .012; stShadow.setMatrixAt(k++, Ms);
+        const sh = (a.shadow || .4) * .85; Ms.copy(a.root.matrix).scale(Sv.set(sh * .6, 1, sh)); Ms.elements[13] += .012; stShadow.setMatrixAt(k++, Ms);
       }
       for (const im of f.meshes) { im.count = n; im.instanceMatrix.needsUpdate = true; }
     }

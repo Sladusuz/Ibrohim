@@ -208,15 +208,15 @@ lp, lpn = speckle('#bcbdb9', '#989893', '#d6d6d1', nd=4200, nl=3400, seed=15)
 ledge = L.image('wall_ledge', lp, tile=.8, rough=.7, normal_img=lpn, normal=.8)
 ceil = L.plain('ceil_white', '#d9d8d5', rough=.88)
 stretch = L.plain('ceil_stretch', '#eceeec', rough=.22, spec=.5)
-sofa = L.pbr('sofa_grey', 'acg_fabric_030', tile=.42, color='#797e82', rough=.93, sheen=.25, normal=1.4, size=512)
-sofa_pipe = L.plain('sofa_seam', '#666b6f', rough=.92)
+sofa = L.pbr('sofa_grey', 'acg_fabric_030', tile=.42, color='#6d7276', rough=.93, sheen=.25, normal=1.4, size=512)
+sofa_pipe = L.plain('sofa_seam', '#5b6064', rough=.92)
 ci, cin = floral()
 cush = L.image('cushion_print', ci, tile=.62, rough=.9, normal_img=cin, normal=.8)
 di, din = striped('#676d69', '#939995', period=38)
 drape = L.image('drape_green', di, tile=.55, rough=.72, normal_img=din, normal=.8)
 pi_, pin = striped('#6b7270', '#9aa19e', seed=21, period=30)
 panel = L.image('panel_stripe', pi_, tile=.4, rough=.75, normal_img=pin, normal=.6)
-sheer = L.sheer('voile', '#fbfbf9', opacity=.84)
+sheer = L.sheer('voile', '#fbfbf9', opacity=.89)
 wenge = L.pbr('wenge', 'acg_wood_067', tile=1.1, color='#36241b', rough=.22, normal=0, rotate=90, size=512)
 wenge_h = L.pbr('wenge_h', 'acg_wood_067', tile=1.1, color='#36241b', rough=.16, normal=0, size=512)
 gloss_grey = L.plain('gloss_grey', '#a9ada8', rough=.09, spec=.55, coat=.4)
@@ -264,7 +264,7 @@ L.rect('z', H, N[0], N[1], N[2], N[3], stretch, -1, name='ceil_gloss_b')
 for a, b in (((O[0] + .012, (O[2] + O[3]) / 2), (.024, O[3] - O[2])), ((O[1] - .012, (O[2] + O[3]) / 2), (.024, O[3] - O[2])),
              (((O[0] + O[1]) / 2, O[2] + .012), (O[1] - O[0] - .048, .024)), (((O[0] + O[1]) / 2, O[3] - .012), (O[1] - O[0] - .048, .024))):
     L.box((a[0], a[1], H - .03), (b[0], b[1], .028), ceil, bevel=.002, group='shell')
-L.mirror(((O[0] + O[1]) / 2, (O[2] + O[3]) / 2, H - .003), (0, 0, -1), O[1] - O[0] - .05, O[3] - O[2] - .05, strength=.22, tint='#e8ecec')
+L.mirror(((O[0] + O[1]) / 2, (O[2] + O[3]) / 2, H - .003), (0, 0, -1), O[1] - O[0] - .05, O[3] - O[2] - .05, strength=.27, tint='#ffffff')
 
 # square recessed spots
 lens = L.emit('spot_lens', '4200K', 22, web=6)
@@ -323,12 +323,18 @@ def pleated(c, rb, rt, h, pleats=30):
                     V.append((c[0] + rr * math.cos(an), c[1] + rr * math.sin(an), c[2] + z))
             F.append((base, base + 1, base + 3, base + 2))
         L.mesh(V, F, m, 'probe', name='shade')
+    glow = L.emit('shade_glow', '4200K', 2.4, base='#d9cfc6', web=1.5)
+    glow.cycles.emission_sampling = 'NONE'
+    ring_v = [(c[0] + rb * q * math.cos(2 * math.pi * i / 32), c[1] + rb * q * math.sin(2 * math.pi * i / 32), c[2] + z_)
+              for q, z_ in ((.93, .004), (.62, .03)) for i in range(32)]
+    o = L.mesh(ring_v, [(i, (i + 1) % 32, 32 + (i + 1) % 32, 32 + i) for i in range(32)], glow, 'probe', name='shadeglow')
+    o['nodiffuse'] = True                     # lit inner lining seen from below
     trim = L.plain('shade_trim', '#4a3d3a', rough=.6)
     L.torus((c[0], c[1], c[2] + .003), rb * 1.005, .0038, trim, seg=48, rseg=6, group='probe')
     L.torus((c[0], c[1], c[2] + h - .003), rt * 1.005, .0032, trim, seg=36, rseg=6, group='probe')
 
 
-bulb = L.emit('bulb_warm', '3900K', 40, web=9)
+bulb = L.emit('bulb_warm', '3900K', 40, web=16)
 bulb.cycles.emission_sampling = 'NONE'
 crystal = L.glass('crystal', '#f4f8fa', opacity=.4, rough=.02)
 smoke = L.plain('crystal_smoke', '#2a2a30', rough=.04, metal=.9)
@@ -365,7 +371,7 @@ def sconce(y):
         a = k * 2.1 + .5
         drop((xw - d + .03 * math.cos(a), y + .03 * math.sin(a), 1.742), .006, crystal)
     L.point_light((xw - d, y, 1.845), 9.0, '3800K', radius=.022)
-    L.point_light((xw - .10, y, 1.88), 1.6, '3800K', radius=.03)
+    L.point_light((xw - .09, y, 1.90), 3.0, '3800K', radius=.035)
     L.point_light((xw - d - .02, y, 1.74), 1.0, '4000K', radius=.02)
 
 
@@ -423,7 +429,6 @@ for i in range(5):
     L.point_light((c[0], c[1], 2.455), 8.0, '4300K', radius=.02)
 
 # ================================================================ window wall
-L.window(*WIN, mullions=(-.45, .35), frame=L.plain('win_white', '#e6e4df', rough=.35))
 def face_room(ob):
     """Vertex light is baked on the side the normals point to: make sure that is +y (into the room)."""
     me = ob.data
@@ -431,11 +436,12 @@ def face_room(ob):
         me.flip_normals()
 
 
+L.window(*WIN, mullions=(-.45, .35), frame=L.plain('win_white', '#e6e4df', rough=.35))
 L.box(((WIN[0] + WIN[1]) / 2, .05, WIN[2] - .02), (WIN[1] - WIN[0] + .1, .16, .035), white, .004, group='furn')
 for i in range(12):                                    # panel radiator hidden behind the voile
     L.box((-.62 + i * .1, .045, .47), (.085, .06, .5), white, .016, seg=2, group='furn')
 for x0, x1, folds, op in ((X(-.45), X(1.33), 9, .50), (X(3.14), X(1.33), 8, .31)):
-    ob = L.curtain(x0, x1, drape, y=.175, z1=LOW - .004, folds=folds, amp=.062, open=op, closed=1.0)
+    ob = L.curtain(x0, x1, drape, y=.175, z1=LOW - .004, folds=folds, amp=.072, open=op, closed=1.0)
     face_room(ob)
     if L.args.preview:                       # the web starts fully open (curtain=0)
         k = op / ((op + 1.0) / 2)
@@ -760,4 +766,17 @@ def _ref_shift(scene, *a):
 
 if L.args.preview:
     bpy.app.handlers.render_pre.append(_ref_shift)
+_join = L._join
+
+
+def _join_open_drapes():
+    """The drapes are baked at mid-travel width and the web slides them open: they must not shade the voile."""
+    out, extra = _join()
+    for o in out:
+        if o['bk'] == 'curtain':
+            o.visible_diffuse = False
+    return out, extra
+
+
+L._join = _join_open_drapes
 L.finish()

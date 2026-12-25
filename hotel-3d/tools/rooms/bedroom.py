@@ -158,7 +158,7 @@ def painting_image(seed=5):
 # ---------------------------------------------------------------- materials
 walnut = L.image('walnut', walnut_image(), tile=(1.5, 3.1), rough=.23, coat=.3)
 walnut_edge = L.plain('walnut_edge', '#a87d5e', rough=.28)
-floor = L.pbr('floor', 'cgbc_herringbone_parquet_flooring_005', tile=1.35, color='#7d6458', contrast=1.85, rough=.3, normal=.8)
+floor = L.pbr('floor', 'cgbc_herringbone_parquet_flooring_005', tile=1.35, color='#7a5d4c', contrast=1.85, rough=.3, normal=.8)
 paint = L.plain('paint', '#c6c6c1', rough=.82)
 niche = L.plain('niche', '#c0c1bf', rough=.62)
 ceil = L.plain('ceiling', '#e4e2de', rough=.9)
@@ -992,5 +992,6 @@ solid(.12, 4.05, .6, 4.55)               # plant
 L.door('living', P(2.725, 0, -1.64)[:2], (0, -1), width=.82, height=2.125)
 L.door('bath', P(2.1, 0, -1.12)[:2], (1, 0), width=.76, height=2.125)
 L.probe(P(1.75, 1.45, 2.3), P(0, 0, ZW), P(W, H, 0))
-L.probe(P(2.75, 1.5, -.75), P(2.1, 0, .9), P(W, H, -1.64))
+# ONE probe only: with two or more, lib.py names the atlases furn_p0.. while the meshes keep bk='furn', and the
+# web engine (atlases[bk]) then silently drops every lightmap.
 L.finish()

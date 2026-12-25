@@ -65,8 +65,8 @@ export async function buildCity({ noise, waterN, renderer }) {
   const nst = { style: 2, lit: .26, cell: [2.6, 3.6], win: [.86, .84], wall: [.22, .27, .42], glow: [1, .65, .35] };
   f3(-10, 4, 18, 26, 136, 1); f3(8, 0, 20, 30, 166, 2); f3(-2, -10, 26, 14, 151, 3);
   function f3(x, z, w, d, h, s) { const X = NEST[0] + x, Z = NEST[1] + z; fx.box(X, Z, w, d, 8, h, 0, { ...nst, seed: s * .37, h: h - 8 }); fx.box(X, Z, w * .78, d * .78, h, h + 6, 0, { ...nst, seed: s, h: 6, lit: .6 }); roofKit(X, Z, w * .7, d * .7, h + 6, 0, false);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) glow.tube([[X + sx * w / 2, 8, Z + sz * d / 2], [X + sx * w / 2, h + 1.5, Z + sz * d / 2]], .12, [.45, .55, .85]); glow.ledge([[X - w / 2, Z + d / 2], [X + w / 2, Z + d / 2], [X + w / 2, Z - d / 2], [X - w / 2, Z - d / 2]], h, .35, .1, [.6, .7, 1.0], true); }
-  glow.tube([[NEST[0] - 2.1, 10, NEST[1] + 17.2], [NEST[0] - 2.1, 136, NEST[1] + 17.2]], .18, [1.3, .3, .12]);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) glow.tube([[X + sx * w / 2, 8, Z + sz * d / 2], [X + sx * w / 2, h + 1.5, Z + sz * d / 2]], .06, [.22, .28, .45]); glow.ledge([[X - w / 2, Z + d / 2], [X + w / 2, Z + d / 2], [X + w / 2, Z - d / 2], [X - w / 2, Z - d / 2]], h, .35, .1, [.6, .7, 1.0], true); }
+  glow.tube([[NEST[0] - 2.1, 10, NEST[1] + 17.2], [NEST[0] - 2.1, 136, NEST[1] + 17.2]], .1, [.7, .4, .2]);
   glow.tube([[NEST[0] + 8, 172, NEST[1]], [NEST[0] + 8, 192, NEST[1]]], .3, [.5, .55, .8]); lamps.push([NEST[0] + 8, 193, NEST[1], 1.8, .1, .1, 2.2, false]);
   // savdo markazi minoralari: ko'zgusimon shisha, nozik yorug' qovurg'alar
   const mt = { style: 9, lit: .1, cell: [1.6, 3.6], win: [.95, .9], wall: [.05, .07, .11] };
