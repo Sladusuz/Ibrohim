@@ -1,13 +1,14 @@
 // Mehmonxonaning kirish qismi: tosh portal, shisha fasad, aylanma eshik, yoritilgan foye, soyabon, zina, gilam.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BRAND } from '../config.js';
+import { BRAND, rng } from '../config.js';
 import { textures } from './assets.js';
 import { patch, shadowTexture, shadowMaterial, flatQuad } from './shared.js';
 import { podiumXZ } from './layout.js';
 import { sweep } from './ground.js';
 import { modelProps } from './furniture.js';
 
+export const ENTRANCE_IDS = ['lob-sofa', 'lob-chair', 'lob-table', 'lob-lamp'];
 export const ENTRANCE_TEX = { marble_c: { srgb: true }, wood_c: { srgb: true } };
 const V3 = THREE.Vector3;
 
@@ -39,7 +40,7 @@ export function buildEntrance() {
   const std = (o, key, opts) => patch(new THREE.MeshStandardMaterial(o), { key: 'ent' + key, emiK: .75, ...opts });
   const phys = (o, key) => patch(new THREE.MeshPhysicalMaterial(o), { key: 'ent' + key, emiK: .7, envK: 1.6 });
   const stone = std({ map: tex('stone_c'), normalMap: tex('stone_n'), color: 0xd9c7ab, roughness: .72 }, 'stone');
-  const granite = std({ map: tex('granite_c'), color: 0x8a847c, roughness: .28, metalness: .05 }, 'granite');
+  const granite = std({ map: tex('granite_c'), color: 0x8a847c, roughness: .28, metalness: .05 }, 'granite', { envK: .55 });
   const polished = std({ map: tex('granite_c'), color: 0x33302d, roughness: .14, metalness: .3 }, 'polish', { envK: 1.4 });
   const bronze = std({ color: 0x3a2c1e, roughness: .32, metalness: .85 }, 'bronze', { envK: 1.5 });
   const brass = std({ color: 0xc79a54, roughness: .26, metalness: .95, emissive: 0x241603 }, 'brass', { envK: 1.6 });
@@ -98,10 +99,11 @@ export function buildEntrance() {
   for (const x of [-12.4, 12.4]) { const z = 55.3; G.polished.push(cylinder(.3, .28, 5.1, x, .3, z, 28)); G.brass.push(cylinder(.42, .34, .3, x, 0, z, 28), cylinder(.3, .42, .24, x, 5.3, z, 28), new THREE.TorusGeometry(.315, .025, 8, 32).rotateX(Math.PI / 2).translate(x, 1.1, z)); }
   // ---------- qizil gilam va to'siqlar ----------
   const carpet = std({ color: 0x5a0b10, roughness: .95 }, 'carpet');
-  add([box(2.7, .025, 3.7, 0, .31, 45.35), box(2.7, .025, 8.6, 0, .015, 52.1)], carpet);
+  const red = [box(2.7, .025, 3.7, 0, .31, 45.35), box(2.7, .025, 8.6, 0, .015, 52.1)];
   add([box(.08, .028, 8.6, -1.4, .016, 52.1), box(.08, .028, 8.6, 1.4, .016, 52.1)], brass);
   for (const s of [-1, 1]) { const zs = [48.6, 50.6, 52.6, 54.6]; for (const z of zs) G.brass.push(cylinder(.17, .14, .05, s * 1.85, 0, z, 16), cylinder(.028, .028, .95, s * 1.85, .04, z, 8), new THREE.SphereGeometry(.055, 10, 8).translate(s * 1.85, 1.03, z));
-    for (let i = 0; i < 3; i++) add([new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new V3(s * 1.85, .94, zs[i]), new V3(s * 1.85, .68, zs[i] + 1), new V3(s * 1.85, .94, zs[i + 1])), 12, .028, 6)], carpet); }
+    for (let i = 0; i < 3; i++) red.push(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new V3(s * 1.85, .94, zs[i]), new V3(s * 1.85, .68, zs[i] + 1), new V3(s * 1.85, .94, zs[i + 1])), 12, .028, 6)); }
+  add(red, carpet);
   // ---------- yozuv ----------
   { const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 256; const c = cv.getContext('2d'); c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillStyle = '#fff'; c.font = '168px Marcellus, Georgia, serif'; c.fillText(BRAND.name.toUpperCase().split('').join(' '), 512, 112); c.font = '38px "Instrument Sans Variable", sans-serif'; c.fillText(`H O T E L   ·   ${BRAND.sub.split('').join(' ')}`, 512, 225, 1000);
@@ -137,31 +139,57 @@ export function buildEntrance() {
     const slats = []; for (let x = -12.8; x <= 12.8; x += .42) { if (Math.abs(x) < 4.2) continue; slats.push(baked(box(.16, 5.9, .12, x, 3.25, zb + .1, 2), lights, .16)); }
     add(slats, inMat(tex('wood_c'), 0xa9805c, 'slat'));
     add([baked(plane(8, 5.2, 2, 0, 0, 0, 3.3, zb + .06, 3.2), lights, .9)], inMat(tex('marble_c'), 0xffe2bd, 'onyx'));
-    const desk = [new THREE.CylinderGeometry(3.6, 3.6, 1.05, 40, 4, true, -.62, 1.24).translate(0, .82, 32.3)];
-    add(desk.map((x) => baked(x, lights, .2)), inMat(tex('wood_c'), 0x8c6142, 'desk'));
-    G.polished.push(new THREE.CylinderGeometry(3.72, 3.72, .09, 40, 1, true, -.63, 1.26).translate(0, 1.38, 32.3));
-    G.light.push(new THREE.CylinderGeometry(3.64, 3.64, .045, 40, 1, true, -.6, 1.2).translate(0, .4, 32.3), new THREE.CylinderGeometry(3.66, 3.66, .03, 40, 1, true, -.6, 1.2).translate(0, 1.3, 32.3));
-    for (const x of [-8.6, 8.6]) { add([baked(cylinder(.34, .34, 5.95, x, .3, 40.2, 24), lights, .24)], inMat(tex('marble_c'), 0xe8dccb, 'col')); G.brass.push(cylinder(.4, .4, .16, x, .3, 40.2), cylinder(.4, .4, .16, x, 6.08, 40.2)); }
+    // ---------- qabulxona: marmar old devor, tik yog'och qirralar, tosh stol usti, monitorlar ----------
+    const DC = 32.3, arcG = (r, h, y, a0 = .62, seg = 48) => new THREE.CylinderGeometry(r, r, h, seg, 6, true, -a0, a0 * 2).translate(0, y, DC);
+    add([baked(arcG(3.6, 1.06, .84), lights, .34)], inMat(tex('marble_c'), 0xd9c9b0, 'desk'));
+    const flutes = []; for (let a = -.6; a <= .601; a += .0285) flutes.push(baked(new THREE.CylinderGeometry(.036, .036, .74, 6, 4, true, -Math.PI / 2, Math.PI).rotateY(a).translate(Math.sin(a) * 3.62, .9, DC + Math.cos(a) * 3.62), lights, .2));
+    add(flutes, inMat(tex('wood_c'), 0x9a6c46, 'flute'));
+    G.polished.push(new THREE.RingGeometry(3.22, 3.8, 56, 1, -Math.PI / 2 - .65, 1.3).rotateX(-Math.PI / 2).translate(0, 1.41, DC), arcG(3.8, .06, 1.38, .65));
+    G.brass.push(arcG(3.625, .035, 1.29), arcG(3.625, .035, .49), arcG(3.64, .12, .37));
+    G.light.push(arcG(3.66, .025, 1.33, .61), arcG(3.67, .025, .44, .61));
+    for (const x of [-1.25, 1.25]) { const z = DC + 3.2; G.dark.push(box(.52, .32, .025, x, 1.66, z), box(.05, .1, .05, x, 1.47, z), box(.22, .012, .16, x, 1.43, z)); }
+    for (const x of [-.25, .25]) G.brass.push(cylinder(.07, .05, .02, x * 8, 1.43, DC + 3.05, 12), cylinder(.008, .008, .28, x * 8, 1.44, DC + 3.05, 6)), G.light.push(cylinder(.09, .06, .07, x * 8, 1.7, DC + 3.05, 12));
+    // orqa devorda mehmonxona nomi
+    { const cv = document.createElement('canvas'); cv.width = 512; cv.height = 160; const c = cv.getContext('2d'); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#6d4a1f'; c.font = '104px Marcellus, serif'; c.fillText(BRAND.name.toUpperCase().split('').join(' '), 256, 74); c.fillRect(150, 138, 212, 3);
+      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 1.12), patch(new THREE.MeshBasicMaterial({ map: t, transparent: true, alphaTest: .2 }), { key: 'lobbyname' })); m.position.set(0, 3.9, zb + .09); g.add(m); }
+    for (const x of [-8.6, 8.6]) G.brass.push(cylinder(.4, .4, .16, x, .3, 40.2), cylinder(.4, .4, .16, x, 6.08, 40.2));
+    add([-8.6, 8.6].map((x) => baked(cylinder(.34, .34, 5.95, x, .3, 40.2, 24), lights, .24)), inMat(tex('marble_c'), 0xe8dccb, 'col'));
     // qandil: halqalar va billur donalari
-    const bead = new THREE.OctahedronGeometry(.055, 0), beads = [];
-    for (const [r, y, n] of [[1.7, 5.0, 46], [1.15, 4.55, 34], [.62, 4.12, 22]]) { G.brass.push(new THREE.TorusGeometry(r, .03, 8, 48).rotateX(Math.PI / 2).translate(0, y, 39), cylinder(.008, .008, 6.2 - y, r, y, 39, 5), cylinder(.008, .008, 6.2 - y, -r, y, 39, 5)); for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; for (let k = 0; k < 3; k++) beads.push([Math.cos(a) * r, y - .1 - k * .13 - (i % 2) * .06, 39 + Math.sin(a) * r, 1 - k * .2]); } }
-    const bm = new THREE.InstancedMesh(bead, std({ color: 0x555555, emissive: new THREE.Color().setRGB(1, .84, .6), emissiveIntensity: 2.6, roughness: .1 }, 'bead'), beads.length), M = new THREE.Matrix4();
-    beads.forEach(([x, y, z, s], i) => bm.setMatrixAt(i, M.makeScale(s, s * 1.8, s).setPosition(x, y, z))); bm.frustumCulled = false; g.add(bm);
+    const bead = new THREE.OctahedronGeometry(.045, 0), beads = [];
+    for (const [r, y, n] of [[1.7, 5.0, 46], [1.15, 4.55, 34], [.62, 4.12, 22]]) { G.brass.push(new THREE.TorusGeometry(r, .03, 8, 48).rotateX(Math.PI / 2).translate(0, y, 39), cylinder(.008, .008, 6.2 - y, r, y, 39, 5), cylinder(.008, .008, 6.2 - y, -r, y, 39, 5)); for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; for (let k = 0; k < 4; k++) beads.push([Math.cos(a) * r, y - .08 - k * .11 - (i % 2) * .06, 39 + Math.sin(a) * r, 1 - k * .16]); } }
+    const bm = new THREE.InstancedMesh(bead, std({ color: 0x8a7f70, emissive: new THREE.Color().setRGB(1, .8, .55), emissiveIntensity: .85, roughness: .08, metalness: .6 }, 'bead', { envK: 2 }), beads.length), M = new THREE.Matrix4();
+    beads.forEach(([x, y, z, s], i) => bm.setMatrixAt(i, M.makeScale(s, s * 2.1, s).setPosition(x, y, z))); bm.frustumCulled = false; g.add(bm);
     for (let x = -12; x <= 12; x += 3) for (const z of [34.6, 41.6]) G.light.push(cylinder(.1, .1, .02, x, 6.22, z, 10));
     G.strip.push(box(26, .05, .05, 0, 6.16, zb + .25), box(26, .05, .05, 0, .36, zb + .2));
-    // yumshoq o'rindiqlar va stol
-    const sofa = [], seat = (x, z, ry, w2) => { const parts = [box(w2, .38, .86, 0, .42, 0), box(w2, .55, .22, 0, .83, -.34), box(.2, .34, .86, -w2 / 2 + .1, .72, 0), box(.2, .34, .86, w2 / 2 - .1, .72, 0)]; for (const q of parts) { q.rotateY(ry); q.translate(x, .3, z); sofa.push(baked(q, lights, .22)); } };
-    for (const s of [-1, 1]) { seat(s * 7, 38.4, 0, 2.2); seat(s * 7, 41.2, Math.PI, 2.2); seat(s * 9.2, 39.8, -s * Math.PI / 2, 1.0); G.polished.push(cylinder(.55, .55, .05, s * 7, .72, 39.8, 28)); G.brass.push(cylinder(.05, .05, .42, s * 7, .3, 39.8, 8), cylinder(.3, .3, .03, s * 7, .31, 39.8, 20)); }
-    add(sofa, inMat(null, 0x8d6f58, 'sofa'));
-    const plants = modelProps('veg-laurel-tree'), pots = [];
-    for (const [x, z] of [[-11.4, 41.6], [11.4, 41.6], [-4.6, 34.6], [4.6, 34.6]]) { pots.push(cylinder(.34, .46, .62, x, .3, z, 20)); for (const p of plants) { const m = new THREE.Mesh(p.geometry, p.material); m.position.set(x, .7, z); m.scale.setScalar(.82); g.add(m); } }
-    G.brass.push(...pots);
+    // ---------- haqiqiy mebel: divan, kreslo, stol, torsher (yorug'lik vertexlarga pishiriladi) ----------
+    { const cv = document.createElement('canvas'); cv.width = 512; cv.height = 384; const c = cv.getContext('2d'); c.fillStyle = '#5b1a20'; c.fillRect(0, 0, 512, 384); c.strokeStyle = '#c9a46a'; c.lineWidth = 6; c.strokeRect(20, 20, 472, 344); c.lineWidth = 2; c.strokeRect(36, 36, 440, 312);
+      c.strokeStyle = 'rgba(222,190,130,.35)'; for (let x = 66; x < 460; x += 38) for (let y = 66; y < 330; y += 38) { c.beginPath(); c.moveTo(x, y - 14); c.lineTo(x + 14, y); c.lineTo(x, y + 14); c.lineTo(x - 14, y); c.closePath(); c.stroke(); }
+      const R = rng(12); for (let i = 0; i < 9000; i++) { c.fillStyle = `rgba(${R() < .5 ? '0,0,0' : '255,230,200'},.07)`; c.fillRect(R() * 512, R() * 384, 2, 2); }
+      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+      add([-7.4, 7.4].map((x) => { const q = new THREE.PlaneGeometry(5.4, 4, 16, 12).rotateX(-Math.PI / 2).translate(x, .322, 39.8); return baked(q, lights, .3); }), inMat(t, 0xffffff, 'rug')); }
+    const by = new Map();
+    const put = (id, x, z, ry, y = .31, sc = 1, amb = .38) => {
+      for (const p of modelProps(id)) {
+        const q = p.geometry.clone().applyMatrix4(new THREE.Matrix4().makeRotationY(ry).scale(new V3(sc, sc, sc)).setPosition(x, y, z));
+        for (const n of Object.keys(q.attributes)) if (!['position', 'normal', 'uv'].includes(n)) q.deleteAttribute(n);
+        const m = p.material; if (!by.has(m)) by.set(m, []); by.get(m).push(baked(q, lights, amb));
+      }
+    };
+    for (const s of [-1, 1]) {
+      put('lob-sofa', s * 7.4, 38.2, 0); put('lob-table', s * 7.4, 39.8, s);
+      put('lob-chair', s * 6.6, 41.5, Math.PI + s * .25); put('lob-chair', s * 8.3, 41.5, Math.PI - s * .25);
+      put('lob-lamp', s * 9.4, 38.2, 0); G.light.push(cylinder(.19, .13, .2, s * 9.4, 1.83, 38.2, 14));
+    }
+    for (const [x, z] of [[-11.4, 41.6], [11.4, 41.6], [-4.6, 34.6], [4.6, 34.6]]) { G.brass.push(cylinder(.34, .46, .62, x, .3, z, 20)); put('veg-laurel-tree', x, z, x, .7, .82, .42); }
+    for (const [m, geos] of by) add(geos, patch(new THREE.MeshBasicMaterial({ map: m.map, color: m.map ? 0xffffff : m.color, vertexColors: true, alphaTest: m.alphaTest, side: m.side }), { key: 'lobbyprop' + (m.alphaTest ? 'a' : '') }));
+    // old oynadan ko'rinadigan yon galereyalardagi rasmlar
+    for (const x of [-10.5, -6.2, 6.2, 10.5]) { G.brass.push(box(1.7, 2.2, .06, x, 3.2, zb + .2)); add([baked(plane(1.54, 2.04, 3, 0, 0, x, 3.2, zb + .24, 1.6), lights, .5)], inMat(tex('marble_c'), [0x7d8fa6, 0xb98a62, 0x8aa08c, 0xa8767a][(x + 11) / 5.5 & 3], 'art' + x)); }
   }
   add(G.stone, stone); add(G.granite, granite); add(G.polished, polished); add(G.bronze, bronze); add(G.brass, brass); add(G.dark, darkMetal); add(G.soffit, soffit);
   add(G.light, lightM); add(G.strip, stripM); add(G.pane, paneM, 3);
   // yerdagi soyalar
-  const sh = shadowMaterial(shadowTexture(), .6);
-  for (const [x, z, w, d] of [[-12.4, 55.3, 1.6, 1.6], [12.4, 55.3, 1.6, 1.6], [-14.3, 45.3, 4.6, 2.6], [14.3, 45.3, 4.6, 2.6]]) { const q = new THREE.Mesh(flatQuad(), sh); q.scale.set(w, 1, d); q.position.set(x, z < 47.2 ? .32 : .02, z); g.add(q); }
+  add([[-12.4, 55.3, 1.6, 1.6], [12.4, 55.3, 1.6, 1.6], [-14.3, 45.3, 4.6, 2.6], [14.3, 45.3, 4.6, 2.6]].map(([x, z, w, d]) => flatQuad().scale(w, 1, d).translate(x, z < 47.2 ? .32 : .02, z)), shadowMaterial(shadowTexture(), .6));
   for (let i = -4; i <= 4; i++) warm.push([i * 2.75, 5.44, 51.9, 1, .8, .5, .35]);
   return { group: g, warm, update: (t) => upd.forEach((f) => f(t)) };
 }

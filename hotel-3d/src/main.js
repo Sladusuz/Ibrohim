@@ -1,3 +1,4 @@
+import { PHONE } from './mobile.js';
 import { createGuard } from './guard.js';
 import '@fontsource-variable/instrument-sans'; import '@fontsource/marcellus'; import './style.css';
 import * as THREE from 'three';
@@ -18,9 +19,10 @@ start().catch((e) => { console.error(e); $('#loadmsg').textContent = "Sahna ochi
 async function start() {
   const canvas = $('#c'), renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1; renderer.info.autoReset = false;
-  const q = new URLSearchParams(location.search), PHONE = matchMedia('(pointer: coarse)').matches, LITE = q.has('lite');
+  const q = new URLSearchParams(location.search), LITE = q.has('lite');
   const DPR = Math.min(devicePixelRatio, LITE ? 1 : PHONE ? 1.5 : 2); let ratio = +(q.get('dpr') || Math.min(DPR, LITE ? 1 : PHONE ? 1.25 : 1.5));
   const guard = createGuard(renderer, canvas, { lite: LITE, debug: q.has('debug') });
+  const toast = (msg) => { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 4000); };
   // kontekst yo'qolsa render targetlar (env, impostorlar) bo'sh qoladi: tiklanganda sahifa qaytadan yuklanadi
   canvas.addEventListener('webglcontextlost', () => toast('Grafika vaqtincha to\'xtadi…')); canvas.addEventListener('webglcontextrestored', () => location.reload());
   await Promise.all([document.fonts.load('60px Marcellus'), document.fonts.load('40px "Instrument Sans Variable"')]);
@@ -44,11 +46,10 @@ async function start() {
   let R = null; // hozirgi xona
   const P = V(0, 1.6, -2), look = { y: 0, p: 0, ty: 0, tp: 0 }, vel = V(0, 0, 0); let bob = 0; // xona ichidagi mahalliy koordinata
   const placeRoom = () => R?.setOrigin(V(ROOM_X, roomY(S.floor), FZ));
-  const toast = (msg) => { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 4000); };
   const loader = (f) => { const l = $('#roomload'); if (f === null) { l.classList.remove('on'); return; } l.classList.add('on'); l.querySelector('span').textContent = `Xona yuklanmoqda… ${Math.round(f * 100)}%`; };
   const ready = new Map(), warming = new WeakMap(), failed = new Map(); // id -> tayyor xona
   // shader kaliti render targetga bog'liq: sahna composer buferiga chizilgani uchun kompilyatsiya ham shu buferda
-  const compile = (obj, scene) => { const prev = renderer.getRenderTarget(); renderer.setRenderTarget(pipe.comp.readBuffer); const p = renderer.compileAsync(obj, camera, scene); renderer.setRenderTarget(prev); return p; };
+  const compile = (obj, scene) => { const prev = renderer.getRenderTarget(); renderer.setRenderTarget(pipe.direct ? null : pipe.comp.readBuffer); const p = renderer.compileAsync(obj, camera, scene); renderer.setRenderTarget(prev); return p; };
   async function warmUp(room) {
     room.group.visible = false; int.add(room.group); room.setOrigin(V(ROOM_X, roomY(S.floor), FZ));
     await compile(room.group, int);
@@ -61,7 +62,7 @@ async function start() {
     if (show) loader(0);
     try {
       const room = await rooms.load(id, show ? loader : undefined);
-      if (!warming.has(room)) warming.set(room, warmUp(room));
+      if (!warming.has(room)) warming.set(room, warmUp(room).catch((e) => { warming.delete(room); throw e; }));
       await warming.get(room);
       return room;
     } catch (e) {
@@ -86,8 +87,11 @@ async function start() {
   const ang = (a, b) => { const d = V(...(b.isVector3 ? b.toArray() : b)).sub(a.isVector3 ? a : V(...a)); return [Math.atan2(-d.x, -d.z), Math.atan2(d.y, Math.hypot(d.x, d.z))]; };
   const qOf = (y, p) => new THREE.Quaternion().setFromEuler(new THREE.Euler(p, y, 0, 'YXZ'));
   const applyRoom = () => { camera.position.copy(R.group.position).add(P); camera.quaternion.copy(qOf(look.y, look.p)); };
-  // eshik yonida paydo bo'lsa, undan uzoqlashmaguncha u ishlamaydi (aks holda birinchi qadamdayoq qaytib ketadi)
-  const holdDoors = (x, z) => { for (const d of R?.doors || []) d.held = (x - d.pos[0]) * d.normal[0] + (z - d.pos[2]) * d.normal[2] < .55; };
+  // eshik yonida paydo bo'lsa, u darhol ishlamaydi (aks holda birinchi yon qadamdayoq qaytib ketadi): uzoqlashguncha yoki .6 s turib bosilguncha.
+  // Faqat shu eshikning ro'parasi hisoblanadi: eshik tekisligiga yaqin, lekin chetda turgan nuqta uni o'chirib qo'ymaydi
+  const doorAt = (d, x, z) => { const dx = x - d.pos[0], dz = z - d.pos[2]; return { dist: dx * d.normal[0] + dz * d.normal[2], side: Math.abs(dx * d.normal[2] - dz * d.normal[0]) }; };
+  const nearDoor = (d, a) => a.dist < .55 && a.side < d.width / 2 + .2;
+  const holdDoors = (x, z) => { for (const d of R?.doors || []) d.held = nearDoor(d, doorAt(d, x, z)) ? .6 : 0; };
   const placeAt = (pos, target) => { holdDoors(pos[0], pos[2]); P.set(...pos); [look.y, look.p] = ang(P, target); look.ty = look.y; look.tp = look.p; vel.set(0, 0, 0); };
   // xona ichida ko'rinish nuqtasiga silliq o'tish
   function goSpot(name, dur) {
@@ -191,7 +195,7 @@ async function start() {
   const floorAt = (e) => { const h = cast(e, [hotel.pick]); if (!h) return -1; const f = Math.floor((h.point.y - TOWER.base) / TOWER.floorH) + 1; return f >= FIRST_FLOOR && f <= TOWER.floors ? f : -1; };
   const showTip = (text, e) => { tip.style.opacity = text ? 1 : 0; if (text) { tip.textContent = text; tip.style.transform = `translate(${e.clientX + 16}px,${e.clientY - 34}px)`; } };
   function hover(f, e) { FU.uHover.value = f; canvas.classList.toggle('hot', f > 0); showTip(f > 0 ? `${f}-qavat` : '', e); }
-  canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, id: e.pointerId, t: e.pointerType }; fingers.add(e.pointerId); moved = fingers.size > 1 ? 1e9 : 0; canvas.classList.add('drag'); /* ikki barmoq - bosish emas */ if (S.mode === 'room') { canvas.setPointerCapture(e.pointerId); if (S.tween?.spot) S.tween = null; } });
+  canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, id: e.pointerId, t: e.pointerType }; if (e.isPrimary) fingers.clear(); fingers.add(e.pointerId); moved = fingers.size > 1 ? 1e9 : 0; canvas.classList.add('drag'); /* ikki barmoq - bosish emas */ if (S.mode === 'room') { canvas.setPointerCapture(e.pointerId); if (S.tween?.spot) S.tween = null; } });
   canvas.addEventListener('pointermove', (e) => {
     if (down && e.pointerId === down.id) { const dx = e.clientX - down.x, dy = e.clientY - down.y; moved += Math.abs(dx) + Math.abs(dy); down.x = e.clientX; down.y = e.clientY; if (S.mode === 'room') { look.ty += dx * .0034; look.tp = clamp(look.tp + dy * .0034, -1.35, 1.35); showTip(''); } else if (moved > 6) hover(-1); return; }
     if (S.mode === 'city') hover(floorAt(e), e); else if (S.mode === 'room' && R) { const h = hitRoom(e); canvas.classList.toggle('hot', !!h); showTip(h?.object.name === 'door' && e.pointerType === 'mouse' ? `${h.object.userData.door.label} →` : '', e); }
@@ -212,9 +216,10 @@ async function start() {
     const v = vel.length(); bob += v * dt * 4.2; P.y += (1.6 + Math.sin(bob) * .012 * Math.min(1, v) - P.y) * Math.min(1, dt * 8);
     if (v > .3) cur(sb, '');
     // eshikka qarab yurib borilsa - o'sha xonaga o'tish
-    if (v > .4) for (const d of R.doors) { const dx = P.x - d.pos[0], dz = P.z - d.pos[2], dist = dx * d.normal[0] + dz * d.normal[2], side = Math.abs(dx * d.normal[2] - dz * d.normal[0]);
-      if (dist >= .55) d.held = false;
-      if (!d.held && dist < .55 && dist > -.1 && side < d.width / 2 && (vel.x * d.normal[0] + vel.z * d.normal[2]) < -.5 && avail.some((x) => x.id === d.to) && !(performance.now() - failed.get(d.to) < 8000)) { vel.set(0, 0, 0); goRoom(d.to, true); break; } }
+    if (v > .4) for (const d of R.doors) { const a = doorAt(d, P.x, P.z);
+      if (!nearDoor(d, a)) { d.held = 0; continue; }
+      if (a.dist > -.1 && a.side < d.width / 2 && (vel.x * d.normal[0] + vel.z * d.normal[2]) < -.5 && avail.some((x) => x.id === d.to) && !(performance.now() - failed.get(d.to) < 8000)) {
+        if (d.held > 0) d.held -= dt; else { vel.set(0, 0, 0); goRoom(d.to, true); break; } } }
   }
   function step(dt, t) {
     if (S.tween) { const w = S.tween; w.t += dt; const k = Math.min(1, w.t / w.d); w.f(k); if (k >= 1 && S.tween === w) { S.tween = null; w.end?.(); } }
@@ -226,12 +231,13 @@ async function start() {
     if (showRoom && R) R.update(dt); city.update(t, dt, camera); fount.u.uT.value = t; sky.material.uniforms.uT.value = t;
     const inside = showRoom && R ? THREE.MathUtils.smoothstep(R.group.position.z + 6 - camera.position.z, 0, 6) : 0; pipe.update(t, inside, R);
   }
-  let trial = null, minRatio = .65, scene = '';
+  let trial = null, minRatio = .65, scene = '', slow = 0;
   const frame = () => { timer.update(); const dt = Math.min(timer.getDelta(), .05); step(dt, timer.getElapsed() + 20); renderer.info.reset(); pipe.render(dt); if (S.mode === 'city') guard.check(pipe);
     adapt(timer.getDelta()); };
   // moslashuvchan aniqlik: pasaytirish kadr vaqtini yaxshilamasa (30 fps cheklovi, CPU), qaytariladi
   function adapt(d) {
-    if (q.has('dpr') || S.mode === 'load' || d > .25) return; // yakka qotishlar hisoblanmaydi
+    if (q.has('dpr') || S.mode === 'load') return;
+    if (d <= .25) slow = 0; else if (++slow < 3) return; else d = .25; // yakka qotishlar hisoblanmaydi, doimiy sekinlik hisoblanadi
     const now = S.mode + (R?.id || ''); if (now !== scene) { scene = now; acc = cnt = 0; trial = null; minRatio = .65; }
     acc += d; if (++cnt < 50) return; const m = acc / cnt; acc = cnt = 0;
     let n = ratio;
@@ -249,5 +255,5 @@ async function start() {
   }
   $('#load').classList.add('done'); mode('city'); goView('Umumiy', 3.6); renderer.setAnimationLoop(frame);
   // birinchi xona fonda yuklanadi
-  if (entryId()) setTimeout(() => ensure(entryId(), false), 1500);
+  if (entryId() && !PHONE) setTimeout(() => ensure(entryId(), false), 1500); // telefonda xona faqat kirilganda yuklanadi
 }

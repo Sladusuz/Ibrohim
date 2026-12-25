@@ -64,10 +64,10 @@ export function buildPeople({ L, seats = [], benches = [] }) {
   person('man-casual', { x: 14.0, z: 55.6, ry: face(14, 55.6, 13.2, 56.3) });
   // foyedagilar
   person('man-suit', { x: -1.4, y: .31, z: 34.0, ry: 0, clip: 'talk', tint: .8 });
-  person('girl', { x: 1.5, y: .31, z: 33.9, ry: 0 });
+  person('woman-stand', { x: 1.35, y: .31, z: 34.0, ry: 0 });
   person('woman-stand', { x: -1.6, y: .31, z: 36.6, ry: Math.PI });
-  person('man-casual', { x: -7.4, y: .3, z: 38.5, ry: 0, clip: 'sit' });
-  person('girl', { x: 7.3, y: .3, z: 41.1, ry: Math.PI, clip: 'sit' });
+  person('man-casual', { x: -7.0, y: .3, z: 38.45, ry: 0, clip: 'sit' });
+  person('girl', { x: 7.9, y: .3, z: 38.45, ry: 0, clip: 'sit' });
   person('man-case', { x: 4.6, y: .31, z: 40.2, ry: -2.2 });
   // ---------- yuruvchilar ----------
   const WALKERS = ['man-suit', 'man-casual', 'girl', 'man-walk'];

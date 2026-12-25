@@ -184,6 +184,9 @@ rug = L.pbr('rug', 'acg_carpet_012', tile=.7, color='#f6f2e8', contrast=.3, roug
 curt = L.pbr('curtain', 'acg_fabric_036', tile=.5, color='#6e5a54', rough=.9, normal=1.0, size=512)
 sheer = L.sheer('sheer', '#f3f0ea', .5)
 opal = L.emit('opal', '3900K', 1.5, base='#eeeae2', web=.55)
+# warm, not clipped to white on the web: pre-register the materials L.led() looks up by name
+L.emit('led_3000K_20_lamp', '2600K', 20, web=1.6)
+L.emit('led_3000K_14_lamp', '2600K', 14, web=1.4)
 
 # ---------------------------------------------------------------- shell
 WIN = (.45 - XC, 3.15 - XC, .12, 2.52)
@@ -816,7 +819,7 @@ storage_box(1.55, .058, -.32, .42, .3, .4, L.plain('box_dk', '#2c2520', rough=.5
 towel_stack((1.55, .425, -.31), (.38, .36, .065), folded[0], n=2)
 
 # sliding doors: smoked glass in thin black frames
-smoke = L.glass('ward_glass', '#cbc2ba', opacity=.05, rough=.015)
+smoke = L.glass('ward_glass', '#b9aca2', opacity=.05, rough=.015)
 for i, (x0, x1, z) in enumerate(((.06, .668, -.012), (.652, 1.268, -.038), (1.252, 1.87, -.012))):
     y0, y1 = .056, 2.71
     for a, b in ((x0, x0 + .022), (x1 - .022, x1)):
@@ -990,17 +993,4 @@ L.door('living', P(2.725, 0, -1.64)[:2], (0, -1), width=.82, height=2.125)
 L.door('bath', P(2.1, 0, -1.12)[:2], (1, 0), width=.76, height=2.125)
 L.probe(P(1.75, 1.45, 2.3), P(0, 0, ZW), P(W, H, 0))
 L.probe(P(2.75, 1.5, -.75), P(2.1, 0, .9), P(W, H, -1.64))
-if os.environ.get('TRI_REPORT'):
-    acc = {}
-    for o in L._objs:
-        k = (o['bk'], o.name.rsplit('_', 1)[0])
-        acc[k] = acc.get(k, 0) + sum(len(p.vertices) - 2 for p in o.data.polygons)
-    print(sorted(acc.items(), key=lambda a: -a[1])[:30], sum(acc.values()))
-    for o in L._objs:
-        k = o.name.rsplit('_', 1)[0]
-        if k in ('pillow', 'headboard', 'garment', 'cover', 'flange', 'ginkgo', 'ring', 'bedbase'):
-            c = sum((v.co for v in o.data.vertices), Vector()) / len(o.data.vertices)
-            vol = sum((p.center - c).dot(p.normal) * p.area for p in o.data.polygons) / 3
-            print('VOL', o.name, round(vol, 5))
-    raise SystemExit
 L.finish()

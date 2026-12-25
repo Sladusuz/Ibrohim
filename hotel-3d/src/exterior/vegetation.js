@@ -1,3 +1,4 @@
+import { PHONE } from '../mobile.js';
 // O'simliklar: haqiqiy 3D modellar (yaqinda), o'sha modellardan chizilgan impostorlar (uzoqda), dithering bilan o'tish.
 import * as THREE from 'three';
 import { PARK, rng } from '../config.js';
@@ -140,11 +141,11 @@ function prepare(sp, cfg) {
 
 // ---------- impostor atlas ----------
 function bake(renderer, m, kind) {
-  const chPx = kind === 'tree' ? 192 : kind === 'bush' ? 112 : 72;
+  const chPx = (kind === 'tree' ? 192 : kind === 'bush' ? 112 : 72) / (PHONE ? 2 : 1);
   const Wm = m.R * 2 * 1.04;
   const Hm = Math.max(...ELEV.map((e) => m.H * Math.cos(e) + m.R * 2 * Math.sin(e))) * 1.04;
   const ch = chPx, cw = Math.round(THREE.MathUtils.clamp(chPx * Wm / Hm, chPx * .35, chPx * 1.6) / 4) * 4;
-  const rt = new THREE.WebGLRenderTarget(cw * AZ, ch * ELEV.length, { samples: 4, generateMipmaps: false });
+  const rt = new THREE.WebGLRenderTarget(cw * AZ, ch * ELEV.length, { samples: PHONE ? 0 : 4, generateMipmaps: false });
   rt.texture.colorSpace = THREE.SRGBColorSpace; rt.texture.generateMipmaps = true; rt.texture.minFilter = THREE.LinearMipmapLinearFilter; rt.texture.anisotropy = 4;
   const sc = new THREE.Scene();
   for (const p of m.parts) sc.add(new THREE.Mesh(p.geometry, new THREE.MeshBasicMaterial({ map: p.map, color: p.color, vertexColors: true, alphaTest: p.alphaTest, side: THREE.DoubleSide, alphaToCoverage: p.alphaTest > 0, fog: false })));

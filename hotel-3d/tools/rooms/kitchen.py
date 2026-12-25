@@ -13,7 +13,7 @@ from mathutils import Vector, Matrix       # noqa: E402
 XC, ZW = -3.05, -6.9                       # xona o'rtasi (X) va deraza devori (Z)
 XB, XR, ZB = -7.0, 0.9, 1.2                # oshxona orqa devori, o'ng devor, orqa devor
 W, D, H = XR - XB, ZB - ZW, 2.6
-L = Room('kitchen', W, D, H, exposure=1.22, night=(7.0, 1.0), curtain=.5, fov=56)
+L = Room('kitchen', W, D, H, exposure=1.22, night=(7.0, 1.0), curtain=.5, fov=56, wb='4150K')
 rng = random.Random(7)
 nrng = np.random.RandomState(7)
 
@@ -251,7 +251,7 @@ mo_col, mo_n = mosaic()
 m_mosaic = L.image('mosaic', mo_col, tile=(.16, .16), rough=.14, normal_img=mo_n, normal=1.0)
 floor_wood = L.pbr('floor_wood', 'cgbc_light_wooden_parquet_flooring_001', tile=2.0, color='#c3bab0', contrast=.85, rough_mul=.55, normal=.5, rotate=90, coat=.25, coat_rough=.12)
 floor_tile = L.pbr('floor_tile', 'acg_marble_020', tile=(.9, .9), color='#8f7c64', contrast=.55, rough=.09, joint=.0022, joint_color='#6c5e4e', normal=.15, size=512)
-wall = L.pbr('wall_cream', 'acg_plaster_003', tile=1.4, color='#ddd2bd', contrast=.35, rough=.75, normal=.28, size=512)
+wall = L.pbr('wall_cream', 'acg_plaster_003', tile=1.4, color='#dcd5c5', contrast=.35, rough=.75, normal=.28, size=512)
 ceil = L.plain('ceiling', '#e9e7e2', rough=.88)
 tan = L.plain('wall_tan', '#bfb09a', rough=.13)
 shelfwood = L.pbr('shelf_ash', 'acg_wood_049', tile=.8, color='#c9b797', contrast=.7, rough=.4, normal=.4, size=512)
@@ -261,6 +261,8 @@ gloss = L.plain('gloss_grey', '#605d58', rough=.06, spec=.6)
 gloss2 = L.plain('gloss_grey2', '#77746d', rough=.11)
 carcass = L.plain('cab_dark', '#2a2927', rough=.4)
 stone = L.pbr('stone_grey', 'acg_marble_016', tile=1.0, color='#817e78', contrast=.14, rough=.08, normal=.15, size=512)
+plinth = L.plain('plinth_alu', '#8e8f91', rough=.38, metal=.85)
+fridge = L.plain('fridge_steel', '#a9abad', rough=.36, metal=1.0)
 steel = L.pbr('brushed', 'acg_metal_009', tile=.5, color='#d2d4d6', contrast=.35, rough=.3, metal=1.0, normal=.3, size=512)
 chrome = L.metal('chrome', 'chrome', .12)
 satin = L.metal('satin_steel', 'steel', .3)
@@ -280,7 +282,7 @@ blindc = L.pbr('blind_cream', 'acg_fabric_036', tile=.5, color='#d9d3c4', rough=
 niche = L.plain('niche_dark', '#24221f', rough=.45)
 winframe = L.plain('win_frame_grey', '#8b8a86', rough=.35, metal=.6)
 crystal = L.glass('crystal', '#f4f7f8', opacity=.22, rough=.02, ior=1.7)
-crystal_lit = L.emit('crystal_lit', '5000K', .34, base='#d4d9dc', web=.32)
+crystal_lit = L.emit('crystal_lit', '4200K', .34, base='#d4d9dc', web=.32)
 crystal_dim = L.glass('crystal_dim', '#d3dade', opacity=.16, rough=.02, ior=1.9)
 bulb = L.emit('bulb', '3600K', 14, web=4)
 for _m in (crystal_lit, bulb):
@@ -491,8 +493,8 @@ box(TX, TX + .016, -2.85, NZ0, 0, .09, beige, .003)
 box(TX, TX + .016, NZ1, ZB, 0, .09, beige, .003)
 box(TX, TX + .016, NZ0, NZ1, 0, NY0 - .002, beige, .002)
 # cove: ceiling lip with hidden warm LED washing the wall
-box(TX + .115, TX + .135, -2.85, ZB, H - .065, H - .001, ceil, .002, group='shell')
-L.led(P(TX + .075, -2.83, H - .012), P(TX + .075, ZB - .03, H - .012), aim=(.55, 0, -1), power=6.0, col='3300K', strength=11, width=.025)
+box(TX + .14, TX + .16, -2.85, ZB, H - .065, H - .001, ceil, .002, group='shell')
+L.led(P(TX + .11, -2.83, H - .03), P(TX + .11, ZB - .03, H - .03), aim=(1, 0, -1.0), power=6.0, col='3400K', strength=11, width=.025)
 
 # ---------------------------------------------------------------- TV (silver bezel + speaker bar)
 TZ0, TZ1 = -2.74, -1.36
@@ -581,7 +583,7 @@ def bar_handle(X, Z, y, length, axis, nx, nz):
 
 # ---- peninsula
 box(-5.93, -4.875, -5.85, -4.22, .10, CT - .04, carcass, .002)
-box(-5.89, -4.91, -5.85, -4.26, 0, .10, steel, .002)
+box(-5.89, -4.91, -5.85, -4.26, 0, .10, plinth, .002)
 box(-5.90, -4.90, -5.85, -4.25, .098, .106, chrome, .001, group='probe')
 for i in range(3):                     # gloss front panels facing the living room (+X)
     a, b = -5.85 + i * (1.63 / 3), -5.85 + (i + 1) * (1.63 / 3)
@@ -600,7 +602,7 @@ solid(-6.03, -4.64, -6.45, -4.16)
 
 # ---- sink counter under the kitchen window
 box(XB + .62, -5.95, -6.45, -5.88, .10, CT - .04, carcass, .002)
-box(XB + .62, -5.95, -6.45, -5.91, 0, .10, steel, .002)
+box(XB + .62, -5.95, -6.45, -5.91, 0, .10, plinth, .002)
 for a, b in ((-6.38, -5.95),):
     box(a + .002, b - .002, -5.882, -5.86, .11, .845, gloss2, .002)
     bar_handle((a + b) / 2, -5.86, .77, .22, 'h', 0, 1)
@@ -613,7 +615,7 @@ L.prop('kit-tap', P(-5.47, -6.38, CT), yaw=yaw_of(0, 1), height=None, group='pro
 # ---- back wall: counter, appliance garages with roller shutters, tall units
 FX = -6.42                                 # front plane of the tall units
 box(XB, FX, -6.45, -5.0, .10, CT - .04, carcass, .002)
-box(XB, FX - .04, -6.45, -5.0, 0, .10, steel, .002)
+box(XB, FX - .04, -6.45, -5.0, 0, .10, plinth, .002)
 for a, b in ((-6.45, -5.97), (-5.97, -5.49), (-5.49, -5.01)):
     box(FX - .002, FX + .02, a + .002, b - .002, .11, .845, gloss2, .002)
     bar_handle(FX + .02, (a + b) / 2, .76, .2, 'h', 1, 0)
@@ -650,7 +652,7 @@ for y0, y1 in ((.62, 1.22), (1.26, 1.72)):
         L.rod(P(FX, Z, y1 - .04), P(FX + .02, Z, y1 - .04), .013, chrome, group='probe')
 # fridge and pantry
 for a, b, hz in ((-4.38, -3.80, -3.86), (-3.80, -3.22, -3.74)):
-    box(FX - .02, FX, a + .002, b - .002, .10, 2.34, steel, .006)
+    box(FX - .02, FX, a + .002, b - .002, .10, 2.34, fridge, .006)
     bar_handle(FX, hz, 1.25, .9, 'z', 1, 0)
 box(XB, FX - .02, -4.38, -2.5, 0, 2.34, carcass, .002)
 for y0, y1 in ((.10, .86), (.865, 2.34)):
@@ -972,8 +974,12 @@ for i in range(ntuft):
     w = nrng.uniform(.0062, .0088)
     k = 0 if nrng.rand() < .55 else (1 if nrng.rand() < .55 else 2)
     b = len(TV_[k])
-    TV_[k] += [(x - w * math.cos(wa), y - w * math.sin(wa), .011), (x + w * math.cos(wa), y + w * math.sin(wa), .011), (x + lean * math.cos(la), y + lean * math.sin(la), hh)]
-    TF_[k].append((b, b + 1, b + 2))
+    pa = Vector((x - w * math.cos(wa), y - w * math.sin(wa), .0145))
+    pb = Vector((x + w * math.cos(wa), y + w * math.sin(wa), .0145))
+    pc = Vector((x + lean * math.cos(la), y + lean * math.sin(la), hh))
+    TV_[k] += [pa, pb, pc]
+    # front face always upward: a flipped (down-facing) blade with an up normal would shade black
+    TF_[k].append((b, b + 1, b + 2) if (pb - pa).cross(pc - pa).z > 0 else (b, b + 2, b + 1))
 for k in range(3):
     ob = L.mesh(TV_[k], TF_[k], cols[k], 'vertex', smooth=True, name='tufts')
     ob.data.normals_split_custom_set_from_vertices([(0, 0, 1)] * len(ob.data.vertices))
@@ -1149,7 +1155,7 @@ for X, Z in ((-6.0, -3.75), (-5.95, -5.35), (-5.2, -3.4)):
 L.fill(P(-2.2, -3.6, H - .02), (0, 0, -1), 2.6, 2.6, 34, col='4600K')
 L.fill(P(-1.2, -.6, H - .02), (0, 0, -1), 2.0, 2.2, 30, col='4400K')
 L.fill(P(-5.4, -4.3, H - .06), (0, 0, -1), 1.0, 2.6, 24, col='4600K')
-L.fill(P(-5.0, -5.6, 2.1), (-1, 0, -.35), .9, .6, 9, col='4800K')                # shutters and back units
+L.fill(P(-5.0, -5.6, 2.1), (-1, 0, -.35), .9, .6, 16, col='4600K')                # shutters and back units
 L.fill(P(-2.8, -4.4, 1.9), (0, 0, 1), 2.4, 2.4, 9, col='4800K')                 # ceiling bounce
 L.fill(P(-.4, -.4, 1.9), (-.75, -1, -.15), 1.4, 1.0, 13, col='4600K')           # from the photographer
 # daylight-like glow of the window bay
@@ -1175,6 +1181,8 @@ L.camera('Back', P(-3.6, -3.4, 1.55), P(.2, -.2, .9))
 L.camera('Back2', P(.1, -3.9 + 3.0, 1.55), P(-2.6, 1.2, .9))
 L.probe(P(-2.3, -3.9, 1.45), (XC - XR, -6.9 - ZW, 0), (XC + 4.3, ZB - ZW, H))
 L.probe(P(-5.35, -4.2, 1.5), (XC + 4.35, -6.45 - ZW, 0), (XC - XB, -2.5 - ZW, H))
+if not L.args.preview:
+    L.exposure = 1.68      # web: faqat diffuz lightmap (lampalarning to'g'ridan-to'g'ri aksi yo'q), preview'dan qorong'iroq chiqadi
 if os.environ.get('TRIS'):
     from collections import Counter
     C = Counter()

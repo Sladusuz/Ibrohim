@@ -46,19 +46,25 @@ function groundMaterial(L, noise) {
       if(wCb>0.){ vec3 c=texture2D(tC,p/2.1).rgb*vec3(.82,.76,.68); al=mix(al,c,wCb); nm=mix(nm,texture2D(tCn,p/2.1).xy*2.-1.,wCb); rough=mix(rough,.72,wCb); }
       if(wGr>0.){ vec2 s=p/vec2(1.2,.8); s.x+=.5*mod(floor(s.y),2.); vec2 f=abs(fract(s)-.5), fw=fwidth(s); float jt=max(smoothstep(.5-.008-fw.x,.5,f.x),smoothstep(.5-.012-fw.y,.5,f.y))*(1.-smoothstep(.15,.5,max(fw.x,fw.y)));
         vec3 c=texture2D(tGr,p/1.7).rgb*(.32+.16*hash1(floor(s)))*vec3(1.02,.98,.94)*(1.-.45*jt); al=mix(al,c,wGr); nm=mix(nm,vec2(0.),wGr); rough=mix(rough,.24,wGr); }
-      if(wAs>0.){ vec3 c=mix(texture2D(tAs,p/4.6).rgb,texture2D(tAs,pr/13.).rgb,.4)*(.8+.5*mid.b); al=mix(al,c,wAs); nm=mix(nm,(texture2D(tAsn,p/4.6).xy*2.-1.)*.8,wAs);
-        float r=texture2D(tAsr,p/4.6).r; float wet=smoothstep(.45,.72,texture2D(uN,p*.021).g); rough=mix(rough,mix(r*.75,.12,wet),wAs); al*=1.-.35*wet*wAs; }
+      if(wAs>0.){ // mayda shag'alli asfalt: yamoqlar, g'ildirak izlari (silliqroq), siyrak ko'lmaklar
+        vec3 c=mix(texture2D(tAs,p/2.6).rgb,texture2D(tAs,pr/9.7).rgb,.3); float l=dot(c,vec3(.3,.6,.1));
+        c=vec3(l)*vec3(1.04,1.,.95)*(.86+.34*mid.b)*(.86+.28*mac.g);
+        al=mix(al,c,wAs); nm=mix(nm,(texture2D(tAsn,p/2.6).xy*2.-1.)*.35,wAs);
+        float wet=smoothstep(.66,.8,texture2D(uN,p*.021).g); rough=mix(rough,mix(.84,.2,wet),wAs); al*=1.-.3*wet*wAs; }
       float dist=distance(vP,cameraPosition);
       nm*=ns*(1.-smoothstep(60.,220.,dist)*.8);
       vec3 n=normalize(vec3(nm.x,1.,nm.y));
       vec3 V=normalize(vP-cameraPosition);
       vec3 em=emi(p+n.xz*.9);
       vec3 sunD=vec3(${SUN.dir.join(',')});
-      vec3 c=al*(vec3(.17,.215,.40)*(.75+.25*n.y)+vec3(${SUN.color.join(',')})*${(SUN.intensity / Math.PI).toFixed(3)}*max(dot(n,sunD),0.)+em*2.35);
+      float hard=clamp(wAs+wPv+wCb+wGr,0.,1.);
+      vec3 amb=mix(vec3(.17,.215,.40),vec3(.215,.225,.27),hard);
+      vec3 c=al*(amb*(.75+.25*n.y)+vec3(${SUN.color.join(',')})*${(SUN.intensity / Math.PI).toFixed(3)}*max(dot(n,sunD),0.)+em*2.35);
       // yaltiroq aks: osmon va chiroqlarning cho'zilgan izi
       vec3 r=reflect(V,n); r.y=abs(r.y)+.001; float fr=.025+.975*pow(1.-max(dot(-V,n),0.),5.); float gl=(1.-rough)*(1.-rough);
       vec2 rq=p+r.xz/max(r.y,.09)*2.6;
-      c+=(skyBase(r)*1.5*fr + emi(rq)*(.10+.9*fr))*gl;
+      vec3 sk=skyBase(r); sk=mix(sk,vec3(dot(sk,vec3(.3,.6,.1))),.45*hard);
+      c+=(sk*1.5*fr + emi(rq)*(.10+.9*fr))*gl;
       if(ins<.5){ vec2 b=p/vec2(105.,82.); vec2 f=abs(fract(b)-.5); float s=max(smoothstep(.40,.5,f.x),smoothstep(.38,.5,f.y)); float nn=hash1(floor(b+.5)); c=vec3(.040,.046,.072)+vec3(1.,.55,.22)*s*s*(.10+.30*nn)*(.5+mid.g); }
       gl_FragColor=vec4(fogMix(c,vP,cameraPosition),1.); }`,
   });

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 // Tashqi muhit: yer, o'simliklar, mashinalar, hayvonlar, jihozlar, kirish qismi va atrofdagi binolar.
 import { PARK, rng } from './config.js';
-import { Facades, facadeMaterial, roundRect } from './facade.js';
+import { Facades, facadeMaterial, roundRect, reflectionTexture } from './facade.js';
 import { Glow } from './hotel.js';
-import { uniforms, makeEnvironment } from './exterior/shared.js';
+import { uniforms, makeEnvironment, makeStreetEnvironment } from './exterior/shared.js';
 import { loadAll, failed, textures } from './exterior/assets.js';
 import { buildLayout, inLake, NEST, MALL, PAV } from './exterior/layout.js';
 import { buildGround, GROUND_TEX } from './exterior/ground.js';
@@ -12,7 +12,7 @@ import { buildVegetation, VEG_IDS } from './exterior/vegetation.js';
 import { buildTraffic, CAR_IDS } from './exterior/traffic.js';
 import { buildAnimals, ANIMAL_IDS } from './exterior/animals.js';
 import { buildFurniture, PROP_IDS } from './exterior/furniture.js';
-import { buildEntrance, ENTRANCE_TEX } from './exterior/entrance.js';
+import { buildEntrance, ENTRANCE_TEX, ENTRANCE_IDS } from './exterior/entrance.js';
 import { buildGrass } from './exterior/grass.js';
 import { buildBuildings, BUILD_TEX } from './exterior/buildings.js';
 import { buildPeople, PEOPLE_IDS } from './exterior/people.js';
@@ -23,11 +23,12 @@ export async function buildCity({ noise, waterN, renderer }) {
   const g = new THREE.Group(), R = rng(11), glow = new Glow(), fx = new Facades(), fm = facadeMaterial(), upd = [];
   fm.uniforms.uN.value = noise;
   const msg = typeof document !== 'undefined' ? document.querySelector('#loadmsg') : null, msg0 = msg?.textContent;
-  const ids = [...new Set([...VEG_IDS, ...CAR_IDS, ...ANIMAL_IDS, ...PROP_IDS, ...PEOPLE_IDS])];
+  const ids = [...new Set([...VEG_IDS, ...CAR_IDS, ...ANIMAL_IDS, ...PROP_IDS, ...PEOPLE_IDS, ...ENTRANCE_IDS])];
   await loadAll(ids, { ...GROUND_TEX, ...ENTRANCE_TEX, ...BUILD_TEX }, (n, total) => { if (msg) msg.textContent = `Bog', ko'cha va hayvonlar tayyorlanmoqda… ${Math.round(n / total * 100)}%`; });
   if (msg) msg.textContent = msg0;
   if (failed.length) console.warn('yuklanmagan resurslar:', failed.join(', '));
   makeEnvironment(renderer);
+  makeStreetEnvironment(renderer, reflectionTexture());
   const L = buildLayout(), lamps = L.lamps;
   uniforms.uE.value = L.tE;
   fm.uniforms.uStone.value = textures.get('stone_c');

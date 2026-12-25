@@ -8,7 +8,24 @@ export const uniforms = {
   uE: { value: null },        // ko'cha chiroqlari yorug'ligi (yuqoridan, XZ bo'yicha)
   uT: { value: 0 },
   uEnv: { value: null },      // PMREM osmon
+  uEnvCar: { value: null },   // PMREM ko'cha manzarasi (binolar, chiroqlar) - mashina bo'yog'i va oynasi uchun
 };
+/** ko'cha manzarasidan aks xaritasi (refl - facade.js dagi shahar silueti teksturasi) */
+export function makeStreetEnvironment(renderer, refl) {
+  const sc = new THREE.Scene();
+  sc.add(new THREE.Mesh(new THREE.SphereGeometry(50, 96, 64), new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { t: { value: refl } },
+    vertexShader: `varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader: `uniform sampler2D t; varying vec3 vD;
+      void main(){ vec3 d=normalize(vD); float u=atan(d.x,d.z)/6.2831853+.5;
+        vec3 c=textureGrad(t,vec2(u,d.y*1.1+.18),vec2(.001,0.),vec2(0.,.002)).rgb*2.1; c+=vec3(.10,.13,.24)*smoothstep(.15,.9,d.y);
+        if(d.y<0.){ c=mix(vec3(.11,.09,.075),vec3(.028,.028,.032),min(1.,-d.y*3.)); c+=vec3(.20,.17,.13)*smoothstep(.012,.0,abs(d.y+.11)); }
+        gl_FragColor=vec4(c,1.); }` })));
+  // ko'cha chiroqlari va yorug' vitrinalar (bo'yoqda uzun yaltiroq aks)
+  for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2 + .2, r = 34, m = new THREE.Mesh(new THREE.SphereGeometry(.55, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(7, 4.8, 2.4) })); m.position.set(Math.cos(a) * r, 6 + (i % 3) * 1.5, Math.sin(a) * r); sc.add(m); }
+  for (const [x, y, z, w, h, col] of [[-30, 4, 14, 16, 2.4, [1.5, .95, .55]], [26, 3, -28, 12, 2, [1.2, 1.0, .8]], [0, 38, 8, 30, 10, [.34, .4, .62]]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(...col), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, y * .6, 0); sc.add(m); }
+  const pm = new THREE.PMREMGenerator(renderer), rt = pm.fromScene(sc, 0, .1, 120); pm.dispose();
+  uniforms.uEnvCar.value = rt.texture;
+}
 export const emiGLSL = /* glsl */`uniform sampler2D uE; vec3 emi(vec2 p){ vec2 q=(p-vec2(${EMI.CX.toFixed(1)},${EMI.CZ.toFixed(1)}))/${EMI.S.toFixed(1)}+.5; vec2 i=step(vec2(0.),q)*step(q,vec2(1.)); return texture2D(uE,q).rgb*i.x*i.y; }`;
 const IGN = /* glsl */`float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }`;
 

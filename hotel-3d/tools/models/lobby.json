@@ -1,0 +1,6 @@
+[
+ {"id": "lob-sofa", "uid": "310b2e6797324b3ba306ef434bc67eb9", "width": 2.3, "tris": 9000, "tex": 512},
+ {"id": "lob-chair", "uid": "ae47fb3d061045569f1089aaabd840ca", "height": 0.95, "tris": 2500, "tex": 512},
+ {"id": "lob-table", "uid": "f440fa9d5c074f3aa6af5902c71d109d", "height": 0.56, "tris": 5000, "tex": 512},
+ {"id": "lob-lamp", "uid": "33eb258d9873435690254cfbb0ea46ec", "height": 1.75, "tris": 3000, "tex": 512}
+]

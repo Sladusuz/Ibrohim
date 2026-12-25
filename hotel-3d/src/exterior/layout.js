@@ -1,3 +1,4 @@
+import { PHONE } from '../mobile.js';
 // Hudud rejasi: yo'llar, yo'laklar, gulzorlar, chiroqlar, avtoturargoh. Niqob va yorug'lik kanvaslari shu yerda chiziladi.
 import * as THREE from 'three';
 import { LAKE, PARK, lakeR, rng } from '../config.js';
@@ -70,7 +71,7 @@ export function buildLayout() {
     if (R() < .62) parked.push({ x: X + nx * (R() - .5) * .3, z: Z + nz * (R() - .5) * .3, ry: Math.atan2(nx, nz) + (R() < .65 ? Math.PI : 0) + (R() - .5) * .05 });
   });
   // ---------- kanvaslar ----------
-  const N = 3072, S = EMI.S;
+  const N = PHONE ? 1536 : 3072, S = EMI.S;
   const mk = (n, bg = '#000') => { const c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = bg; x.fillRect(0, 0, n, n); x.setTransform(n / S, 0, 0, n / S, n / 2 - CX * n / S, n / 2 - CZ * n / S); x.lineJoin = x.lineCap = 'round'; return [c, x]; };
   const [cA, a] = mk(N), [cB, b] = mk(N), [cE, e] = mk(1024);
   const COL = { grass: ['#000', '#000'], asphalt: ['#f00', '#000'], paving: ['#0f0', '#000'], cobble: ['#00f', '#000'], granite: ['#000', '#f00'], soil: ['#000', '#0f0'] };
@@ -140,10 +141,13 @@ export function buildLayout() {
   // do'kon vitrinalaridan trotuarga tushayotgan nur
   for (let i = 0; i < 300; i++) { const t = i / 300 * TAU, r = PARK.r + 25; pool(CX + Math.cos(t) * r, CZ + Math.sin(t) * r, [1, .68, .36], 5.5, .42); }
   // o't bormi?
-  const dA = a.getImageData(0, 0, N, N).data, dB = b.getImageData(0, 0, N, N).data;
-  const cell = (x, z) => { const u = Math.floor(((x - CX) / S + .5) * N), v = Math.floor(((z - CZ) / S + .5) * N); return u < 0 || v < 0 || u >= N || v >= N ? -1 : (v * N + u) * 4; };
-  const isGrass = (x, z) => { const k = cell(x, z); return k >= 0 && dA[k] + dA[k + 1] + dA[k + 2] + dB[k] + dB[k + 1] < 60; };
+  // to'liq ImageData nusxalari xotirada qolmasligi uchun faqat bitta baytli niqob saqlanadi
+  const grassMask = new Uint8Array(N * N);
+  { const dA = a.getImageData(0, 0, N, N).data, dB = b.getImageData(0, 0, N, N).data; for (let i = 0, k = 0; i < grassMask.length; i++, k += 4) grassMask[i] = dA[k] + dA[k + 1] + dA[k + 2] + dB[k] + dB[k + 1] < 60 ? 1 : 0; }
+  const cell = (x, z) => { const u = Math.floor(((x - CX) / S + .5) * N), v = Math.floor(((z - CZ) / S + .5) * N); return u < 0 || v < 0 || u >= N || v >= N ? -1 : v * N + u; };
+  const isGrass = (x, z) => { const k = cell(x, z); return k >= 0 && grassMask[k] === 1; };
   const tex = (c) => { const t = new THREE.CanvasTexture(c); t.flipY = false; t.anisotropy = 8; return t; };
-  const tA = tex(cA), tB = tex(cB), tE = tex(cE); tE.colorSpace = THREE.SRGBColorSpace;
+  const tA = tex(cA), tB = tex(cB), tE = tex(cE);
+  if (PHONE) for (const [t, c] of [[tA, cA], [tB, cB]]) t.onUpdate = () => { c.width = c.height = 1; t.onUpdate = null; }; // GPU ga o'tgach kanvas bo'shatiladi tE.colorSpace = THREE.SRGBColorSpace;
   return { R, ring, hr, rad1, rad2, OUT, front, paths, lake, alley, plaza, promenade, beds, parked, bayLines, lamps, posts, tA, tB, tE, isGrass, free, nearCam };
 }
