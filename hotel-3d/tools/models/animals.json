@@ -1,0 +1,16 @@
+[
+ {"id":"ani-dog-shepherd","uid":"c421cc55801544d1b40d30478fb9d88f","hook":"animals_rig","anim":true,"rig":"dog_walk","tris":14000,"tex":1024,"rotate":-90,"height":0.8,"changes":"decimated; walk cycle animation added by us"},
+ {"id":"ani-dog-shiba","uid":"9abfce885a834399b2c3ccaed51cd474","hook":"animals_rig","anim":true,"merge":true,"tris":13000,"tex":1024,"height":0.55,"keep_clips":"standing|sitting","step":3,"rename":{"standing":"idle_stand","sitting":"idle_sit"},"changes":"decimated; some animation clips removed and resampled"},
+ {"id":"ani-dog-jackrussell","uid":"45f1bbf15b67488fba6bea6822d8a7c3","hook":"animals_rig","height":0.42,"tris":10000,"tex":512,"changes":"decimated"},
+ {"id":"ani-cat","uid":"fc6e597a81ce4dc291dcca6a9e6888ba","hook":"animals_rig","anim":true,"tris":4000,"tex":1024,"length":0.75,"rename":{"Walk":"walk"}},
+ {"id":"ani-horse-trot","uid":"7e24b8c46d284b519d416035e6445903","hook":"animals_rig","anim":true,"rig":"morph","drop":"Ground","tris":10000,"morph_step":2,"clip":"trot","tex":1024,"height":2.05,"changes":"ground plane removed; decimated; morph animation resampled"},
+ {"id":"ani-pigeon","uid":"e3ee02557a7d43a59ac030f5292aa2d3","hook":"animals_rig","anim":true,"rig":"pigeon","tris":3000,"tex":512,"rotate":-90,"length":0.32,"changes":"skeleton and walk/peck/idle animations added by us"},
+ {"id":"ani-pigeon-rock","uid":"4383b3f88d9646c7b2f336266eaad947","hook":"animals_rig","tris":3000,"tex":512,"length":0.32},
+ {"id":"ani-sparrow","uid":"144367de23534c28ad2e83fc8abbd9ea","hook":"animals_rig","anim":true,"tris":2500,"tex":512,"length":0.17,"keep_clips":"Fly|IdleLook","rename":{"Fly":"fly","Idle":"idle"},"changes":"unused clip removed, renamed"},
+ {"id":"ani-dove","uid":"5884a0f5200c44ceaa7d0399bea577f9","hook":"animals_rig","anim":true,"tris":1500,"tex":512,"length":0.3,"frame":4,"rename":{"Take":"takeoff"}},
+ {"id":"ani-seagulls","uid":"73aed843190a4dfda55f2b65cc0f8d63","hook":"animals_rig","anim":true,"tris":1000,"tex":512,"width":4.3,"rename":{"Take":"fly"}},
+ {"id":"ani-duck","uid":"415584bc3224484fba20a482592e2157","hook":"animals_rig","anim":true,"merge":true,"tris":6000,"tex":1024,"length":0.55,"rename":{"walk":"walk"},"changes":"decimated"},
+ {"id":"ani-duck-swim","uid":"278d7637c0da43058ae6bc06b0b99bf2","hook":"animals_rig","tris":5000,"tex":1024,"rotate":-90,"length":0.55,"waterline":0.27,"changes":"legs cut off at the waterline; decimated"},
+ {"id":"ani-swan-swim","uid":"b856c4f123694de3814645223fa3147a","hook":"animals_rig","tris":9000,"tex":1024,"rotate":90,"length":1.25,"waterline":0.39,"changes":"stand and legs cut off at the waterline; decimated"},
+ {"id":"ani-deer","uid":"01f33919650c421e91666908db8c421e","hook":"animals_rig","tris":11000,"tex":1024,"height":1.8}
+]

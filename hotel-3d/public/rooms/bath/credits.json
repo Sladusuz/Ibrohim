@@ -1,0 +1,37 @@
+[
+ {
+  "id": "towel-folded",
+  "title": "White Towel",
+  "author": "Anežka Hájková",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/35b76b90614d49a3aa92eeeb6afec60f"
+ },
+ {
+  "id": "succulent",
+  "title": "Potted Plant 04 4k",
+  "author": "mohamedhussien",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/66b9806658784317834f8d702f720b91"
+ },
+ {
+  "id": "towel-rail",
+  "title": "Towel Rail [Free] | Agustin Honnun",
+  "author": "Agustín Hönnun",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/3a0a70f412e14b0685848748e0828138"
+ },
+ {
+  "id": "monstera",
+  "title": "Potted Monstera Deliciosa Mid-Century",
+  "author": "Pandurus",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/1ab9bf841df04c07b1819be596327629"
+ },
+ {
+  "id": "materials",
+  "title": "PBR materiallar: acg_fabric_066, acg_marble_020, cgbc_basic_carpet_001, st_american_walnut_001, st_marble_038",
+  "author": "MatSynth (Vecchio, Deschaintre)",
+  "license": "CC0",
+  "url": "https://huggingface.co/datasets/gvecchio/MatSynth"
+ }
+]

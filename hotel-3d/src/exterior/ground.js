@@ -1,0 +1,161 @@
+// Yer: haqiqiy PBR teksturali o't / asfalt / plitka / tosh, bordyurlar, yo'l chiziqlari, hovuz va uning tosh hoshiyasi.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { LAKE, PARK } from '../config.js';
+import { SKY_GLSL } from '../sky.js';
+import { EMI, uniforms, emiGLSL, patch } from './shared.js';
+import { textures } from './assets.js';
+import { lakePt, Track } from './layout.js';
+import { SUN } from './lights.js';
+
+const TAU = Math.PI * 2;
+export const GROUND_TEX = {
+  grass_c: { srgb: true }, grass_n: {}, asphalt_c: { srgb: true }, asphalt_n: {}, asphalt_r: {},
+  cobble_c: { srgb: true }, cobble_n: {}, granite_c: { srgb: true }, soil_c: { srgb: true }, soil_n: {}, stone_c: { srgb: true }, stone_n: {},
+};
+
+function groundMaterial(L, noise) {
+  const T = (n) => ({ value: textures.get(n) });
+  return new THREE.ShaderMaterial({
+    uniforms: { uA: { value: L.tA }, uB: { value: L.tB }, uE: uniforms.uE, uN: { value: noise },
+      tG: T('grass_c'), tGn: T('grass_n'), tAs: T('asphalt_c'), tAsn: T('asphalt_n'), tAsr: T('asphalt_r'), 
+      tC: T('cobble_c'), tCn: T('cobble_n'), tGr: T('granite_c'), tS: T('soil_c'), tSn: T('soil_n') },
+    vertexShader: `varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`,
+    fragmentShader: `uniform sampler2D uA,uB,uN,tG,tGn,tAs,tAsn,tAsr,tC,tCn,tGr,tS,tSn; varying vec3 vP; ${SKY_GLSL} ${emiGLSL}
+    float ew(float v){ float w=clamp(fwidth(v)*.8,.02,.45); return smoothstep(.5-w,.5+w,v); }
+    void main(){
+      vec2 p=vP.xz; vec2 q=(p-vec2(${EMI.CX.toFixed(1)},${EMI.CZ.toFixed(1)}))/${EMI.S.toFixed(1)}+.5;
+      float ins=step(0.,q.x)*step(q.x,1.)*step(0.,q.y)*step(q.y,1.);
+      vec3 A=texture2D(uA,q).rgb*ins, B=texture2D(uB,q).rgb*ins;
+      float wAs=ew(A.r), wPv=ew(A.g), wCb=ew(A.b), wGr=ew(B.r), wSo=ew(B.g);
+      vec3 mac=texture2D(uN,p*.0065).rgb, mid=texture2D(uN,p*.037).rgb;
+      vec2 pr=mat2(.8,.6,-.6,.8)*p;
+      // o't
+      vec3 al=mix(texture2D(tG,p/2.7).rgb, texture2D(tG,pr/8.3).rgb,.38);
+      al*=vec3(1.75,1.6,.95)*(.72+.56*mid.g)*mix(vec3(1.),vec3(1.22,1.08,.72),smoothstep(.45,.75,mac.r));
+      vec2 nm=texture2D(tGn,p/2.7).xy*2.-1.; float ns=1.1, rough=.95;
+      if(wSo>0.){ al=mix(al,texture2D(tS,p/1.9).rgb*.85,wSo); nm=mix(nm,texture2D(tSn,p/1.9).xy*2.-1.,wSo); }
+      if(wPv>0.){ // granit plitkalar (60x30 sm, choklar bilan)
+        vec2 s=p/vec2(.6,.3); s.x+=.5*mod(floor(s.y),2.); vec2 fw=fwidth(s); vec2 e=(.5-abs(fract(s)-.5))*vec2(.6,.3);
+        float far=smoothstep(.12,.45,max(fw.x,fw.y)); float jt=(1.-smoothstep(.004,.012+fw.y*.3,min(e.x,e.y)))*(1.-far);
+        float h=mix(hash1(floor(s)),.5,far);
+        vec3 c=texture2D(tGr,p/1.3).rgb*(.27+.13*h)*mix(vec3(1.02,.98,.93),vec3(.9,.94,1.),step(.7,h))*(.85+.3*mid.r)*(1.-.5*jt);
+        al=mix(al,c,wPv); nm=mix(nm,(e.x<.012?vec2(sign(fract(s.x)-.5)*.5,0.):e.y<.012?vec2(0.,sign(fract(s.y)-.5)*.5):vec2(0.))*(1.-far),wPv); rough=mix(rough,.5,wPv); }
+      if(wCb>0.){ vec3 c=texture2D(tC,p/2.1).rgb*vec3(.82,.76,.68); al=mix(al,c,wCb); nm=mix(nm,texture2D(tCn,p/2.1).xy*2.-1.,wCb); rough=mix(rough,.72,wCb); }
+      if(wGr>0.){ vec2 s=p/vec2(1.2,.8); s.x+=.5*mod(floor(s.y),2.); vec2 f=abs(fract(s)-.5), fw=fwidth(s); float jt=max(smoothstep(.5-.008-fw.x,.5,f.x),smoothstep(.5-.012-fw.y,.5,f.y))*(1.-smoothstep(.15,.5,max(fw.x,fw.y)));
+        vec3 c=texture2D(tGr,p/1.7).rgb*(.32+.16*hash1(floor(s)))*vec3(1.02,.98,.94)*(1.-.45*jt); al=mix(al,c,wGr); nm=mix(nm,vec2(0.),wGr); rough=mix(rough,.24,wGr); }
+      if(wAs>0.){ vec3 c=mix(texture2D(tAs,p/4.6).rgb,texture2D(tAs,pr/13.).rgb,.4)*(.8+.5*mid.b); al=mix(al,c,wAs); nm=mix(nm,(texture2D(tAsn,p/4.6).xy*2.-1.)*.8,wAs);
+        float r=texture2D(tAsr,p/4.6).r; float wet=smoothstep(.45,.72,texture2D(uN,p*.021).g); rough=mix(rough,mix(r*.75,.12,wet),wAs); al*=1.-.35*wet*wAs; }
+      float dist=distance(vP,cameraPosition);
+      nm*=ns*(1.-smoothstep(60.,220.,dist)*.8);
+      vec3 n=normalize(vec3(nm.x,1.,nm.y));
+      vec3 V=normalize(vP-cameraPosition);
+      vec3 em=emi(p+n.xz*.9);
+      vec3 sunD=vec3(${SUN.dir.join(',')});
+      vec3 c=al*(vec3(.17,.215,.40)*(.75+.25*n.y)+vec3(${SUN.color.join(',')})*${(SUN.intensity / Math.PI).toFixed(3)}*max(dot(n,sunD),0.)+em*2.35);
+      // yaltiroq aks: osmon va chiroqlarning cho'zilgan izi
+      vec3 r=reflect(V,n); r.y=abs(r.y)+.001; float fr=.025+.975*pow(1.-max(dot(-V,n),0.),5.); float gl=(1.-rough)*(1.-rough);
+      vec2 rq=p+r.xz/max(r.y,.09)*2.6;
+      c+=(skyBase(r)*1.5*fr + emi(rq)*(.10+.9*fr))*gl;
+      if(ins<.5){ vec2 b=p/vec2(105.,82.); vec2 f=abs(fract(b)-.5); float s=max(smoothstep(.40,.5,f.x),smoothstep(.38,.5,f.y)); float nn=hash1(floor(b+.5)); c=vec3(.040,.046,.072)+vec3(1.,.55,.22)*s*s*(.10+.30*nn)*(.5+mid.g); }
+      gl_FragColor=vec4(fogMix(c,vP,cameraPosition),1.); }`,
+  });
+}
+
+/** trek bo'ylab profil (chetga siljish, balandlik) tasmasi */
+export function sweep(pts, profile, { closed = false, uvScale = 1.5 } = {}) {
+  const n = pts.length, P = [], U = [], I = []; const m = profile.length; let s = 0;
+  const M = closed ? n + 1 : n;
+  for (let i = 0; i < M; i++) {
+    const p = pts[i % n], a = pts[closed ? (i - 1 + n) % n : Math.max(0, i - 1)], b = pts[closed ? (i + 1) % n : Math.min(n - 1, i + 1)];
+    let dx = b[0] - a[0], dz = b[1] - a[1]; const h = Math.hypot(dx, dz) || 1; dx /= h; dz /= h;
+    if (i) s += Math.hypot(p[0] - pts[(i - 1) % n][0], p[1] - pts[(i - 1) % n][1]);
+    let v = 0;
+    profile.forEach(([o, y], k) => { if (k) v += Math.hypot(o - profile[k - 1][0], y - profile[k - 1][1]); P.push(p[0] - dz * o, y, p[1] + dx * o); U.push(s / uvScale, v / uvScale); });
+    if (i) for (let k = 0; k < m - 1; k++) { const A = (i - 1) * m + k, B = i * m + k; I.push(A, B + 1, B, A, A + 1, B + 1); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I);
+  const flat = g.toNonIndexed(); flat.computeVertexNormals(); // qirralar keskin
+  // yuqoriga qaramagan normal tekshiruvi (profil yo'nalishi teskari bo'lsa)
+  const N = flat.attributes.normal; let up = 0; for (let i = 0; i < N.count; i++) up += N.getY(i);
+  if (up < 0) { const A = flat.attributes.position.array, V = flat.attributes.uv.array; for (let t = 0; t < A.length / 9; t++) { for (let c = 0; c < 3; c++) { const i1 = t * 9 + 3 + c, i2 = t * 9 + 6 + c; const x = A[i1]; A[i1] = A[i2]; A[i2] = x; } for (let c = 0; c < 2; c++) { const i1 = t * 6 + 2 + c, i2 = t * 6 + 4 + c; const x = V[i1]; V[i1] = V[i2]; V[i2] = x; } } flat.computeVertexNormals(); }
+  return flat;
+}
+
+function markings(L) {
+  const P = []; // oq bo'yoq to'rtburchaklari
+  const quad = (x, z, dx, dz, len, w) => { const nx = -dz * w / 2, nz = dx * w / 2, ex = dx * len / 2, ez = dz * len / 2; const a = [x - ex - nx, z - ez - nz], b = [x + ex - nx, z + ez - nz], c = [x + ex + nx, z + ez + nz], d = [x - ex + nx, z - ez + nz]; for (const [u, v, w2] of [[a, c, b], [a, d, c]]) P.push(u[0], 0.012, u[1], v[0], 0.012, v[1], w2[0], 0.012, w2[1]); };
+  const dashed = (tr, off, len, gap, w, skip) => tr.each(len + gap, (x, z, dx, dz) => { if (!skip?.(x, z)) quad(x, z, dx, dz, len, w); }, off);
+  const solid = (tr, off, w, skip) => tr.each(2.4, (x, z, dx, dz) => { if (!skip?.(x, z)) quad(x, z, dx, dz, 2.46, w); }, off);
+  const zebra = (x, z) => (Math.abs(x + 4) < 4 && z > 55 && z < 72);
+  dashed(L.ring, 0, 4, 0.001, .14); dashed(L.ring, .34, 4, .001, .14);
+  dashed(L.ring, 4.2, 3, 5, .14); dashed(L.ring, -4.2, 3, 5, .14); solid(L.ring, 8.0, .16); solid(L.ring, -8.0, .16);
+  dashed(L.hr, 0, 2.4, 2.6, .13, zebra); solid(L.hr, -4.15 * L.OUT, .12, zebra);
+  for (const t of [L.rad1, L.rad2]) { dashed(t, 0, 3, 4, .14); solid(t, 4.1, .13); solid(t, -4.1, .13); }
+  for (const [x, z, nx, nz, l] of L.bayLines) quad(x, z, nx, nz, l, .1);
+  // piyodalar o'tish joyi (chiziqlar yo'l bo'ylab)
+  for (let z = 58.9; z < 67.4; z += 1.05) quad(-4, z, 1, 0, 6.4, .52);
+  for (const s of [-1, 1]) quad(-4 + s * 5.2, s < 0 ? 60.8 : 65.2, 0, 1, 4.4, .3);
+  for (const t of [.3, 1.57, 2.9, 4.2, 5.4]) { const cx = PARK.x + Math.cos(t) * PARK.r, cz = PARK.z + Math.sin(t) * PARK.r, dx = -Math.sin(t), dz = Math.cos(t); for (let i = -7; i <= 7; i++) quad(cx + Math.cos(t) * i * 1.1, cz + Math.sin(t) * i * 1.1, dx, dz, 4.5, .55); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  const nrm = new Float32Array(P.length); for (let i = 1; i < nrm.length; i += 3) nrm[i] = 1; g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  const m = patch(new THREE.MeshStandardMaterial({ color: 0xb9b6ac, roughness: .55, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), { key: 'mark' });
+  return new THREE.Mesh(g, m);
+}
+
+function kerbs(L) {
+  const geos = [];
+  const PROF = [[-.11, 0], [-.11, .12], [-.07, .14], [.09, .14], [.11, 0]];
+  const run = (tr, offFn, step, skip) => { const pts = []; let cur = []; const n = Math.round(tr.length / step); const o = [0, 0, 0, 0];
+    for (let i = 0; i <= n; i++) { const s = i / n * tr.length; tr.at(Math.min(s, tr.length - 1e-3), 0, o); tr.at(Math.min(s, tr.length - 1e-3), offFn(o[0], o[1]), o); if (skip?.(o[0], o[1])) { if (cur.length > 1) pts.push(cur); cur = []; } else cur.push([o[0], o[1]]); }
+    if (cur.length > 1) pts.push(cur); for (const c of pts) geos.push(sweep(c, PROF, { uvScale: 1.2 })); };
+  const cross = (x, z) => (Math.abs(x + 4) < 3.4 && z > 52 && z < 75);
+  const junction = (x, z) => (x > 60 && Math.abs(z - 6) < 5.5) || (x < -60 && Math.abs(z + 4) < 5);
+  run(L.hr, () => -4.75 * L.OUT, 1.6, (x, z) => cross(x, z) || (z > 0 && Math.abs(x) < 22));
+  run(L.hr, (x, z) => (L.front(x, z) ? 4.75 : 10.8) * L.OUT, 1.6, (x, z) => cross(x, z) || junction(x, z));
+  for (const off of [-8.7, 8.7]) run(L.ring, () => off, 4, junctionRing);
+  function junctionRing(x, z) { return Math.abs(z - 6) < 5 && x > 200; }
+  for (const t of [L.rad1, L.rad2]) for (const off of [-4.7, 4.7]) run(t, () => off, 3, (x) => (t === L.rad1 ? x < 87 || x > 232 : x > -83 || x < -100));
+  const g = mergeGeometries(geos, false);
+  const tex = textures.get('granite_c');
+  return new THREE.Mesh(g, patch(new THREE.MeshStandardMaterial({ map: tex, color: 0xa29e98, roughness: .7, side: THREE.DoubleSide }), { key: 'kerb' }));
+}
+
+export function buildGround(L, noise, waterN) {
+  const g = new THREE.Group();
+  // ---- yer tekisligi (ko'l o'yig'i bilan) ----
+  const sh = new THREE.Shape(); sh.absarc(0, 0, 4200, 0, TAU);
+  const ho = new THREE.Path(); for (let i = 0; i <= 160; i++) { const [x, z] = lakePt(i / 160 * TAU); i ? ho.lineTo(x, -z) : ho.moveTo(x, -z); } sh.holes.push(ho);
+  const gg = new THREE.ShapeGeometry(sh, 64); gg.rotateX(-Math.PI / 2);
+  const ground = new THREE.Mesh(gg, groundMaterial(L, noise)); ground.renderOrder = -1; g.add(ground);
+  g.add(markings(L), kerbs(L));
+  // ---- tosh hoshiyalar: ko'l va gulzorlar ----
+  const lp = []; for (let i = 0; i < 200; i++) lp.push(lakePt(i / 200 * TAU, 0));
+  const stoneMat = patch(new THREE.MeshStandardMaterial({ map: textures.get('granite_c'), color: 0xaaa49a, roughness: .55, side: THREE.DoubleSide }), { key: 'coping' });
+  const s0 = lp[0], s1 = lp[1], side = ((s1[0] - s0[0]) * (s0[1] - LAKE.z) - (s1[1] - s0[1]) * (s0[0] - LAKE.x)) > 0 ? -1 : 1; // tashqariga
+  const cop = sweep(lp, [[-.06 * side, -.7], [-.06 * side, .16], [0, .22], [.62 * side, .22], [.68 * side, .16], [.68 * side, 0]], { closed: true, uvScale: 1.4 });
+  const bedGeos = [cop];
+  for (const [x, z, rx, rz, rot] of L.beds) {
+    const c = Math.cos(rot), s = Math.sin(rot); const P = [];
+    for (let i = 0; i < 56; i++) { const a = i / 56 * TAU, u = Math.cos(a) * (rx + .06), v = Math.sin(a) * (rz + .06); P.push([x + u * c - v * s, z + u * s + v * c]); }
+    bedGeos.push(sweep(P, [[-.09, 0], [-.09, .15], [-.05, .18], [.07, .18], [.09, 0]], { closed: true, uvScale: 1.1 }));
+  }
+  { const [x, z, r] = L.plaza; const P = []; for (let i = 0; i < 64; i++) { const a = i / 64 * TAU; P.push([x + Math.cos(a) * r, z + Math.sin(a) * r * .8]); } bedGeos.push(sweep(P, [[-.09, 0], [-.09, .035], [.09, .04], [.09, 0]], { closed: true, uvScale: 1.1 })); }
+  g.add(new THREE.Mesh(mergeGeometries(bedGeos, false), stoneMat));
+  // ---- suv ----
+  const ls = new THREE.Shape(); for (let i = 0; i <= 160; i++) { const [x, z] = lakePt(i / 160 * TAU, .05); i ? ls.lineTo(x, -z) : ls.moveTo(x, -z); }
+  const lg = new THREE.ShapeGeometry(ls); lg.rotateX(-Math.PI / 2); lg.translate(0, -.35, 0);
+  const water = new THREE.Mesh(lg, new THREE.ShaderMaterial({ depthWrite: false, transparent: true, uniforms: { uW: { value: waterN }, uT: uniforms.uT, uE: uniforms.uE }, vertexShader: `varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`,
+    fragmentShader: `uniform sampler2D uW; uniform float uT; varying vec3 vP; ${SKY_GLSL} ${emiGLSL}
+    void main(){ vec3 V=normalize(vP-cameraPosition); vec2 p=vP.xz; float d=distance(vP,cameraPosition);
+      vec3 n=(texture2D(uW,p*.043+uT*vec2(.012,.008)).xyz-.5)+(texture2D(uW,p*.117-uT*vec2(.018,.011)).xyz-.5)*.8+(texture2D(uW,p*.37+uT*vec2(-.02,.03)).xyz-.5)*.45*(1.-smoothstep(30.,120.,d));
+      n=normalize(vec3(n.x*.34,1.,n.y*.34));
+      float fr=.025+.975*pow(1.-max(dot(-V,n),0.),5.); vec3 r=reflect(V,n); r.y=abs(r.y);
+      vec3 c=mix(vec3(.003,.011,.018),skyBase(r)*.62,clamp(fr*1.1+.05,0.,1.));
+      // qirg'oq va binolar chirog'ining aksi (cho'zilgan)
+      float k=max(r.y,.05); vec3 lamp=emi(p+r.xz/k*1.4)*.9+emi(p+r.xz/k*4.)*.7+emi(p+r.xz/k*9.)*.5; c+=lamp*(.10+.9*fr);
+      float city=hash1(vec2(floor(atan(r.x,r.z)*90.),3.)); c+=vec3(1.,.6,.3)*step(.72,city)*(city-.72)*smoothstep(.16,.02,r.y)*.8;
+      gl_FragColor=vec4(fogMix(c,vP,cameraPosition),1.); }` }));
+  water.renderOrder = 1; g.add(water);
+  return g;
+}

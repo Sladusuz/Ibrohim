@@ -1,0 +1,2032 @@
+[
+ {
+  "id": "veh-sedan-a-l1",
+  "uid": "119c5e10733142b197aa53b86f6aeb04",
+  "rotate": 180,
+  "length": 4.87,
+  "tris": 2600,
+  "tex": 256,
+  "nonormal": true,
+  "mats": [
+   [
+    "mat_body",
+    {
+     "name": "paint",
+     "color": [
+      0.42,
+      0.44,
+      0.47
+     ],
+     "metallic": 0.85,
+     "rough": 0.3,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "mat_glass$",
+    {
+     "name": "glass",
+     "color": [
+      0.012,
+      0.016,
+      0.022
+     ],
+     "metallic": 0.55,
+     "rough": 0.04,
+     "alpha": 1,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "mat_bottom",
+    {
+     "name": "trim",
+     "color": [
+      0.012,
+      0.012,
+      0.013
+     ],
+     "metallic": 0,
+     "rough": 0.5,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "mat_lights$",
+    {
+     "name": "lamps",
+     "emit": [
+      0,
+      0,
+      0
+     ],
+     "alpha": 1,
+     "rough": 0.15,
+     "metallic": 0.4,
+     "nonormal": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "",
+    {
+     "transmission": 0,
+     "coat": 0
+    }
+   ]
+  ],
+  "drop": "salon|leather|inside|brakes|Pedal|Steering|Gauge|Wipper|lights_glass|bottom",
+  "cut": [
+   {
+    "box": [
+     -0.15,
+     0.15,
+     0.46,
+     0.78,
+     1.735,
+     2.535
+    ],
+    "whole": true
+   },
+   {
+    "box": [
+     -0.11,
+     0.11,
+     0.5,
+     0.74,
+     1.985,
+     2.535
+    ],
+    "mat": "chrome"
+   },
+   {
+    "box": [
+     -0.08,
+     0.08,
+     0.88,
+     1.02,
+     -2.535,
+     -1.735
+    ],
+    "mat": "chrome|plastic"
+   },
+   {
+    "box": [
+     -0.06,
+     0.06,
+     0.74,
+     0.9,
+     1.235,
+     2.535
+    ],
+    "whole": true
+   }
+  ],
+  "smooth": 38,
+  "changes": "decimated, rescaled, textures resized to webp; materials recoloured/merged; brand badges removed; hidden parts removed"
+ },
+ {
+  "id": "veh-sedan-b-l1",
+  "uid": "87208c2766804afea1466d9253d8a2f3",
+  "length": 4.66,
+  "tris": 2600,
+  "tex": 256,
+  "mats": [
+   [
+    "Clearcoat",
+    {
+     "name": "paint",
+     "color": [
+      0.23,
+      0.004,
+      0.008
+     ],
+     "metallic": 0.6,
+     "rough": 0.25,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "Windows",
+    {
+     "name": "glass",
+     "color": [
+      0.012,
+      0.016,
+      0.022
+     ],
+     "metallic": 0.55,
+     "rough": 0.04,
+     "alpha": 1,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "Tires",
+    {
+     "name": "tyre",
+     "color": [
+      0.012,
+      0.012,
+      0.012
+     ],
+     "metallic": 0,
+     "rough": 0.85,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "Alloy|Side_Mirrors",
+    {
+     "name": "chrome",
+     "color": [
+      0.72,
+      0.73,
+      0.75
+     ],
+     "metallic": 1,
+     "rough": 0.2,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "^Chrome$",
+    {
+     "name": "chrome",
+     "color": [
+      0.72,
+      0.73,
+      0.75
+     ],
+     "metallic": 1,
+     "rough": 0.2,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "Black_Diffuse|Black_Specularless",
+    {
+     "name": "trim",
+     "color": [
+      0.012,
+      0.012,
+      0.013
+     ],
+     "metallic": 0,
+     "rough": 0.5,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "Metallic_Black",
+    {
+     "name": "metal_dark",
+     "color": [
+      0.1,
+      0.1,
+      0.11
+     ],
+     "metallic": 0.85,
+     "rough": 0.42,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "Chrome_Red",
+    {
+     "name": "light_tail",
+     "emit": [
+      0,
+      0,
+      0
+     ],
+     "color": [
+      0.35,
+      0.004,
+      0.004
+     ],
+     "metallic": 0.2,
+     "rough": 0.12,
+     "alpha": 1,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "Grill",
+    {
+     "name": "trim",
+     "color": [
+      0.012,
+      0.012,
+      0.013
+     ],
+     "metallic": 0,
+     "rough": 0.5,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "",
+    {
+     "transmission": 0,
+     "coat": 0
+    }
+   ]
+  ],
+  "cut": [
+   {
+    "box": [
+     -0.095,
+     0.095,
+     0.56,
+     0.7,
+     1.8800000000000001,
+     2.43
+    ],
+    "mat": "chrome|metal|trim"
+   },
+   {
+    "box": [
+     -0.09,
+     0.09,
+     0.88,
+     1.01,
+     -2.43,
+     -1.73
+    ],
+    "mat": "chrome|metal"
+   }
+  ],
+  "smooth": 38,
+  "changes": "decimated, rescaled, textures resized to webp; materials recoloured/merged; brand badges removed"
+ },
+ {
+  "id": "veh-sedan-c-l1",
+  "uid": "c532af3fb6c74b7bb4a85cec6cd48e33",
+  "length": 4.6,
+  "tris": 2600,
+  "tex": 256,
+  "mats": [
+   [
+    "^material_0$",
+    {
+     "name": "paint",
+     "color": [
+      0.72,
+      0.73,
+      0.75
+     ],
+     "metallic": 0.35,
+     "rough": 0.28,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "^material_29$",
+    {
+     "name": "glass",
+     "color": [
+      0.012,
+      0.016,
+      0.022
+     ],
+     "metallic": 0.55,
+     "rough": 0.04,
+     "alpha": 1,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "^material_8$",
+    {
+     "name": "light_tail",
+     "emit": [
+      0,
+      0,
+      0
+     ],
+     "color": [
+      0.35,
+      0.004,
+      0.004
+     ],
+     "metallic": 0.2,
+     "rough": 0.12,
+     "alpha": 1,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "^material_10$",
+    {
+     "name": "metal_dark",
+     "color": [
+      0.1,
+      0.1,
+      0.11
+     ],
+     "metallic": 0.85,
+     "rough": 0.42,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "^material_(22|5|24|6|7)$",
+    {
+     "name": "light_head",
+     "emit": [
+      0,
+      0,
+      0
+     ],
+     "color": [
+      0.5,
+      0.53,
+      0.58
+     ],
+     "metallic": 0.9,
+     "rough": 0.08,
+     "alpha": 1,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "^material_(16|17)$",
+    {
+     "name": "wheel",
+     "color": [
+      0.11,
+      0.11,
+      0.12
+     ],
+     "metallic": 0.85,
+     "rough": 0.45,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "^material_(1|3|4|13|14|15|21|26|27|28)$",
+    {
+     "name": "trim",
+     "color": [
+      0.012,
+      0.012,
+      0.013
+     ],
+     "metallic": 0,
+     "rough": 0.5,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "^material_19$",
+    {
+     "name": "chrome",
+     "color": [
+      0.72,
+      0.73,
+      0.75
+     ],
+     "metallic": 1,
+     "rough": 0.2,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "",
+    {
+     "transmission": 0,
+     "coat": 0
+    }
+   ]
+  ],
+  "cut": [
+   {
+    "box": [
+     -3,
+     3,
+     -1,
+     3,
+     -3,
+     3
+    ],
+    "mat": "^material_(18|23)$"
+   },
+   {
+    "box": [
+     -0.15,
+     0.15,
+     0.66,
+     0.79,
+     1.9,
+     2.4
+    ],
+    "whole": true
+   },
+   {
+    "box": [
+     -0.11,
+     0.11,
+     1.02,
+     1.12,
+     -2.4,
+     -1.9
+    ],
+    "whole": true
+   }
+  ],
+  "drop": "^material_(2|9|12|20)$",
+  "texedit": [
+   [
+    "^material_25$",
+    [
+     [
+      "fill",
+      [
+       0,
+       0,
+       1,
+       1
+      ],
+      [
+       235,
+       237,
+       240
+      ]
+     ],
+     [
+      "text",
+      [
+       0.06,
+       0.2,
+       0.94,
+       0.8
+      ],
+      "01 A 128 SA",
+      [
+       20,
+       22,
+       26
+      ],
+      "vflip"
+     ]
+    ]
+   ]
+  ],
+  "smooth": 38,
+  "changes": "decimated, rescaled, textures resized to webp; materials recoloured/merged; brand badges removed; livery/plate/logo textures repainted; hidden parts removed"
+ },
+ {
+  "id": "veh-suv-a-l1",
+  "uid": "65917c52e0b24f1289126128600ed7aa",
+  "length": 5.0,
+  "tris": 2600,
+  "drop": "interior|sits_leather|driving_wheel|_panel|brakes",
+  "mats": [
+   [
+    "^varnish",
+    {
+     "name": "paint",
+     "color": [
+      0.055,
+      0.06,
+      0.07
+     ],
+     "metallic": 0.55,
+     "rough": 0.28,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "^glass",
+    {
+     "name": "glass",
+     "color": [
+      0.012,
+      0.016,
+      0.022
+     ],
+     "metallic": 0.55,
+     "rough": 0.04,
+     "alpha": 1,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "rubber",
+    {
+     "name": "tyre",
+     "color": [
+      0.012,
+      0.012,
+      0.012
+     ],
+     "metallic": 0,
+     "rough": 0.85,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "black_plastic|^panel|interior|sits",
+    {
+     "name": "trim",
+     "color": [
+      0.012,
+      0.012,
+      0.013
+     ],
+     "metallic": 0,
+     "rough": 0.5,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "^chrome|mirror|^metal(\\.001)?$",
+    {
+     "name": "chrome",
+     "color": [
+      0.72,
+      0.73,
+      0.75
+     ],
+     "metallic": 1,
+     "rough": 0.2,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "metal_dark|brakes",
+    {
+     "name": "metal_dark",
+     "color": [
+      0.1,
+      0.1,
+      0.11
+     ],
+     "metallic": 0.85,
+     "rough": 0.42,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "brakelights|back_blinkers",
+    {
+     "name": "light_tail",
+     "emit": [
+      0,
+      0,
+      0
+     ],
+     "color": [
+      0.35,
+      0.004,
+      0.004
+     ],
+     "metallic": 0.2,
+     "rough": 0.12,
+     "alpha": 1,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "front_lamps|rearlights_white",
+    {
+     "name": "light_head",
+     "emit": [
+      0,
+      0,
+      0
+     ],
+     "color": [
+      0.5,
+      0.53,
+      0.58
+     ],
+     "metallic": 0.9,
+     "rough": 0.08,
+     "alpha": 1,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "blinker_lamps",
+    {
+     "name": "light_amber",
+     "color": [
+      0.65,
+      0.22,
+      0.008
+     ],
+     "metallic": 0.2,
+     "rough": 0.2,
+     "alpha": 1,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "",
+    {
+     "transmission": 0,
+     "coat": 0
+    }
+   ]
+  ],
+  "cut": [
+   {
+    "box": [
+     -0.19,
+     0.19,
+     0.76,
+     0.925,
+     1.9,
+     2.6
+    ],
+    "whole": true
+   },
+   {
+    "box": [
+     -0.16,
+     0.16,
+     0.97,
+     1.11,
+     -2.6,
+     -1.9
+    ],
+    "whole": true
+   }
+  ],
+  "smooth": 38,
+  "changes": "decimated, rescaled, textures resized to webp; materials recoloured/merged; brand badges removed; hidden parts removed",
+  "tex": 256
+ },
+ {
+  "id": "veh-suv-b-l1",
+  "uid": "7674a3bd168a451daf73fc0a33d39589",
+  "length": 4.48,
+  "tris": 2600,
+  "drop": "interior|sits_leather|driving_wheel|_panel|brakes",
+  "mats": [
+   [
+    "^varnish",
+    {
+     "name": "paint",
+     "color": [
+      0.02,
+      0.09,
+      0.2
+     ],
+     "metallic": 0.55,
+     "rough": 0.28,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "^glass",
+    {
+     "name": "glass",
+     "color": [
+      0.012,
+      0.016,
+      0.022
+     ],
+     "metallic": 0.55,
+     "rough": 0.04,
+     "alpha": 1,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "rubber",
+    {
+     "name": "tyre",
+     "color": [
+      0.012,
+      0.012,
+      0.012
+     ],
+     "metallic": 0,
+     "rough": 0.85,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "black_plastic|^panel|interior|sits",
+    {
+     "name": "trim",
+     "color": [
+      0.012,
+      0.012,
+      0.013
+     ],
+     "metallic": 0,
+     "rough": 0.5,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "^chrome|mirror|^metal(\\.001)?$",
+    {
+     "name": "chrome",
+     "color": [
+      0.72,
+      0.73,
+      0.75
+     ],
+     "metallic": 1,
+     "rough": 0.2,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "metal_dark|brakes",
+    {
+     "name": "metal_dark",
+     "color": [
+      0.1,
+      0.1,
+      0.11
+     ],
+     "metallic": 0.85,
+     "rough": 0.42,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "brakelights|back_blinkers",
+    {
+     "name": "light_tail",
+     "emit": [
+      0,
+      0,
+      0
+     ],
+     "color": [
+      0.35,
+      0.004,
+      0.004
+     ],
+     "metallic": 0.2,
+     "rough": 0.12,
+     "alpha": 1,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "front_lamps|rearlights_white",
+    {
+     "name": "light_head",
+     "emit": [
+      0,
+      0,
+      0
+     ],
+     "color": [
+      0.5,
+      0.53,
+      0.58
+     ],
+     "metallic": 0.9,
+     "rough": 0.08,
+     "alpha": 1,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "blinker_lamps",
+    {
+     "name": "light_amber",
+     "color": [
+      0.65,
+      0.22,
+      0.008
+     ],
+     "metallic": 0.2,
+     "rough": 0.2,
+     "alpha": 1,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "",
+    {
+     "transmission": 0,
+     "coat": 0
+    }
+   ]
+  ],
+  "cut": [
+   {
+    "box": [
+     -0.11,
+     0.11,
+     0.72,
+     0.87,
+     1.5400000000000003,
+     2.3400000000000003
+    ],
+    "whole": true
+   },
+   {
+    "box": [
+     -0.11,
+     0.11,
+     1.03,
+     1.18,
+     -2.3400000000000003,
+     -1.4400000000000002
+    ],
+    "whole": true
+   }
+  ],
+  "smooth": 38,
+  "changes": "decimated, rescaled, textures resized to webp; materials recoloured/merged; brand badges removed; hidden parts removed",
+  "tex": 256
+ },
+ {
+  "id": "veh-hatch-a-l1",
+  "uid": "8d5fd459a54d4a529c2be4c7ac444b01",
+  "length": 4.3,
+  "tris": 2600,
+  "drop": "interior|sits_leather|driving_wheel|_panel|brakes",
+  "mats": [
+   [
+    "^varnish",
+    {
+     "name": "paint",
+     "color": [
+      0.74,
+      0.75,
+      0.77
+     ],
+     "metallic": 0.3,
+     "rough": 0.28,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "^glass",
+    {
+     "name": "glass",
+     "color": [
+      0.012,
+      0.016,
+      0.022
+     ],
+     "metallic": 0.55,
+     "rough": 0.04,
+     "alpha": 1,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "rubber",
+    {
+     "name": "tyre",
+     "color": [
+      0.012,
+      0.012,
+      0.012
+     ],
+     "metallic": 0,
+     "rough": 0.85,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "black_plastic|^panel|interior|sits",
+    {
+     "name": "trim",
+     "color": [
+      0.012,
+      0.012,
+      0.013
+     ],
+     "metallic": 0,
+     "rough": 0.5,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "^chrome|mirror|^metal(\\.001)?$",
+    {
+     "name": "chrome",
+     "color": [
+      0.72,
+      0.73,
+      0.75
+     ],
+     "metallic": 1,
+     "rough": 0.2,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "metal_dark|brakes",
+    {
+     "name": "metal_dark",
+     "color": [
+      0.1,
+      0.1,
+      0.11
+     ],
+     "metallic": 0.85,
+     "rough": 0.42,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "brakelights|back_blinkers",
+    {
+     "name": "light_tail",
+     "emit": [
+      0,
+      0,
+      0
+     ],
+     "color": [
+      0.35,
+      0.004,
+      0.004
+     ],
+     "metallic": 0.2,
+     "rough": 0.12,
+     "alpha": 1,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "front_lamps|rearlights_white",
+    {
+     "name": "light_head",
+     "emit": [
+      0,
+      0,
+      0
+     ],
+     "color": [
+      0.5,
+      0.53,
+      0.58
+     ],
+     "metallic": 0.9,
+     "rough": 0.08,
+     "alpha": 1,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "blinker_lamps",
+    {
+     "name": "light_amber",
+     "color": [
+      0.65,
+      0.22,
+      0.008
+     ],
+     "metallic": 0.2,
+     "rough": 0.2,
+     "alpha": 1,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "",
+    {
+     "transmission": 0,
+     "coat": 0
+    }
+   ]
+  ],
+  "cut": [
+   {
+    "box": [
+     -0.09,
+     0.09,
+     0.83,
+     0.95,
+     1.15,
+     2.25
+    ],
+    "whole": true
+   },
+   {
+    "box": [
+     -0.17,
+     0.17,
+     0.98,
+     1.13,
+     -2.25,
+     -1.3499999999999999
+    ],
+    "whole": true
+   }
+  ],
+  "smooth": 38,
+  "changes": "decimated, rescaled, textures resized to webp; materials recoloured/merged; brand badges removed; hidden parts removed",
+  "tex": 256
+ },
+ {
+  "id": "veh-hatch-b-l1",
+  "uid": "055ff8a21b8d4d279debca089e2fafcd",
+  "rotate": 90,
+  "length": 4.05,
+  "tris": 2600,
+  "tex": 256,
+  "nonormal": true,
+  "mats": [
+   [
+    "^GLASS",
+    {
+     "name": "glass",
+     "color": [
+      0.012,
+      0.016,
+      0.022
+     ],
+     "metallic": 0.55,
+     "rough": 0.04,
+     "alpha": 1,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "",
+    {
+     "transmission": 0,
+     "coat": 0
+    }
+   ]
+  ],
+  "smooth": 38,
+  "changes": "decimated, rescaled, textures resized to webp; materials recoloured/merged"
+ },
+ {
+  "id": "veh-van-l1",
+  "uid": "8a651ad182414bb0a8b6c6d8d5bd7c01",
+  "length": 5.41,
+  "tris": 2600,
+  "drop": "interior|sits_leather|driving_wheel|_panel|brakes",
+  "mats": [
+   [
+    "^varnish",
+    {
+     "name": "paint",
+     "color": [
+      0.7,
+      0.71,
+      0.72
+     ],
+     "metallic": 0.2,
+     "rough": 0.28,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "^glass",
+    {
+     "name": "glass",
+     "color": [
+      0.012,
+      0.016,
+      0.022
+     ],
+     "metallic": 0.55,
+     "rough": 0.04,
+     "alpha": 1,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "rubber",
+    {
+     "name": "tyre",
+     "color": [
+      0.012,
+      0.012,
+      0.012
+     ],
+     "metallic": 0,
+     "rough": 0.85,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "black_plastic|^panel|interior|sits",
+    {
+     "name": "trim",
+     "color": [
+      0.012,
+      0.012,
+      0.013
+     ],
+     "metallic": 0,
+     "rough": 0.5,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "^chrome|mirror|^metal(\\.001)?$",
+    {
+     "name": "chrome",
+     "color": [
+      0.72,
+      0.73,
+      0.75
+     ],
+     "metallic": 1,
+     "rough": 0.2,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "metal_dark|brakes",
+    {
+     "name": "metal_dark",
+     "color": [
+      0.1,
+      0.1,
+      0.11
+     ],
+     "metallic": 0.85,
+     "rough": 0.42,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "brakelights|back_blinkers",
+    {
+     "name": "light_tail",
+     "emit": [
+      0,
+      0,
+      0
+     ],
+     "color": [
+      0.35,
+      0.004,
+      0.004
+     ],
+     "metallic": 0.2,
+     "rough": 0.12,
+     "alpha": 1,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "front_lamps|rearlights_white",
+    {
+     "name": "light_head",
+     "emit": [
+      0,
+      0,
+      0
+     ],
+     "color": [
+      0.5,
+      0.53,
+      0.58
+     ],
+     "metallic": 0.9,
+     "rough": 0.08,
+     "alpha": 1,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "blinker_lamps",
+    {
+     "name": "light_amber",
+     "color": [
+      0.65,
+      0.22,
+      0.008
+     ],
+     "metallic": 0.2,
+     "rough": 0.2,
+     "alpha": 1,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "",
+    {
+     "transmission": 0,
+     "coat": 0
+    }
+   ]
+  ],
+  "cut": [
+   {
+    "box": [
+     -0.11,
+     0.11,
+     0.85,
+     1.03,
+     1.905,
+     2.805
+    ],
+    "whole": true
+   },
+   {
+    "box": [
+     0.34,
+     0.55,
+     1.22,
+     1.42,
+     -2.805,
+     -2.205
+    ],
+    "whole": true,
+    "mat": "chrome"
+   }
+  ],
+  "smooth": 38,
+  "changes": "decimated, rescaled, textures resized to webp; materials recoloured/merged; brand badges removed; hidden parts removed",
+  "tex": 256
+ },
+ {
+  "id": "veh-taxi-l1",
+  "uid": "c532af3fb6c74b7bb4a85cec6cd48e33",
+  "length": 4.6,
+  "tris": 2600,
+  "tex": 256,
+  "mats": [
+   [
+    "^material_0$",
+    {
+     "name": "paint",
+     "color": [
+      0.85,
+      0.5,
+      0.004
+     ],
+     "metallic": 0.25,
+     "rough": 0.28,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "^material_29$",
+    {
+     "name": "glass",
+     "color": [
+      0.012,
+      0.016,
+      0.022
+     ],
+     "metallic": 0.55,
+     "rough": 0.04,
+     "alpha": 1,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "^material_8$",
+    {
+     "name": "light_tail",
+     "emit": [
+      0,
+      0,
+      0
+     ],
+     "color": [
+      0.35,
+      0.004,
+      0.004
+     ],
+     "metallic": 0.2,
+     "rough": 0.12,
+     "alpha": 1,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "^material_10$",
+    {
+     "name": "metal_dark",
+     "color": [
+      0.1,
+      0.1,
+      0.11
+     ],
+     "metallic": 0.85,
+     "rough": 0.42,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "^material_(22|5|24|6|7)$",
+    {
+     "name": "light_head",
+     "emit": [
+      0,
+      0,
+      0
+     ],
+     "color": [
+      0.5,
+      0.53,
+      0.58
+     ],
+     "metallic": 0.9,
+     "rough": 0.08,
+     "alpha": 1,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "^material_(16|17)$",
+    {
+     "name": "wheel",
+     "color": [
+      0.11,
+      0.11,
+      0.12
+     ],
+     "metallic": 0.85,
+     "rough": 0.45,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "^material_(1|3|4|13|14|15|21|26|27|28)$",
+    {
+     "name": "trim",
+     "color": [
+      0.012,
+      0.012,
+      0.013
+     ],
+     "metallic": 0,
+     "rough": 0.5,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "^material_19$",
+    {
+     "name": "chrome",
+     "color": [
+      0.72,
+      0.73,
+      0.75
+     ],
+     "metallic": 1,
+     "rough": 0.2,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "",
+    {
+     "transmission": 0,
+     "coat": 0
+    }
+   ]
+  ],
+  "extra": [
+   {
+    "uid": "2429a825ff1646568e8e6e1453f9c501",
+    "keep": "taxi_sign",
+    "width": 0.55,
+    "at": [
+     0,
+     1.44,
+     -0.15
+    ]
+   }
+  ],
+  "cut": [
+   {
+    "box": [
+     -3,
+     3,
+     -1,
+     3,
+     -3,
+     3
+    ],
+    "mat": "^material_(18|23)$"
+   },
+   {
+    "box": [
+     -0.15,
+     0.15,
+     0.66,
+     0.79,
+     1.9,
+     2.4
+    ],
+    "whole": true
+   },
+   {
+    "box": [
+     -0.11,
+     0.11,
+     1.02,
+     1.12,
+     -2.4,
+     -1.9
+    ],
+    "whole": true
+   }
+  ],
+  "drop": "^material_(2|9|12|20)$",
+  "texedit": [
+   [
+    "^material_25$",
+    [
+     [
+      "fill",
+      [
+       0,
+       0,
+       1,
+       1
+      ],
+      [
+       235,
+       237,
+       240
+      ]
+     ],
+     [
+      "text",
+      [
+       0.06,
+       0.2,
+       0.94,
+       0.8
+      ],
+      "01 T 505 AA",
+      [
+       20,
+       22,
+       26
+      ],
+      "vflip"
+     ]
+    ]
+   ]
+  ],
+  "smooth": 38,
+  "changes": "decimated, rescaled, textures resized to webp; materials recoloured/merged; brand badges removed; livery/plate/logo textures repainted; hidden parts removed; taxi roof sign taken from \"2001 Crown Victoria Taxi Game Prop\" by 8sianDude (CC BY 4.0, https://sketchfab.com/3d-models/2429a825ff1646568e8e6e1453f9c501)"
+ },
+ {
+  "id": "veh-bus-l1",
+  "uid": "dbb5b344102a493185d748f1e9be9bf8",
+  "rotate": 180,
+  "length": 12.2,
+  "tris": 3000,
+  "tex": 256,
+  "drop": "bancos|fkn_int|internos|cadeirante|couro|volante|ferros|piso|chassi|caixcob|mt_1|vwe5|volksbusx2|volks_e3|mano|shadow|reflexion|txd1|marc|^17_230|tori07|itinerario_x2|^material$|adsv|ferbor|grades",
+  "texedit": [
+   [
+    "fkn_tori_volks$",
+    [
+     [
+      "swap",
+      [
+       0.652,
+       0.097,
+       0.76,
+       0.186
+      ],
+      "white",
+      [
+       128,
+       0,
+       0
+      ]
+     ],
+     [
+      "swap",
+      [
+       0.381,
+       0.41,
+       0.487,
+       0.53
+      ],
+      "white",
+      [
+       128,
+       0,
+       0
+      ]
+     ],
+     [
+      "swap",
+      [
+       0.0,
+       0.0,
+       1.0,
+       1.0
+      ],
+      "red",
+      [
+       14,
+       78,
+       96
+      ]
+     ],
+     [
+      "fill",
+      [
+       0.318,
+       0.14,
+       0.392,
+       0.177
+      ],
+      [
+       240,
+       240,
+       240
+      ]
+     ],
+     [
+      "fill",
+      [
+       0.495,
+       0.483,
+       0.567,
+       0.52
+      ],
+      [
+       240,
+       240,
+       240
+      ]
+     ],
+     [
+      "fill",
+      [
+       0.108,
+       0.68,
+       0.198,
+       0.745
+      ],
+      [
+       14,
+       78,
+       96
+      ]
+     ],
+     [
+      "fill",
+      [
+       0.068,
+       0.175,
+       0.15,
+       0.385
+      ],
+      [
+       14,
+       16,
+       20
+      ]
+     ],
+     [
+      "fill",
+      [
+       0.108,
+       0.092,
+       0.162,
+       0.118
+      ],
+      [
+       14,
+       78,
+       96
+      ]
+     ],
+     [
+      "fill",
+      [
+       0.035,
+       0.945,
+       0.215,
+       1.0
+      ],
+      [
+       14,
+       78,
+       96
+      ]
+     ]
+    ]
+   ],
+   [
+    "itinerario$",
+    [
+     [
+      "fill",
+      [
+       0,
+       0,
+       1,
+       1
+      ],
+      [
+       8,
+       8,
+       8
+      ]
+     ],
+     [
+      "text",
+      [
+       0.0,
+       0.55,
+       0.8,
+       0.95
+      ],
+      "12  CHORSU",
+      [
+       255,
+       165,
+       20
+      ],
+      "flip"
+     ]
+    ]
+   ]
+  ],
+  "mats": [
+   [
+    "vd__trans",
+    {
+     "name": "glass",
+     "color": [
+      0.012,
+      0.016,
+      0.022
+     ],
+     "metallic": 0.55,
+     "rough": 0.04,
+     "alpha": 1,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "^volksbus17_230",
+    {
+     "name": "wheel",
+     "rough": 0.5,
+     "metallic": 0.5,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "^preto",
+    {
+     "name": "trim",
+     "color": [
+      0.012,
+      0.012,
+      0.013
+     ],
+     "metallic": 0,
+     "rough": 0.5,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "Matte__FFCCCCCC|aluminio",
+    {
+     "name": "metal_dark",
+     "color": [
+      0.1,
+      0.1,
+      0.11
+     ],
+     "metallic": 0.85,
+     "rough": 0.42,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "",
+    {
+     "transmission": 0,
+     "coat": 0
+    }
+   ]
+  ],
+  "smooth": 38,
+  "changes": "decimated, rescaled, textures resized to webp; materials recoloured/merged; livery/plate/logo textures repainted; hidden parts removed"
+ },
+ {
+  "id": "veh-sport-l1",
+  "uid": "ee69c474a1cc4085944cde4cb7ae87db",
+  "length": 4.52,
+  "tris": 2600,
+  "tex": 256,
+  "mats": [
+   [
+    "^glass",
+    {
+     "name": "glass",
+     "color": [
+      0.012,
+      0.016,
+      0.022
+     ],
+     "metallic": 0.55,
+     "rough": 0.04,
+     "alpha": 1,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "Porsche",
+    {
+     "name": "body",
+     "metallic": 0.6,
+     "rough": 0.25,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "",
+    {
+     "transmission": 0,
+     "coat": 0
+    }
+   ]
+  ],
+  "cut": [
+   {
+    "box": [
+     -0.4,
+     0.4,
+     0.67,
+     0.81,
+     -2.36,
+     -1.7599999999999998
+    ],
+    "whole": true
+   }
+  ],
+  "texedit": [
+   [
+    "Porsche|body|glass",
+    [
+     [
+      "fill",
+      [
+       0.878,
+       0.02,
+       0.945,
+       0.092
+      ],
+      [
+       38,
+       36,
+       44
+      ]
+     ],
+     [
+      "fill",
+      [
+       0.265,
+       0.77,
+       0.325,
+       0.845
+      ],
+      [
+       216,
+       223,
+       230
+      ]
+     ],
+     [
+      "fill",
+      [
+       0.855,
+       0.218,
+       0.945,
+       0.236
+      ],
+      [
+       232,
+       70,
+       72
+      ]
+     ],
+     [
+      "fill",
+      [
+       0.811,
+       0.119,
+       0.981,
+       0.199
+      ],
+      [
+       235,
+       237,
+       240
+      ]
+     ],
+     [
+      "text",
+      [
+       0.82,
+       0.135,
+       0.972,
+       0.185
+      ],
+      "01 S 911 SA",
+      [
+       20,
+       22,
+       26
+      ]
+     ]
+    ]
+   ]
+  ],
+  "smooth": 38,
+  "changes": "decimated, rescaled, textures resized to webp; materials recoloured/merged; brand badges removed; livery/plate/logo textures repainted"
+ }
+]

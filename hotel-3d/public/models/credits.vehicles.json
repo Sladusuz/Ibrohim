@@ -1,0 +1,130 @@
+[
+ {
+  "id": "veh-sedan-a",
+  "title": "Mercedes E Class W212",
+  "author": "Peter_D",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/119c5e10733142b197aa53b86f6aeb04",
+  "changes": "decimated, rescaled, textures resized to webp; materials recoloured/merged; brand badges removed; hidden parts removed"
+ },
+ {
+  "id": "veh-sedan-a-hi",
+  "title": "Mercedes E Class W212",
+  "author": "Peter_D",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/119c5e10733142b197aa53b86f6aeb04",
+  "changes": "decimated, rescaled, textures resized to webp; materials recoloured/merged; brand badges removed; hidden parts removed"
+ },
+ {
+  "id": "veh-sedan-b",
+  "title": "Mazda 3 Sedan  (.fbx)",
+  "author": "Bandit.545",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/87208c2766804afea1466d9253d8a2f3",
+  "changes": "decimated, rescaled, textures resized to webp; materials recoloured/merged; brand badges removed"
+ },
+ {
+  "id": "veh-sedan-c",
+  "title": "Chevrolet Cruze 2011",
+  "author": "ALEX .STD",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/c532af3fb6c74b7bb4a85cec6cd48e33",
+  "changes": "decimated, rescaled, textures resized to webp; materials recoloured/merged; brand badges removed; livery/plate/logo textures repainted; hidden parts removed"
+ },
+ {
+  "id": "veh-sedan-d",
+  "title": "Generic sedan 2010 - Low poly model",
+  "author": "Daniel Zhabotinsky",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/7fd6e15785fa4aa9bfd6e31eb7c97ba6",
+  "changes": "decimated, rescaled, textures resized to webp; materials recoloured/merged"
+ },
+ {
+  "id": "veh-suv-a",
+  "title": "2015 Audi Q7",
+  "author": "razor24",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/65917c52e0b24f1289126128600ed7aa",
+  "changes": "decimated, rescaled, textures resized to webp; materials recoloured/merged; brand badges removed; hidden parts removed"
+ },
+ {
+  "id": "veh-suv-a-hi",
+  "title": "2015 Audi Q7",
+  "author": "razor24",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/65917c52e0b24f1289126128600ed7aa",
+  "changes": "decimated, rescaled, textures resized to webp; materials recoloured/merged; brand badges removed"
+ },
+ {
+  "id": "veh-suv-b",
+  "title": "2015 Hyundai Tucson",
+  "author": "razor24",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/7674a3bd168a451daf73fc0a33d39589",
+  "changes": "decimated, rescaled, textures resized to webp; materials recoloured/merged; brand badges removed; hidden parts removed"
+ },
+ {
+  "id": "veh-hatch-a",
+  "title": "2017 Mini Countryman",
+  "author": "razor24",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/8d5fd459a54d4a529c2be4c7ac444b01",
+  "changes": "decimated, rescaled, textures resized to webp; materials recoloured/merged; brand badges removed; hidden parts removed"
+ },
+ {
+  "id": "veh-hatch-b",
+  "title": "Modern Hatchback - Low Poly model",
+  "author": "Daniel Zhabotinsky",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/055ff8a21b8d4d279debca089e2fafcd",
+  "changes": "decimated, rescaled, textures resized to webp; materials recoloured/merged"
+ },
+ {
+  "id": "veh-van",
+  "title": "2014 Fiat Ducato",
+  "author": "razor24",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/8a651ad182414bb0a8b6c6d8d5bd7c01",
+  "changes": "decimated, rescaled, textures resized to webp; materials recoloured/merged; brand badges removed; hidden parts removed"
+ },
+ {
+  "id": "veh-taxi",
+  "title": "Chevrolet Cruze 2011",
+  "author": "ALEX .STD",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/c532af3fb6c74b7bb4a85cec6cd48e33",
+  "changes": "decimated, rescaled, textures resized to webp; materials recoloured/merged; brand badges removed; livery/plate/logo textures repainted; hidden parts removed; taxi roof sign taken from \"2001 Crown Victoria Taxi Game Prop\" by 8sianDude (CC BY 4.0, https://sketchfab.com/3d-models/2429a825ff1646568e8e6e1453f9c501)"
+ },
+ {
+  "id": "veh-bus",
+  "title": "Marcopolo Torino VW17-230",
+  "author": "FrankFkN",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/dbb5b344102a493185d748f1e9be9bf8",
+  "changes": "decimated, rescaled, textures resized to webp; materials recoloured/merged; livery/plate/logo textures repainted; hidden parts removed"
+ },
+ {
+  "id": "veh-sport",
+  "title": "Porsche 911 C4S 2020 Aerokit",
+  "author": "JK3Dstudios",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/ee69c474a1cc4085944cde4cb7ae87db",
+  "changes": "decimated, rescaled, textures resized to webp; materials recoloured/merged; brand badges removed; livery/plate/logo textures repainted"
+ },
+ {
+  "id": "veh-sport-hi",
+  "title": "Porsche 911 C4S 2020 Aerokit",
+  "author": "JK3Dstudios",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/ee69c474a1cc4085944cde4cb7ae87db",
+  "changes": "decimated, rescaled, textures resized to webp; materials recoloured/merged; brand badges removed; livery/plate/logo textures repainted"
+ },
+ {
+  "id": "veh-bike",
+  "title": "Yellow bicycle",
+  "author": "Erinada",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/4cc719f387cb4cb4aea6e12a27e06e2e",
+  "changes": "decimated, rescaled, textures resized to webp"
+ }
+]

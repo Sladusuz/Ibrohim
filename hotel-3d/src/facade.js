@@ -3,16 +3,16 @@ import { SKY_GLSL } from './sky.js';
 import { TOWER } from './config.js';
 // Bitta shader - butun shahar. Oynalar ichida parallaksli "xonalar" (interior mapping).
 // style: 0 turar-joy, 1 ko'k LED minora, 2 oq panjarali osmono'par, 3 mehmonxona, 4 podium g'ishti, 5 savdo markazi vitrinasi
-export const facadeUniforms = { uHover: { value: -1 }, uSel: { value: -1 }, uT: { value: 0 }, uN: { value: null } };
+export const facadeUniforms = { uHover: { value: -1 }, uSel: { value: -1 }, uT: { value: 0 }, uN: { value: null }, uStone: { value: null } };
 export function facadeMaterial() {
   return new THREE.ShaderMaterial({
     uniforms: facadeUniforms,
     vertexShader: /* glsl */`
       attribute vec4 aA; attribute vec4 aC; attribute vec3 aW; attribute vec3 aG;
-      flat varying vec4 vA,vC; flat varying vec3 vWc,vG; varying vec3 vP,vN; varying vec2 vU;
+      flat varying vec4 vA,vC; flat varying vec3 vWc,vG; varying vec3 vP,vN; centroid varying vec2 vU;
       void main(){ vA=aA; vC=aC; vWc=aW; vG=aG; vU=uv; vN=normal; vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`,
     fragmentShader: /* glsl */`
-      uniform float uHover,uSel,uT; uniform sampler2D uN; flat varying vec4 vA,vC; flat varying vec3 vWc,vG; varying vec3 vP,vN; varying vec2 vU; ${SKY_GLSL}
+      uniform float uHover,uSel,uT; uniform sampler2D uN,uStone; flat varying vec4 vA,vC; flat varying vec3 vWc,vG; varying vec3 vP,vN; centroid varying vec2 vU; ${SKY_GLSL}
       float band(float x,float a,float b,float w){ return clamp((x-a)/w+.5,0.,1.)*clamp((b-x)/w+.5,0.,1.); }
       vec3 room(vec2 f, vec2 cs, vec3 d, float h, float h2){
         float D=3.2+h*3.; vec3 p=vec3(f*cs,0.); d.z=max(d.z,.05);
@@ -25,6 +25,23 @@ export function facadeMaterial() {
         if(t==tz){ vec2 b=q.xy/cs; c*=1.-.65*band(b.x,.15+h*.3,.55+h*.3,.02)*step(b.y,.30); c+=vec3(1.,.55,.25)*exp(-40.*dot(b-vec2(.75-h*.4,.42),b-vec2(.75-h*.4,.42)))*1.3; }
         return c;
       }
+      // podium vitrinasi: chuqur parallaks interyer (shift chiroqlari, yog'och devor, mebel soyalari, marmar pol)
+      vec3 shop(vec2 p0, float ch, vec3 d, float lod){
+        float D=6.5; d.z=max(d.z,.06); float ty=d.y>0.?(ch-p0.y)/d.y:-p0.y/min(d.y,-1e-4); float tz=D/d.z; float t=min(ty,tz); vec3 q=vec3(p0,0.)+d*t;
+        float sect=floor(q.x/6.8), hs=hash1(vec2(sect,4.)); vec3 c;
+        if(t==tz){
+          float slat=mix(.75+.25*step(.45,fract(q.x*3.)),.88,lod);
+          vec3 wall=mix(vec3(.30,.16,.08)*slat, vec3(.55,.45,.33), step(.62,hs));
+          float fu=(fract(q.x/1.7)-.5)*1.7; float cone=exp(-fu*fu/(.04+max(ch-q.y,0.)*.12));
+          c=wall*(.55+1.5*cone*exp(-(ch-q.y)*.45));
+          float shelf=step(.55,hs)*step(hs,.8)*step(1.2,q.y)*step(q.y,3.4); c=mix(c,vec3(1.2,.8,.45),shelf*(1.-smoothstep(.04,.07,abs(fract(q.y*1.4)-.5)))*.55);
+          float fx=fract(q.x/3.4+hs)-.5; float tbl=(1.-smoothstep(.22,.26,abs(fx)))*(1.-smoothstep(.85,1.05,q.y)); float chair=(1.-smoothstep(.04,.06,abs(abs(fx)-.33)))*(1.-smoothstep(1.2,1.3,q.y));
+          c=mix(c,vec3(.035,.022,.016),max(tbl*step(.35,q.y),chair)*(1.-lod*.6));
+          c+=vec3(1.4,.9,.5)*exp(-dot(vec2(fx*3.4,q.y-1.35),vec2(fx*3.4,q.y-1.35))*9.)*step(hs,.55);
+        } else if(d.y>0.){ vec2 g=fract(q.xz/1.5)-.5; c=vec3(.20,.14,.09)+vec3(2.2,1.6,1.0)*(1.-smoothstep(.05,.11,length(g)))*(1.-lod)+vec3(.1,.07,.04)*lod; }
+        else { c=mix(vec3(.16,.11,.07),vec3(.34,.25,.16),exp(-(fract(q.x/1.7)-.5)*(fract(q.x/1.7)-.5)*12.)); c*=1.-.4*q.z/D; }
+        return c;
+      }
       void main(){
         float st=vA.x, seed=vA.y, litP=vA.z, Hh=vA.w; vec2 cs=vC.xy, win=vC.zw;
         vec3 V=normalize(vP-cameraPosition), n=normalize(vN); vec3 c;
@@ -32,13 +49,14 @@ export function facadeMaterial() {
         if(abs(n.y)>.5){
           float g=texture2D(uN,vP.xz*.02).r; c=(st==3.?vec3(.09,.11,.17):vWc*.35+.02)*(.45+.6*g)*skyBase(vec3(0.,1.,0.))*7.;
           vec2 q=abs(fract(vP.xz/vec2(6.,4.))-.5); c*=.75+.25*step(.02,min(q.x,q.y));
-          gl_FragColor=vec4(fogMix(c,vP,cameraPosition),1.); return; }
+          gl_FragColor=vec4(clamp(fogMix(c,vP,cameraPosition),0.,60.),1.); return; }
         vec2 u=vU/cs, id=floor(u), f=u-id, w=fwidth(u); float lod=smoothstep(.35,.9,max(w.x,w.y));
         float h=hash1(id+seed), h2=hash1(id*1.7+seed+9.), h3=hash1(id+seed*2.+31.);
         vec2 m=(1.-win)*.5; float isW=band(f.x,m.x,1.-m.x,max(w.x,.004))*band(f.y,m.y,1.-m.y*.6,max(w.y,.004)); isW=mix(isW,win.x*win.y,lod);
         vec3 T=normalize(cross(vec3(0.,1.,0.),n)); vec3 d=vec3(dot(V,T),V.y,dot(V,-n));
-        float fr=.05+.95*pow(1.-clamp(d.z,0.,1.),5.); vec3 r=reflect(V,n);
+        float fr=.05+.95*pow(1.-clamp(d.z,0.,1.),5.); vec3 pn=normalize(n+(vec3(hash1(id+seed*3.1),hash1(id+seed*5.7),hash1(id+seed*7.3))-.5)*(st==3.?.035:.02)*(1.-lod)); vec3 r=reflect(V,pn);
         vec3 refl=r.y>0.?skyBase(r):mix(skyBase(vec3(r.x,0.,r.z)),vec3(.03,.045,.04)+vG*.05,min(1.,-r.y*4.));
+        { float az=atan(r.x,r.z)*22.; float bh=.02+.13*hash1(vec2(floor(az),7.)); float bld=step(r.y,bh)*step(-.06,r.y); vec2 wc=floor(vec2(az*7.,r.y*260.)); refl=mix(refl,vec3(.012,.016,.038)+vec3(.55,.34,.16)*step(.83,hash1(wc))*step(.2,fract(r.y*260.)),bld*.8*(1.-smoothstep(.2,.6,lod))); }
         float lit=step(h,litP);
         vec3 inC=room(f,cs,d,h2,h3)*(.40+.95*h3)*mix(vec3(1.25,.80,.46),vec3(.75,.88,1.1),step(.90,h2));
         float cur=h3<.45?band(f.x,0.,.15+h2*.35,.02):0.; inC=mix(inC,vec3(.95,.70,.45)*.6,cur*.85);
@@ -60,11 +78,25 @@ export function facadeMaterial() {
           float t3=vU.y/Hh; vec3 lc=t3>.66?vec3(.03,.30,1.):t3>.33?vec3(.42,.52,.85):vec3(.02,.62,.55); c+=lc*.075*exp(-fract(vU.y/${TOWER.floorH.toFixed(2)})*2.2);
           if(vA.y>50.){ c=glass*vec3(.6,1.,1.7)+vec3(.006,.022,.075); vec2 q=vU/vec2(1.5,1.2), qw=fwidth(q); float l=max(band(fract(q.x),0.,.07,max(qw.x,.02)),band(fract(q.y),0.,.07,max(qw.y,.02))); c=mix(c,vec3(.05,.13,.36),mix(l,.13,smoothstep(.4,1.,max(qw.x,qw.y)))); c=mix(c,inC,lit*isW*.8); }
           float hv=step(abs(fl-uHover),.1), sl=step(abs(fl-uSel),.1)*.62; c=mix(c,vec3(1.35,.64,.15)*(.85+.25*mul*8.),max(hv*.82,sl*(.7+.3*sin(uT*2.5)))); }
-        else if(st==4.){ vec2 q=vU/vec2(.9,.45); q.x+=.5*mod(floor(q.y),2.); vec2 qw=fwidth(q); vec2 g=fract(q); float l=smoothstep(.35,.9,max(qw.x,qw.y));
-          float hole=mix(band(g.x,.16,.84,max(qw.x,.03))*band(g.y,.2,.8,max(qw.y,.03)),.41,l);
-          vec3 br=vWc*(.72+.35*hash1(floor(q)))*(amb+vG*(.55+.75*exp(-(Hh-vU.y)*.32)+.55*exp(-vU.y*.35))); c=mix(br,vG*.62*(.55+.45*texture2D(uN,vU*.012).r),hole*.75); }
+        else if(st==4.){ // podium: ohaktosh bloklar, pastdan chiroq "yelpig'ichlari", tik yoriq derazalar
+          vec3 tx=texture2D(uStone,vU/vec2(3.2,3.2)).rgb; vec3 tx2=texture2D(uStone,vU/vec2(19.,11.)+.37).rgb;
+          float cellx=vU.x/4.2; float fx=fract(cellx)-.5, fwx=fwidth(cellx);
+          float yb=max(vU.y,0.);
+          float fan=exp(-fx*fx*4.2*4.2/(.35+yb*.55))*exp(-yb*.34);
+          fan=mix(fan,.35*exp(-yb*.34),smoothstep(.25,.7,fwx));
+          float cove=exp(-(Hh-vU.y)*1.1);
+          float slit=band(fract(cellx+.5),.475,.525,max(fwx,.004))*band(vU.y,1.3,Hh-1.6,max(fwidth(vU.y),.02))*(1.-smoothstep(.3,.6,fwx));
+          vec3 al=tx*(.75+.55*tx2.r)*vWc*1.35;
+          c=al*vec3(1.08,1.,.86)*(amb*vec3(1.3,1.05,.8)+vec3(1.,.66,.34)*(fan*2.2+cove*1.0)+vG*.22);
+          c=mix(c,vec3(1.5,.95,.5),slit*.85); }
+        else if(st==6.){ vec3 sh=shop(vec2(vU.x,vU.y),Hh-.2,d,smoothstep(.15,.6,max(w.x,w.y)));
+          float mull=max(band(fract(vU.x/1.7),0.,.035,max(fwidth(vU.x/1.7),.004)),max(band(vU.y,0.,.35,max(fwidth(vU.y),.02)),band(vU.y,3.45,3.55,max(fwidth(vU.y),.02))));
+          float cur=step(.78,hash1(vec2(floor(vU.x/3.4),2.)))*(.55+.45*sin(vU.x*19.)*.6);
+          sh=mix(sh,vec3(.75,.55,.36)*(.6+.4*sin(vU.x*19.)),step(.01,cur)*.7);
+          c=sh*.92+refl*(fr*.9+.07); c=mix(c,vec3(.05,.036,.022)+refl*.12,mull); }
         else if(st==5.){ c=mix(vec3(.05,.03,.12),mix(vec3(.42,.20,1.35),vec3(1.1,.75,1.5),step(.72,h))*(.35+.85*f.y),isW); c+=vec3(1.3,.75,.35)*band(vU.y,Hh-.9,Hh-.2,max(fwidth(vU.y),.05)); }
-        gl_FragColor=vec4(fogMix(c,vP,cameraPosition),1.);
+        // MSAA chetida ekstrapolyatsiya manfiy/NaN berishi mumkin: bitta buzuq piksel bloom orqali butun kadrni qoraytiradi
+        gl_FragColor=vec4(clamp(fogMix(c,vP,cameraPosition),0.,60.),1.);
       }`,
   });
 }

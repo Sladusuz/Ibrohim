@@ -1,0 +1,6 @@
+[
+ {"id":"monstera","uid":"1ab9bf841df04c07b1819be596327629","height":1.15,"tris":14000,"tex":1024},
+ {"id":"succulent","uid":"66b9806658784317834f8d702f720b91","height":0.19,"tris":9000,"tex":512},
+ {"id":"towel-folded","uid":"35b76b90614d49a3aa92eeeb6afec60f","width":0.40,"tris":2500,"tex":512},
+ {"id":"towel-rail","uid":"3a0a70f412e14b0685848748e0828138","width":0.66,"tris":3200,"tex":512}
+]

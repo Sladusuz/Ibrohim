@@ -1,6 +1,6 @@
 # Samo Hotel — interaktiv 3D mehmonxona
 
-Three.js'da tungi shahar, qavat tanlash va ichida yurish mumkin bo'lgan mehmonxona xonasi.
+Three.js'da tungi shahar, qavat tanlash va ichida yurish mumkin bo'lgan mehmonxona xonalari.
 
 ```bash
 npm install
@@ -11,19 +11,32 @@ npm run build    # tayyor sayt: dist/
 ## Boshqaruv
 - **Shahar:** sudrab aylantirish, g'ildirak bilan zoom, minoradagi qavatni bosish — xonaga kirish.
 - **Xona:** `W A S D` yurish, `Shift` tezroq, sudrab qarash, `T` TV, `P` parda, `L` chiroq, `Esc` chiqish. Telefonda joystik ishlaydi.
+- **Xonalar orasida:** yuqoridagi tablar, yoki eshikni bosish / eshikka yurib borish. Tab ostidagi tugmalar — xona ichidagi ko'rinishlar.
+- **Mualliflar:** ishlatilgan 3D modellar va materiallar ro'yxati (CC BY litsenziyasi talab qiladi).
 
 ## O'zgartirish
 - Nom va yozuvlar: `src/config.js` → `BRAND` (logotip, minora yozuvi va TV ekrani birga o'zgaradi).
-- Kamera ko'rinishlari: `src/main.js` → `VIEWS`, `SPOTS`.
-- Xona rang va materiallari: `src/room.js` → `D`.
+- Shahar kamera ko'rinishlari: `src/main.js` → `VIEWS`.
+- Xona (jihoz, material, chiroq, ko'rinish nuqtalari): `tools/rooms/<id>.py`, keyin qayta bake.
+
+## Tuzilishi
+| Yo'l | Vazifasi |
+|---|---|
+| `src/room.js` | xona dvigateli: `public/rooms/<id>/room.json` + `room.glb` ni o'qiydi |
+| `src/rooms/pipeline.js` | render zanjiri (bloom, tone mapping) |
+| `tools/rooms/lib.py` | Blender kutubxonasi: bitta xona = bitta python fayl |
+| `tools/rooms/<id>.py`, `tools/models/<id>.json` | xona sahnasi va uning tayyor modellari |
+| `tools/preview/` | bitta xonani headless brauzerda suratga olish |
+| `public/rooms/<id>/` | bake natijasi |
 
 ## Xona yorug'ligi
-Xona Blender'da modellangan, yorug'ligi Cycles'da oldindan hisoblangan. Mebel joyi yoki chiroqlar o'zgarsa, qayta hisoblash kerak
-(Python 3.13, `pip install bpy pillow scipy oidn tbb`):
+Xonalar Blender'da quriladi, yorug'ligi Cycles'da oldindan hisoblanadi (lampalar, tungi osmon va TV — uchta alohida qatlam).
+Mebel joyi yoki chiroqlar o'zgarsa, qayta hisoblash kerak (Python 3.13, `pip install bpy pillow scipy oidn tbb`):
 
 ```bash
-python tools/build_room.py /tmp/bake 32
-python tools/pack_lightmaps.py /tmp/bake public/room
-python tools/fix_bevels.py /tmp/bake/room.glb public/room/room.glb
-python tools/make_textures.py public/tex
+python tools/rooms/bath.py /tmp/bake 8 --preview      # tez ko'rib chiqish
+python tools/rooms/bath.py /tmp/bake 48               # yakuniy bake → public/rooms/bath/
+node tools/preview/shot.mjs bath /tmp/shots           # brauzerdagi ko'rinishi
 ```
+
+To'liq qo'llanma: [`tools/rooms/README.md`](tools/rooms/README.md).

@@ -26,12 +26,21 @@
 </div>
 <div id="tip" class="tip"></div>
 
-<nav class="room ui rooms" id="rooms" aria-label="Xona qismlari"></nav>
+<nav class="room ui rooms" id="rooms" aria-label="Xonalar"></nav>
+<nav class="room ui spots" id="spots" aria-label="Xona ko'rinishlari"></nav>
 <div class="room ui acts" role="group" aria-label="Xona boshqaruvi">
   <button data-a="tv" aria-pressed="false">TV<kbd>T</kbd></button><button data-a="curtain" aria-pressed="false">Parda<kbd>P</kbd></button><button data-a="lamp" aria-pressed="true">Chiroq<kbd>L</kbd></button>
 </div>
 <div class="room ui stick" id="stick" aria-hidden="true"><i></i></div>
 <p class="room ui keys" id="keys">W A S D — yurish · sichqoncha — qarash · Esc — chiqish</p>
+<div id="roomload" role="status" aria-live="polite"><i></i><span></span></div>
+<div id="toast" role="alert"></div>
+<button id="credbtn" class="city room ui" type="button">Mualliflar</button>
+<dialog id="credits" aria-labelledby="credh">
+  <div class="head"><h2 id="credh">Mualliflar</h2><button class="x" type="button" aria-label="Yopish">✕</button></div>
+  <p>Saytdagi 3D modellar va materiallar mualliflari. CC BY modellar o'lchami va tuzilishi moslashtirilgan holda ishlatilgan.</p>
+  <ul class="list">Yuklanmoqda…</ul>
+</dialog>
 <div id="fade"></div>
 <script type="module" src="/src/main.js"></script>
 </body>

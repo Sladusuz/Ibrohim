@@ -41,20 +41,18 @@ export function buildHotel(mat, warm) {
   L.ledge(roundRect(w + .4, d + .4, r, 10), base + H + 1.15, .16, .1, [.7, .85, 1.2], true);
   for (let i = 0; i < R2.length; i += 4) warm.push([R2[i][0], base + H + 1.8, R2[i][1], 1, .75, .45, .5]);
   for (const x of [-19, 19]) { L.tube([[x, base + H, -10], [x, base + H + 7, -10]], .06, [.1, .1, .14]); warm.push([x, base + H + 7.2, -10, 1.6, .1, .08, 1.3]); }
-  // --- podium: to'lqinli g'isht parda + pastda vitrina ---
-  const pp = podiumPath(), low = (k) => { const a = k / pp.length * Math.PI * 2; return 2.6 + 2.6 * Math.pow(.5 + .5 * Math.sin(a * 3 + .5), 2); };
-  f.prism(pp, 0, base, { style: 4, seed: 1, lit: 0, h: base, wall: [.56, .35, .20], glow: [.66, .36, .15] }, { yb: low, smooth: true });
-  f.prism(podiumPath(180, .94), 0, 6, { style: 0, seed: 5, lit: .85, cell: [3.4, 5.6], win: [.93, .9], wall: [.12, .1, .09], glow: [1, .6, .3] }, { smooth: true, roof: false });
-  L.ledge(pp, base - .1, .3, .2, [1.7, .92, .38], true);
-  { const e = pp.map((p, k) => [p[0], low(k), p[1]]); e.push(e[0]); L.tube(e, .1, [1.9, 1.0, .4]); }
-  for (let i = 0; i < pp.length; i += 5) warm.push([pp[i][0] * .97, base + .5, pp[i][1] * .97, 1, .68, .35, .55]);
+  // --- podium: ohaktosh qoplama + pastda vitrina (old o'rtada kirish uchun ochiq) ---
+  const pp = podiumPath(), gate = (p) => p[1] > 0 && Math.abs(p[0]) < 14.6;
+  const low = (k) => { const a = k / pp.length * Math.PI * 2; return gate(pp[k]) ? 6.3 : 2.6 + 2.6 * Math.pow(.5 + .5 * Math.sin(a * 3 + .5), 2); };
+  f.prism(pp, 0, base, { style: 4, seed: 1, lit: 0, h: base, wall: [.62, .50, .38], glow: [.62, .40, .2] }, { yb: low, smooth: true });
+  { const v = podiumPath(180, .94), i0 = v.findIndex((p, i) => !gate(p) && gate(v[(i + v.length - 1) % v.length]));
+    const open = []; for (let k = 0; k < v.length; k++) { const p = v[(i0 + k) % v.length]; if (gate(p)) break; open.push(p); }
+    f.prism(open, 0, 6, { style: 6, seed: 5, lit: .85, cell: [3.4, 5.6], win: [.93, .9], wall: [.12, .1, .09], glow: [.8, .48, .24] }, { smooth: true, roof: false, open: true }); }
+  L.ledge(pp, base - .1, .3, .2, [1.25, .7, .3], true);
+  { const e = []; const i0 = pp.findIndex((p, i) => !gate(p) && gate(pp[(i + pp.length - 1) % pp.length])); for (let k = 0; k < pp.length; k++) { const j = (i0 + k) % pp.length; if (gate(pp[j])) break; e.push([pp[j][0], low(j), pp[j][1]]); } L.tube(e, .07, [1.35, .74, .3]); }
+  for (let i = 0; i < pp.length; i += 5) if (!gate(pp[i])) warm.push([pp[i][0] * .97, base + .5, pp[i][1] * .97, 1, .68, .35, .55]);
   const eq = { lit: 0, win: [0, 0], wall: [.17, .2, .27], glow: [.05, .06, .1] };
   for (let i = 0; i < 9; i++) for (const s of [-1, 1]) { f.box(s * 38, -26 + i * 6.4, 5.5, 3.6, base, base + .7, 0, eq); f.box(-30 + i * 7.5, s * 31 + (s > 0 ? -1 : 0), 5, 4, base, base + (i % 3 ? .6 : 1.8), 0, eq); }
-  // kirish soyaboni
-  f.box(0, 49, 26, 13, 4.7, 5.4, 0, { style: 0, seed: 2, lit: 0, win: [0, 0], wall: [.5, .36, .24], glow: [1, .6, .3] });
-  L.ledge([[-13, 42.5], [-13, 55.5], [13, 55.5], [13, 42.5]], 4.8, .22, .06, [1.6, 1.0, .5], false);
-  for (const x of [-11.5, 11.5]) for (const z of [45, 54]) f.box(x, z, .5, .5, 0, 4.7, 0, { lit: 0, win: [0, 0], wall: [.6, .45, .3], glow: [.7, .45, .25] });
-  for (let i = -5; i <= 5; i++) for (const z of [46, 50, 54]) warm.push([i * 2.2, 4.62, z, 1, .8, .5, .5]);
   const m = f.mesh(mat), l = L.mesh(); g.add(m, l);
   // --- yozuv ---
   const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 320; const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '250px Marcellus, Georgia, serif'; c.fillText(BRAND.name, 512, 165, 1000);

@@ -4,11 +4,12 @@ export const SKY_GLSL = /* glsl */`
 float hash1(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 vec3 skyBase(vec3 d){
   float y=max(d.y,0.);
-  vec3 c=mix(vec3(.072,.100,.290),vec3(.036,.055,.200),smoothstep(0.,.30,y));
-  c=mix(c,vec3(.012,.020,.085),smoothstep(.25,.95,y));
+  vec3 c=mix(vec3(.140,.190,.450),vec3(.062,.105,.335),smoothstep(0.,.30,y));
+  c=mix(c,vec3(.018,.034,.140),smoothstep(.25,.95,y));
   float az=.5+.5*dot(normalize(d.xz+1e-4),normalize(vec2(-.75,.5)));
-  c+=vec3(.30,.13,.12)*exp(-y*9.)*pow(az,3.)*.55;
-  c+=vec3(.10,.07,.07)*exp(-y*22.);
+  c+=vec3(.62,.26,.16)*exp(-y*8.)*pow(az,3.)*.62;
+  c+=vec3(.20,.10,.14)*exp(-y*5.)*pow(az,1.5)*.35;
+  c+=vec3(.12,.09,.10)*exp(-y*20.);
   return c;
 }
 vec3 fogMix(vec3 c, vec3 wp, vec3 cam){
@@ -25,7 +26,7 @@ export function makeSky(noise) {
     void main(){ vec3 d=normalize(vD); vec3 c=skyBase(d);
       if(d.y>.01){ vec2 p=d.xz/(d.y+.16)*.085; float a=cl(p+uT*.0006); float b=cl(p+vec2(.012,-.008)+uT*.0006);
         float k=smoothstep(.47,.72,a)*smoothstep(.01,.16,d.y); float rim=clamp((a-b)*7.+.5,0.,1.);
-        vec3 cc=mix(vec3(.040,.045,.120),vec3(.165,.130,.270),rim*exp(-d.y*1.4)); c=mix(c,cc,k*.72); 
+        vec3 cc=mix(vec3(.060,.070,.180),vec3(.38,.22,.34),rim*exp(-d.y*1.4)*(.45+.55*(.5+.5*dot(normalize(d.xz+1e-4),normalize(vec2(-.75,.5)))))); c=mix(c,cc,k*.72); 
         vec2 g=floor(d.xz/(d.y+.5)*260.); float s=step(.9985,hash1(g)); c+=s*(1.-k)*smoothstep(.25,.7,d.y)*.35*hash1(g+3.); }
       gl_FragColor=vec4(c,1.); }`,
   });

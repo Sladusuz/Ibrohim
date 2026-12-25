@@ -1,0 +1,40 @@
+[
+ {
+  "id": "liv-teddy",
+  "title": "Plush toy",
+  "author": "yanix",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/304f877357de42a6a018b1d96fa571af"
+ },
+ {
+  "id": "liv-sconce",
+  "title": "Бра 3222/1W Odeon Light",
+  "author": "fedomo.ru",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/9d82a23d1c884bf68344341b575b110e",
+  "changes": "recoloured: chrome metal, taupe shade"
+ },
+ {
+  "id": "liv-cushion",
+  "title": "Pillow",
+  "author": "Paul Subert",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/76c11a5e35b942c7ab707aa84c5cacc7",
+  "changes": "textures removed"
+ },
+ {
+  "id": "liv-ac",
+  "title": "Air condition Daikin",
+  "author": "maxsbond.work",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/26b0f7c8472741f4b85b889cf3b1d870",
+  "changes": "recoloured gloss black, textures removed"
+ },
+ {
+  "id": "liv-orange",
+  "title": "Orange",
+  "author": "RPSebb",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/d86ab3f2c9934fb79bd82458fcd350a9"
+ }
+]

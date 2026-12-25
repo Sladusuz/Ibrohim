@@ -1,0 +1,109 @@
+[
+ {
+  "id": "ani-dog-shepherd",
+  "title": "Dog rigged",
+  "author": "Nyilonelycompany",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/c421cc55801544d1b40d30478fb9d88f",
+  "changes": "decimated; walk cycle animation added by us"
+ },
+ {
+  "id": "ani-dog-shiba",
+  "title": "Animated Dog, Shiba Inu",
+  "author": "quander",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/9abfce885a834399b2c3ccaed51cd474",
+  "changes": "decimated; some animation clips removed and resampled"
+ },
+ {
+  "id": "ani-dog-jackrussell",
+  "title": "Jack Russell",
+  "author": "FainoDS",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/45f1bbf15b67488fba6bea6822d8a7c3",
+  "changes": "decimated"
+ },
+ {
+  "id": "ani-cat",
+  "title": "cat Walk",
+  "author": "Erina eka syaharani",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/fc6e597a81ce4dc291dcca6a9e6888ba"
+ },
+ {
+  "id": "ani-horse-trot",
+  "title": "Horse Trot",
+  "author": "Amitesh Nandan",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/7e24b8c46d284b519d416035e6445903",
+  "changes": "ground plane removed; decimated; morph animation resampled"
+ },
+ {
+  "id": "ani-pigeon",
+  "title": "pigeon  - 3dModel - Free",
+  "author": "velvel",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/e3ee02557a7d43a59ac030f5292aa2d3",
+  "changes": "skeleton and walk/peck/idle animations added by us"
+ },
+ {
+  "id": "ani-pigeon-rock",
+  "title": "Pigeon 3",
+  "author": "tomkranis",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/4383b3f88d9646c7b2f336266eaad947"
+ },
+ {
+  "id": "ani-sparrow",
+  "title": "sparrow_upload",
+  "author": "faiyaz5yaz",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/144367de23534c28ad2e83fc8abbd9ea",
+  "changes": "unused clip removed, renamed"
+ },
+ {
+  "id": "ani-dove",
+  "title": "Pigeon",
+  "author": "FourthGreen",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/5884a0f5200c44ceaa7d0399bea577f9"
+ },
+ {
+  "id": "ani-seagulls",
+  "title": "Seagulls animated",
+  "author": "vicente betoret ferrero",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/73aed843190a4dfda55f2b65cc0f8d63"
+ },
+ {
+  "id": "ani-duck",
+  "title": "Duck_Walk (Free)",
+  "author": "Nyilonelycompany",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/415584bc3224484fba20a482592e2157",
+  "changes": "decimated"
+ },
+ {
+  "id": "ani-duck-swim",
+  "title": "Duck",
+  "author": "Chaitanya Krishnan",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/278d7637c0da43058ae6bc06b0b99bf2",
+  "changes": "legs cut off at the waterline; decimated"
+ },
+ {
+  "id": "ani-swan-swim",
+  "title": "Малый лебедь | Small swan",
+  "author": "darwinmuseum.ru",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/b856c4f123694de3814645223fa3147a",
+  "changes": "stand and legs cut off at the waterline; decimated"
+ },
+ {
+  "id": "ani-deer",
+  "title": "Deer",
+  "author": "aeonfitzgerald",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/01f33919650c421e91666908db8c421e"
+ }
+]
