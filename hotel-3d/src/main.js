@@ -291,7 +291,7 @@ async function start() {
   $('.bar i').style.width = '96%'; await compile(ext, ext); step(.01, 20); pipe.render(.01);
   if (q.has('test')) {
     const room = entryId() ? await ensure(entryId(), false) : null; if (room) setRoom(room);
-    window.__t = { S, host, play, toCity, orbit, camera, oc, P, look, VIEWS, pose, act, enter, leave, goRoom, goSpot, ensure, setRoom, renderer, setFloor, rooms, get room() { return R; }, get SPOTS() { return Object.fromEntries((R?.spots || []).map((s) => [s.name, [s.pos, s.target]])); },
+    window.__t = { S, ext, host, play, toCity, orbit, camera, oc, P, look, VIEWS, pose, act, enter, leave, goRoom, goSpot, ensure, setRoom, renderer, setFloor, rooms, get room() { return R; }, get SPOTS() { return Object.fromEntries((R?.spots || []).map((s) => [s.name, [s.pos, s.target]])); },
       show: (v) => { showRoom = v; }, applyRoom, ang, draw(t = 24, n = 1) { for (let i = 0; i < n; i++) step(.05, t); renderer.info.reset(); pipe.render(.02); }, step, placeRoom, resize };
     mode('city'); $('#load').remove(); document.head.insertAdjacentHTML('beforeend', '<style>*{transition:none!important}</style>'); return;
   }

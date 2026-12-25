@@ -2,7 +2,7 @@
 // old/orqa chiroqlar, yo'ldagi nur dog'lari va kontakt soyalar.
 import * as THREE from 'three';
 import { PHONE } from '../mobile.js';
-import { inPoly, Track } from './layout.js';
+import { inPoly, Track, signalGroup, isGreen } from './layout.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from '../config.js';
 import { staticParts, models } from './assets.js';
@@ -172,6 +172,14 @@ export function buildTraffic(L) {
       for (let grow = true; grow;) { grow = false; for (const q of rest) { if (q.ow !== first.ow || q.l !== first.l || q.c !== first.c) continue; if (meet(pts[pts.length - 1], q.pts[0])) pts.push(...q.pts.slice(1)); else if (meet(q.pts[q.pts.length - 1], pts[0])) pts = [...q.pts, ...pts.slice(1)]; else continue; rest.delete(q); grow = true; break; } }
       const tr = new Track(pts); chains.push({ ...first, pts, tr, len: tr.length });
     }
+    // svetofor turgan joylar: har trek bo'ylab masofa va navbat guruhi
+    for (const r of chains) {
+      const S = L.data.signals; r.stops = [];
+      for (let k = 0; k < r.pts.length - 1; k++) {
+        const [px, pz] = r.pts[k], rx = r.pts[k + 1][0] - px, rz = r.pts[k + 1][1] - pz, l2 = rx * rx + rz * rz || 1;
+        for (let j = 0; j < S.length; j += 2) { const t = ((S[j] - px) * rx + (S[j + 1] - pz) * rz) / l2; if (t < 0 || t > 1 || Math.hypot(S[j] - px - rx * t, S[j + 1] - pz - rz * t) > 2.5) continue; const at = r.tr.s[k] + t * Math.sqrt(l2); if (!r.stops.some((q) => Math.abs(q.s - at) < 9)) r.stops.push({ s: at, g: signalGroup(rx, rz) }); }
+      }
+    }
     const busy = chains.filter((r) => r.len > 90).map((r) => {
       const o = [0, 0, 0, 0]; let d = 1e9; for (let s = 0; s <= r.len; s += 25) { r.tr.at(s, 0, o); d = Math.min(d, Math.hypot(o[0], o[1])); }
       return { r, d };
@@ -179,7 +187,7 @@ export function buildTraffic(L) {
     let moving = 0;
     const lane = (r, off, dir, gap, v) => {
       const n = Math.min(14, Math.floor(r.len / gap + R() * .7)), ph = R() * r.len;
-      for (let i = 0; i < n && moving < 190; i++, moving++) cars.push({ k: r.c >= 2 && moving % 17 === 5 && byName.bus !== undefined ? byName.bus : rnd(), tr: r.tr, off, dir, wrap: true, s: ph + i * r.len / n + (R() - .5) * r.len / n * .4, v: v * (.94 + (Math.abs(off) % 3) * .03), col: paint(), on: 1 });
+      for (let i = 0; i < n && moving < 190; i++, moving++) cars.push({ k: r.c >= 2 && moving % 17 === 5 && byName.bus !== undefined ? byName.bus : rnd(), tr: r.tr, stops: r.stops, off, dir, wrap: true, s: ph + i * r.len / n + (R() - .5) * r.len / n * .4, v: v * (.94 + (Math.abs(off) % 3) * .03), col: paint(), on: 1 });
     };
     for (const { r, d } of busy) {
       const gap = (r.c >= 3 ? 48 : r.c === 2 ? 70 : 105) * (d < 150 ? .8 : d < 400 ? 1 : 1.6), v = r.c >= 3 ? 12 : r.c === 2 ? 10 : 7.5, w = r.w / r.l;
@@ -201,6 +209,7 @@ export function buildTraffic(L) {
       }
     }
   }
+  for (const c of cars) if (c.tr) Object.assign(c, { vc: c.v, dist: 0, hold: 0, wait: 0, free: 0, by: null });
   // ---------- instansiyalar ----------
   const count = types.map((_, k) => cars.filter((c) => c.k === k).length);
   const merged0 = carMaterial(true), merged1 = carMaterial(false), glassM = glassMaterial();
@@ -264,14 +273,49 @@ export function buildTraffic(L) {
   // ---------- yangilash ----------
   const M = new THREE.Matrix4(), H = new THREE.Matrix4(), o = [0, 0, 0, 0], fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere();
   const info = { tris: 0, shown: 0 };
-  let init = true;
+  let init = true, lastT = null;
+  const driving = cars.filter((c) => c.tr), half = (c) => types[c.k].size.z / 2, o2 = [0, 0, 0, 0];
+  const place = (c) => { if (c.wrap) c.s = ((c.s % c.tr.length) + c.tr.length) % c.tr.length; c.tr.at(c.s, c.off, o2); c.x = o2[0]; c.z = o2[1]; c.ry = Math.atan2(o2[2] * c.dir, o2[3] * c.dir); c.fx = Math.sin(c.ry); c.fz = Math.cos(c.ry); };
+  for (const c of driving) place(c);
+  /** harakat: qizil chiroqda to'xtash va oldindagi mashinaga masofa saqlash */
+  function drive(t, dt) {
+    for (const c of driving) {
+      let k = 1; // tezlik ulushi
+      const len = c.tr.length;
+      for (const q of c.stops) {
+        if (isGreen(q.g, t)) continue;
+        let d = c.dir * (q.s - c.s) - 3.7 - half(c); d = ((d % len) + len * 1.5) % len - len / 2;
+        if (d > -.6 && d < 24 && d >= c.vc * c.vc / 18 - 1) k = Math.min(k, d < .15 ? 0 : Math.sqrt(Math.min(1, d / 14)));
+      }
+      let by = null, gap = 1e9;
+      for (const o of driving) {
+        if (o === c || o.hidden) continue;
+        const dx = o.x - c.x, dz = o.z - c.z; if (Math.abs(dx) > 16 || Math.abs(dz) > 16) continue;
+        const ahead = dx * c.fx + dz * c.fz; if (ahead <= 0) continue;
+        const along = c.fx * o.fx + c.fz * o.fz, cross = Math.abs(c.fx * o.fz - c.fz * o.fx);
+        if (along < -.7 || Math.abs(dx * c.fz - dz * c.fx) > 2 + cross * 1.8) continue; // qarama-qarshi tasma yoki yon tomonda
+        if (c.free > 0 && along < .7) continue;
+        const g = ahead - half(c) - half(o) * along * along - 1.1 * cross - 1.3;
+        if (g < gap) { gap = g; by = o; }
+      }
+      c.by = by;
+      // ikkalasi bir-birini kutib qolsa, bittasi o'tadi
+      if (by && by.by === c && cars.indexOf(c) < cars.indexOf(by) && c.fx * by.fx + c.fz * by.fz < .7) by = null;
+      if (by) k = Math.min(k, gap <= 0 ? 0 : Math.sqrt(Math.min(1, gap / 11)));
+      if (c.hold > 0) { c.hold -= dt; k = 0; c.vc = 0; }
+      const want = c.v * k;
+      c.vc = k === 0 && by ? 0 : c.vc + Math.max(-14 * dt, Math.min(3.5 * dt, want - c.vc));
+      c.wait = by && c.vc < .3 ? c.wait + dt : 0; if (c.wait > 8) { c.free = 3; c.wait = 0; } if (c.free > 0) c.free -= dt;
+      c.s += c.dir * c.vc * dt; c.dist += c.vc * dt; place(c);
+    }
+  }
   function update(t, camera) {
+    const dt = lastT === null ? 0 : Math.max(0, Math.min(.1, t - lastT)); lastT = t; if (dt) drive(t, dt);
     camera.updateMatrixWorld(); pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); fr.setFromProjectionMatrix(pm);
     const fk = Math.tan(camera.fov * Math.PI / 360) / Math.tan(19 * Math.PI / 180);
     const cnt = types.map(() => [0, 0]); let nf = 0, mi = 0; info.tris = 0;
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
-      if (c.tr) { let u = c.s + c.dir * c.v * t; if (c.wrap) u = ((u % c.tr.length) + c.tr.length) % c.tr.length; c.tr.at(u, c.off, o); c.x = o[0]; c.z = o[1]; c.ry = Math.atan2(o[2] * c.dir, o[3] * c.dir); }
       M.makeRotationY(c.ry).setPosition(c.x, 0, c.z);
       if (c.hidden) { shadows.setMatrixAt(i, H.makeScale(0, 0, 0)); c.dirty = true; continue; }
       if (c.tr) {
@@ -286,7 +330,7 @@ export function buildTraffic(L) {
       const d = sph.center.distanceTo(camera.position) * fk;
       if (d > (PHONE ? 110 : 210)) { farM.array.set(M.elements, nf * 16); farT.array.set([...c.col, c.on], nf * 4); if (types[c.k].t === 'taxi') farT.array.set([.9, .55, .02, c.on], nf * 4); nf++; info.tris += 36; continue; }
       const l = d < (PHONE ? 20 : 32) ? 0 : 1, set = sets[c.k][l], n = cnt[c.k][l]++;
-      set.mats.array.set(M.elements, n * 16); set.tint.array.set([...c.col, c.on], n * 4); set.roll.array[n] = c.tr ? (c.v * t / set.radius) % (Math.PI * 2) : 0; info.tris += set.tris;
+      set.mats.array.set(M.elements, n * 16); set.tint.array.set([...c.col, c.on], n * 4); set.roll.array[n] = c.tr ? (c.dist / set.radius) % (Math.PI * 2) : 0; info.tris += set.tris;
     }
     init = false;
     const up = (a, n) => { a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(1, n) * a.itemSize); a.needsUpdate = true; };

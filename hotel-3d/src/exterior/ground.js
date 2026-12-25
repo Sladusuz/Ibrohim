@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SKY_GLSL } from '../sky.js';
 import { uniforms, emiGLSL, patch } from './shared.js';
 import { textures } from './assets.js';
-import { Track, DRIVEWAY, BEDS, signedArea } from './layout.js';
+import { Track, DRIVEWAY, BEDS, signedArea, signalGroup, isGreen } from './layout.js';
 import { SUN } from './lights.js';
 
 const TAU = Math.PI * 2;
@@ -266,25 +266,33 @@ function bridges(L) {
 
 /** OSM dagi svetoforlar (highway=traffic_signals) */
 function signals(L) {
-  const metal = [], red = [], green = [], S = L.data.signals, o = new THREE.Vector2();
-  const post = (x, z, face, lit) => {
+  const metal = [], red = [[], []], green = [[], []], S = L.data.signals, o = new THREE.Vector2();
+  // lamp: qora ko'z + ustidagi yonadigan disk (guruhiga qarab yoqib-o'chiriladi)
+  const lamps = (x, y, z, face, r, g) => {
+    for (let i = 0; i < 3; i++) metal.push(new THREE.CircleGeometry(r, 10).translate(0, 0, .146).rotateY(face).translate(x, y - i * .27, z));
+    for (const [list, i] of [[red, 0], [green, 2]]) list[g].push(new THREE.CircleGeometry(r, 10).translate(0, 0, .15).rotateY(face).translate(x, y - i * .27, z));
+  };
+  const post = (x, z, face, g) => {
     metal.push(new THREE.CylinderGeometry(.07, .09, 3.3, 8).translate(x, 1.65, z), new THREE.BoxGeometry(.28, .9, .28).rotateY(face).translate(x, 3.6, z));
-    for (let i = 0; i < 3; i++) { const y = 3.87 - i * .27; (i === lit ? (lit ? green : red) : metal).push(new THREE.CircleGeometry(.09, 10).translate(0, 0, .146).rotateY(face).translate(x, y, z)); }
+    lamps(x, 3.87, z, face, .09, g);
   };
   for (let i = 0; i < S.length; i += 2) {
     o.set(S[i], S[i + 1]); if (o.length() > 700) continue;
     const n = L.roadNear(o.x, o.y); if (n.li < 0 || n.d > 4) continue;
     const r = L.roads[n.li], side = r.ow ? 1 : (i % 4 ? 1 : -1), off = (r.w / 2 + .7) * side;
     const x = n.px - n.dz * off, z = n.pz + n.dx * off; if (L.roadNear(x, z, n.li).d < .3) continue;
-    const face = Math.atan2(-n.dx * side, -n.dz * side), lit = i % 6 < 3 ? 0 : 2; post(x, z, face, lit);
+    const face = Math.atan2(-n.dx * side, -n.dz * side), grp = signalGroup(n.dx, n.dz); post(x, z, face, grp);
     if (r.c >= 2) { // konsol: ustundan tasmalar ustiga
       const reach = Math.min(7, r.w * (r.ow ? .55 : .35)) + .7, ux = n.dz * side, uz = -n.dx * side, ex = x + ux * reach, ez = z + uz * reach;
       metal.push(new THREE.CylinderGeometry(.075, .095, 2.6, 8).translate(x, 4.6, z), new THREE.CylinderGeometry(.05, .07, reach, 6).rotateZ(Math.PI / 2).rotateY(Math.atan2(-uz, ux)).translate((x + ex) / 2, 5.85, (z + ez) / 2), new THREE.BoxGeometry(.3, .92, .28).rotateY(face).translate(ex, 5.45, ez));
-      for (let k = 0; k < 3; k++) (k === lit ? (lit ? green : red) : metal).push(new THREE.CircleGeometry(.1, 10).translate(0, 0, .146).rotateY(face).translate(ex, 5.72 - k * .27, ez));
+      lamps(ex, 5.72, ez, face, .1, grp);
     }
   }
   const mk = (geos, p, key) => geos.length ? new THREE.Mesh(mergeGeometries(geos.map((q) => (q.index ? q.toNonIndexed() : q)), false), patch(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, ...p }), { key })) : new THREE.Group();
-  return [mk(metal, { color: 0x1a1c20, roughness: .45, metalness: .75 }, 'sigm'), mk(red, { color: 0x300000, emissive: 0xff2010, emissiveIntensity: 2.2 }, 'sigr'), mk(green, { color: 0x002008, emissive: 0x20ff80, emissiveIntensity: 1.8 }, 'sigg')];
+  const rm = [0, 1].map((g) => mk(red[g], { color: 0x300000, emissive: 0xff2010, emissiveIntensity: 2.2 }, 'sigr')), gm = [0, 1].map((g) => mk(green[g], { color: 0x002008, emissive: 0x20ff80, emissiveIntensity: 1.8 }, 'sigg'));
+  const tick = (t) => { for (const g of [0, 1]) { gm[g].visible = isGreen(g, t); rm[g].visible = !gm[g].visible; } };
+  tick(0);
+  return { meshes: [mk(metal, { color: 0x1a1c20, roughness: .45, metalness: .75 }, 'sigm'), ...rm, ...gm], tick };
 }
 
 /** trek bo'ylab profil (chetga siljish, balandlik) tasmasi */
@@ -336,7 +344,8 @@ export function buildGround(L, noise, waterN) {
   const g = new THREE.Group();
   const gm = groundMaterial(noise);
   g.add(paintLayers(L).mesh(gm), ...paintChunks(L, gm));
-  g.add(kerbs(L), ...signals(L), ...bridges(L));
+  const lights = signals(L); g.userData.tick = lights.tick;
+  g.add(kerbs(L), ...lights.meshes, ...bridges(L));
   { const geos = BEDS.map(([x, z, rx, rz]) => sweep(Array.from({ length: 40 }, (_, i) => [x + Math.cos(i / 40 * TAU) * (rx + .06), z + Math.sin(i / 40 * TAU) * (rz + .06)]), [[-.09, 0], [-.09, .15], [-.05, .18], [.07, .18], [.09, 0]], { closed: true, uvScale: 1.1 }));
     g.add(new THREE.Mesh(mergeGeometries(geos, false), patch(new THREE.MeshStandardMaterial({ map: textures.get('granite_c'), color: 0xaaa49a, roughness: .55, side: THREE.DoubleSide }), { key: 'coping' }))); }
   // ---- suv: haqiqiy hovuz va favvora havzalari konturi bo'yicha, tosh hoshiya bilan ----

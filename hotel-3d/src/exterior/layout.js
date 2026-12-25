@@ -53,6 +53,10 @@ export const blocksView = (x, z, extra = 0) => CAMS.some(([p, t, dist, ang]) => 
 /** mehmonxona podiumi: orqa tomoni qisqa (savdo markazi bilan orasida o'tish joyi qolsin) */
 export function podiumXZ(n = 180, s = 1) { const P = []; for (let i = 0; i < n; i++) { const a = i / n * TAU, c = Math.cos(a), q = Math.sin(a), e = 2 / 4.2; const wob = 1 + .035 * Math.sin(a * 3 + 1) + .025 * Math.sin(a * 5); P.push([Math.sign(c) * Math.abs(c) ** e * 56 * wob * s, Math.sign(q) * Math.abs(q) ** e * (q < 0 ? 30 : 44) * wob * s]); } return P.reverse(); }
 
+/** svetofor navbati (bitta umumiy sikl, 20 s): 0-guruh 0..8 s, 1-guruh 10..18 s yashil */
+export const signalGroup = (dx, dz) => (Math.abs(dz) > Math.abs(dx) ? 1 : 0);
+export const isGreen = (group, t) => { const p = ((t % 20) + 20) % 20; return group ? p >= 10 && p < 18 : p < 8; };
+
 /** yo'l bo'ylab yoy uzunligi parametrizatsiyasi */
 export class Track {
   constructor(pts, closed = false) {

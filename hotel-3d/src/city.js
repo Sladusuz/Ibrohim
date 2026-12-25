@@ -175,7 +175,7 @@ export async function buildCity({ noise, waterN, renderer }) {
       }
       case 'planetarium': solid(pts, b.holes, y0, h, o(4, [.5, .5, .55], { win: [0, 0] })); dome(b.c, Math.sqrt(area / Math.PI) * .82, h, [.12, .2, .34]); glow.ledge(pts, h + .1, .2, .12, [.4, .7, 1.2], true); break;
       case 'mosque': solid(pts, b.holes, y0, h, o(4, [.62, .48, .32], { win: [0, 0] })); if (area > 120) dome(b.c, Math.sqrt(area / Math.PI) * .55, h, [.05, .2, .26]); break;
-      case 'roof': fx.prism(pts, Math.max(2.6, h - .35), h, { ...dark, wall: [.26, .27, .3] }); if (d < 420) for (let i = 0; i < pts.length; i += Math.max(1, pts.length >> 2)) fx.box(pts[i][0] * .96 + b.c[0] * .04, pts[i][1] * .96 + b.c[1] * .04, .24, .24, 0, h - .3, 0, { ...dark, wall: [.2, .2, .22] }); break;
+      case 'roof': if (pts.some((p) => L.roadNear(p[0] * .8 + b.c[0] * .2, p[1] * .8 + b.c[1] * .2).d < 1) || L.roadNear(...b.c).d < 1) break; fx.prism(pts, Math.max(2.6, h - .35), h, { ...dark, wall: [.26, .27, .3] }); if (d < 420) for (let i = 0; i < pts.length; i += Math.max(1, pts.length >> 2)) fx.box(pts[i][0] * .96 + b.c[0] * .04, pts[i][1] * .96 + b.c[1] * .04, .24, .24, 0, h - .3, 0, { ...dark, wall: [.2, .2, .22] }); break;
       case 'small': solid(pts, b.holes, y0, h, o(0, pick(WARM, s), { lit: .3, cell: [2.6, h], win: [s % 3 ? .5 : 0, .5] })); if (!(h < 9 && !b.holes.length && pitched(pts, h, s)) && d < 300) parapet(pts, h, [.2, .2, .23], .25); break;
       case 'civic': solid(pts, b.holes, y0, h, o(0, pick([[.58, .5, .38], [.5, .5, .52], [.55, .42, .28]], s), { lit: .14, cell: [3.3, 3.9], win: [.46, .68] })); if (d < 700) { parapet(pts, h, [.32, .29, .25], .9); roofKit(pts, h, 5); } break;
       case 'glass': {
@@ -248,7 +248,7 @@ export async function buildCity({ noise, waterN, renderer }) {
   return {
     group: g, lamps, facade: fm, parts: { veg, cars, animals, people, props, layout: L },
     update(t, dt, camera) {
-      uniforms.uT.value = t; fm.uniforms.uT.value = t; upd.forEach((f) => f(t));
+      uniforms.uT.value = t; fm.uniforms.uT.value = t; upd.forEach((f) => f(t)); ground?.userData.tick?.(t);
       const d = last === null ? 0 : Math.min(.1, Math.max(0, dt || 0)); last = t;
       if (!camera) return;
       renderer.getDrawingBufferSize(size); if (cars) cars.uH.value = size.y;

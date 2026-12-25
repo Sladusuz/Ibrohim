@@ -57,7 +57,7 @@ function disposeFleet(game) {
 /** yo'ldagi mashinalar o'yinchi yoki uning mashinasi oldida to'xtab turadi (ustidan o'tib ketmaydi) */
 function yieldTraffic(game, t, extra) {
   if (!fleet) return;
-  const dt = clamp(t - (fleet.t ?? t), 0, .1); fleet.t = t;
+  fleet.t = t;
   const cars = game.host.city.parts.cars.cars, stop = [...fleet.list, ...(extra ? [extra] : [])];
   for (let i = 0; i < stop.length; i++) { // to'xtaganlar ro'yxatga qo'shiladi: orqasidagilar navbatda turadi
     const o = stop[i];
@@ -65,7 +65,7 @@ function yieldTraffic(game, t, extra) {
       if (!c.tr || c.hidden || c === o || c.held === fleet.t) continue;
       const dx = o.x - c.x, dz = o.z - c.z; if (Math.abs(dx) > 9 || Math.abs(dz) > 9) continue;
       const fx = Math.sin(c.ry), fz = Math.cos(c.ry), ahead = dx * fx + dz * fz;
-      if (ahead > 1 && ahead < 8.5 && Math.abs(dx * fz - dz * fx) < 2.1) { c.s -= c.dir * c.v * dt; c.held = fleet.t; stop.push(c); }
+      if (ahead > 1 && ahead < 8.5 && Math.abs(dx * fz - dz * fx) < 2.1) { c.hold = .15; c.held = fleet.t; stop.push(c); }
     }
   }
 }
