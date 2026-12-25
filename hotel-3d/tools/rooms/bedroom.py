@@ -92,7 +92,7 @@ def walnut_image():
     v = .40 * g1 + .28 * g2 + .55 * band + .26 * streak + .20 * mott
     v = (v - v.mean()) / v.std() * .88
     stops = [-2.6, -1.4, -.4, .5, 1.4, 2.6]
-    cols = np.array([[60, 42, 35], [82, 57, 45], [111, 78, 61], [135, 97, 76], [161, 120, 94], [188, 146, 115]], np.float32)
+    cols = np.array([[54, 37, 32], [75, 52, 42], [103, 71, 57], [126, 89, 71], [152, 112, 89], [180, 139, 111]], np.float32)
     return np.stack([np.interp(v, stops, cols[:, i]) for i in range(3)], 2).astype('u1')
 
 
@@ -155,9 +155,9 @@ def painting_image(seed=5):
 
 
 # ---------------------------------------------------------------- materials
-walnut = L.image('walnut', walnut_image(), tile=(1.15, 2.5), rough=.23, coat=.3)
+walnut = L.image('walnut', walnut_image(), tile=(1.5, 3.1), rough=.23, coat=.3)
 walnut_edge = L.plain('walnut_edge', '#a87d5e', rough=.28)
-floor = L.pbr('floor', 'cgbc_herringbone_parquet_flooring_005', tile=1.35, color='#8a6e60', contrast=1.7, rough=.3, normal=.8)
+floor = L.pbr('floor', 'cgbc_herringbone_parquet_flooring_005', tile=1.35, color='#7d6458', contrast=1.85, rough=.3, normal=.8)
 paint = L.plain('paint', '#c6c6c1', rough=.82)
 niche = L.plain('niche', '#c0c1bf', rough=.62)
 ceil = L.plain('ceiling', '#e4e2de', rough=.9)
@@ -175,9 +175,9 @@ silver = L.plain('silver', (.78, .78, .76), rough=.25, metal=1)
 stone = L.pbr('black_stone', 'st_marble_038', tile=(1.2, 2.2), rough=.14, normal=.2)
 leather = L.pbr('leather', 'acg_leather_037', tile=.55, color='#ccc9bd', rough=.42, normal=.55)
 leather_seam = L.plain('leather_seam', '#aaa293', rough=.5)
-cover = L.image('cover', melange_image('#67696d', 1), tile=.55, rough=.93, normal_img=normal_of('acg_fabric_030'), normal=1.3)
+cover = L.image('cover', melange_image('#66686c', 1, .8), tile=.55, rough=.93, normal_img=normal_of('acg_fabric_030'), normal=1.3)
 cover_seam = L.plain('cover_seam', '#57595d', rough=.95)
-pil_g = L.image('pillow_grey', melange_image('#57534f', 2, 1.25), tile=.45, rough=.93, normal_img=normal_of('acg_fabric_030'), normal=1.2)
+pil_g = L.image('pillow_grey', melange_image('#555559', 2, .9), tile=.45, rough=.93, normal_img=normal_of('acg_fabric_030'), normal=1.2)
 pil_w = L.pbr('pillow_linen', 'acg_fabric_036', tile=.42, color='#d4d2cc', rough=.92, normal=1.3)
 rug = L.pbr('rug', 'acg_carpet_012', tile=.7, color='#f6f2e8', contrast=.3, rough=.97, normal=1.6)
 curt = L.pbr('curtain', 'acg_fabric_036', tile=.5, color='#6e5a54', rough=.9, normal=1.0)
@@ -394,7 +394,7 @@ def headboard():
         for s in seams:
             t = abs(z - s)
             if t < .035:
-                d += .011 * (1 - t / .035) ** 2.2
+                d += .0075 * (1 - t / .035) ** 2.2
         for i, (x, y) in enumerate(prof):
             front = x > .03
             x2 = x - d * (1 if front else 0) * min(1, (x - .03) / .06)
@@ -409,7 +409,7 @@ def headboard():
     faces.append(tuple((len(zs) - 1) * n + i for i in range(n)))
     mesh(verts, faces, leather, angle=50, name='headboard')
     for z in seams:                                                     # stitched seam in each groove
-        tube([(prof[i][0] - .0105, prof[i][1] - (.009 if prof[i][1] > .9 else 0), z) for i in range(3, 18)], .0022, leather_seam, group='vertex')
+        tube([(prof[i][0] - .0072, prof[i][1] - (.009 if prof[i][1] > .9 else 0), z) for i in range(3, 18)], .0022, leather_seam, group='vertex')
     tube([(.1525, .93, z0 + .045), (.1525, .93, 1.29 - .03)], .0017, leather_seam, group='vertex')
     tube([(.1525, .93, 1.29 + .03), (.1525, .93, 1.87 - .03)], .0017, leather_seam, group='vertex')
     tube([(.1525, .93, 1.87 + .03), (.1525, .93, z1 - .045)], .0017, leather_seam, group='vertex')
@@ -693,7 +693,7 @@ for i, (x0, x1) in enumerate(BAYS):
     for y in SHELVES:
         uvoff(bx(x0, x1, y - .026, y, WZ, -.078, walnut, .0015))
         bx(x0 + .004, x1 - .004, y - .0265, y - .0255, -.135, -.11, L.plain('led_alu', '#8d8a85', rough=.35, metal=1), 0, group='probe')
-        L.led(P(x0 + .012, y - .029, -.122), P(x1 - .012, y - .029, -.122), aim=(0, .55, -1), power=8, col='3000K', width=.02, strength=20)
+        L.led(P(x0 + .012, y - .029, -.122), P(x1 - .012, y - .029, -.122), aim=(0, .55, -1), power=6.5, col='3000K', width=.02, strength=20)
     L.led(P(x0 + .012, 2.706, -.122), P(x1 - .012, 2.706, -.122), aim=(0, .55, -1), power=5, col='3000K', width=.02, strength=14)
     # soft vertical glow strips at the sides of each bay
     for x, s in ((x0 + .006, 1), (x1 - .006, -1)):
@@ -804,7 +804,7 @@ storage_box(1.55, .058, -.32, .42, .3, .4, L.plain('box_dk', '#2c2520', rough=.5
 towel_stack((1.55, .425, -.31), (.38, .36, .065), folded[0], n=2)
 
 # sliding doors: smoked glass in thin black frames
-smoke = L.glass('ward_glass', '#d4ccc5', opacity=.045, rough=.015)
+smoke = L.glass('ward_glass', '#cbc2ba', opacity=.05, rough=.015)
 for i, (x0, x1, z) in enumerate(((.06, .668, -.012), (.652, 1.268, -.038), (1.252, 1.87, -.012))):
     y0, y1 = .056, 2.71
     for a, b in ((x0, x0 + .022), (x1 - .022, x1)):
@@ -951,6 +951,10 @@ L.hotspot('lamp', P(CHC[0], CHY, CHC[1]), (.75, .75, .6))
 L.cam_shift = {'Foto': -.012}
 s40, c40 = math.sin(math.radians(40.6)), math.cos(math.radians(40.6))
 L.camera('Foto', P(2.37, 1.32, 3.58), P(2.37 - 2 * s40, 1.32, 3.58 - 2 * c40), lens=18.1)
+L.camera('D_shelf', P(.95, 1.25, 3.55), P(-.2, 1.05, 3.12), lens=32)
+L.camera('D_bed', P(1.75, 1.45, 2.95), P(.35, .65, 1.65), lens=28)
+L.camera('D_ward', P(1.75, 1.45, 1.55), P(.85, 1.2, -.3), lens=24)
+L.camera('D_door', P(2.7, 1.3, .9), P(2.45, 1.0, -1.6), lens=24)
 L.spot('Umumiy', P(2.40, 1.38, 3.62), P(2.40 - 2 * s40, 1.30, 3.62 - 2 * c40))
 L.spot('Karavot', P(2.72, 1.55, .62), P(.35, .70, 2.35))
 L.spot('Shkaf', P(2.62, 1.45, 2.05), P(.55, 1.22, -.35))

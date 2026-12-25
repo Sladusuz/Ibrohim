@@ -1,0 +1,74 @@
+[
+ {
+  "id": "ppl-man-suit",
+  "title": "Business Man - Low Polygon game character",
+  "author": "manoeldarochadeoliveira",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/b6f6740f883b4749abac47af0045a9dd",
+  "changes": "unused animation clips removed and resampled; texture resized"
+ },
+ {
+  "id": "ppl-man-casual",
+  "title": "Casual Male - Architectural and Mobile Games",
+  "author": "manoeldarochadeoliveira",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/caac59c9b30c4c428a3116d3f7ec8748",
+  "changes": "unused animation clips removed and resampled; texture resized"
+ },
+ {
+  "id": "ppl-girl",
+  "title": "Low Poly Girl",
+  "author": "manoeldarochadeoliveira",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/4cb87c1d3c3c4b9ea3b4c61ab407500a",
+  "changes": "unused animation clips removed and resampled; texture resized"
+ },
+ {
+  "id": "ppl-woman-stand",
+  "title": "Woman Standing Idle_Kinstyuri",
+  "author": "yuriannoue",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/9aa5d0921ccb41fea29ec426e3b53610",
+  "changes": "animation resampled; texture resized"
+ },
+ {
+  "id": "ppl-woman-text",
+  "title": "Woman Texting While Standing_Kinstyuri",
+  "author": "yuriannoue",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/fdf8db5d119540b28613988dd9fe4486",
+  "changes": "animation resampled; texture resized"
+ },
+ {
+  "id": "ppl-woman-sit",
+  "title": "Woman Sitting Talking_Kinstyuri",
+  "author": "yuriannoue",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/9651e9fa81724d06b2d5c8527755715a",
+  "changes": "animation resampled; texture resized"
+ },
+ {
+  "id": "ppl-man-case",
+  "title": "Man Standing W Briefcase Idle_Kinstyuri",
+  "author": "yuriannoue",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/2bea7dce1a944ec0ae4aaa29f294caaa",
+  "changes": "animation resampled; texture resized"
+ },
+ {
+  "id": "ppl-man-walk",
+  "title": "FATHER Walking From Mixamo",
+  "author": "lukuta",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/560dfa0f02e44e9a84c487579a7c076c",
+  "changes": "animation resampled; texture resized"
+ },
+ {
+  "id": "ppl-doorman",
+  "title": "Yuri Standing Idle",
+  "author": "yuriannoue",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/8ea23673d5314509960f8967a45ea761",
+  "changes": "animation resampled; texture resized"
+ }
+]

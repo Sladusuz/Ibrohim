@@ -1100,7 +1100,7 @@ for X, r, hh in ((-1.55, .07, .34), (-1.34, .055, .22)):
     L.lathe(P(X, ZB - .24, .655), [(0, 0), (r * .6, 0), (r, hh * .25), (r * .85, hh * .7), (r * .35, hh * .9), (r * .45, hh), (r * .36, hh), (r * .25, hh * .9), (0, hh * .85)],
             L.plain('vase2', '#3c3a37', rough=.1), seg=40, group='vertex')
 L.prop('kit-plant', P(.48, .76, 0), yaw=yaw_of(-.5, -.8), group='vertex')
-solid(.1, XR, .4, ZB)
+solid(.22, XR, .56, ZB)
 
 # doors to the other rooms (behind the camera)
 door_white = L.plain('door_ivory', '#e2dac8', rough=.3)
@@ -1151,6 +1151,8 @@ L.spot('TV devori', P(-1.55, -1.30, 1.40), P(-4.3, -2.25, 1.0))
 L.spot('Oshxona ichi', P(-5.0, -3.3, 1.60), P(-6.15, -6.1, 1.05))
 L.spot('Qandil', P(-.35, -1.75, 1.35), P(-2.35, -4.6, 1.95))
 L.camera('Ref', P(0, 0, 1.42), P(FWD[0] * 10, FWD[1] * 10, 1.42 - .32), lens=30.5)
+L.camera('Back', P(-3.6, -3.4, 1.55), P(.2, -.2, .9))
+L.camera('Back2', P(.1, -3.9 + 3.0, 1.55), P(-2.6, 1.2, .9))
 L.probe(P(-2.3, -3.9, 1.45), (XC - XR, -6.9 - ZW, 0), (XC + 4.3, ZB - ZW, H))
 L.probe(P(-5.35, -4.2, 1.5), (XC + 4.35, -6.45 - ZW, 0), (XC - XB, -2.5 - ZW, H))
 if os.environ.get('TRIS'):

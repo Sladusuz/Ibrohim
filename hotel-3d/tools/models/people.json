@@ -1,0 +1,11 @@
+[
+ {"id":"ppl-man-suit","uid":"b6f6740f883b4749abac47af0045a9dd","hook":"animals_rig","anim":true,"height":1.8,"tex":512,"tris":8000,"step":2,"keep_clips":"Rig\\|(idle|walk|sitting_idle|cycle_talking)$","rename":{"cycle_talking":"talk","sitting_idle":"sit","idle":"idle","walk":"walk"},"changes":"unused animation clips removed and resampled; texture resized"},
+ {"id":"ppl-man-casual","uid":"caac59c9b30c4c428a3116d3f7ec8748","hook":"animals_rig","anim":true,"height":1.77,"tex":512,"tris":8000,"step":2,"keep_clips":"Rig\\|(man_idle|man_walk_in_place|man_sit_idle)$","rename":{"man_walk_in_place":"walk","man_sit_idle":"sit","man_idle":"idle"},"changes":"unused animation clips removed and resampled; texture resized"},
+ {"id":"ppl-girl","uid":"4cb87c1d3c3c4b9ea3b4c61ab407500a","hook":"animals_rig","anim":true,"height":1.68,"tex":512,"tris":8000,"step":2,"keep_clips":"^(idle|walk|sit_idle|cycle_talking)$","rename":{"cycle_talking":"talk","sit_idle":"sit"},"changes":"unused animation clips removed and resampled; texture resized"},
+ {"id":"ppl-woman-stand","uid":"9aa5d0921ccb41fea29ec426e3b53610","hook":"animals_rig","anim":true,"height":1.69,"tex":512,"tris":10000,"step":3,"rename":{"mixamo":"idle"},"changes":"animation resampled; texture resized"},
+ {"id":"ppl-woman-text","uid":"fdf8db5d119540b28613988dd9fe4486","hook":"animals_rig","anim":true,"height":1.7,"tex":512,"tris":10000,"step":3,"rename":{"mixamo":"idle"},"changes":"animation resampled; texture resized"},
+ {"id":"ppl-woman-sit","uid":"9651e9fa81724d06b2d5c8527755715a","hook":"animals_rig","anim":true,"height":1.36,"tex":512,"tris":10000,"step":3,"rename":{"mixamo":"sit"},"changes":"animation resampled; texture resized"},
+ {"id":"ppl-man-case","uid":"2bea7dce1a944ec0ae4aaa29f294caaa","hook":"animals_rig","anim":true,"height":1.8,"tex":512,"tris":10000,"step":4,"rename":{"mixamo":"idle"},"changes":"animation resampled; texture resized"},
+ {"id":"ppl-man-walk","uid":"560dfa0f02e44e9a84c487579a7c076c","hook":"animals_rig","anim":true,"height":1.79,"tex":512,"tris":9000,"step":2,"rename":{"mixamo":"walk"},"changes":"animation resampled; texture resized"},
+ {"id":"ppl-doorman","uid":"8ea23673d5314509960f8967a45ea761","hook":"animals_rig","anim":true,"height":1.84,"tex":512,"tris":9000,"step":3,"rename":{"mixamo":"idle"},"changes":"animation resampled; texture resized"}
+]
