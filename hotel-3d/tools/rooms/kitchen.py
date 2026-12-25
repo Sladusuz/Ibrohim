@@ -159,13 +159,13 @@ def panel_image(kind):
         d.line([883, 62, 883, 96], fill=(60, 60, 64), width=5)
         for k in range(9):
             d.rounded_rectangle([300 + k * 48, 140, 336 + k * 48, 156], 5, fill=(120, 121, 124))
-        d.text((44, 50), 'SAMO AUDIO', font=font(28, True), fill=(40, 40, 44))
+        d.text((44, 50), 'IBROHIM AUDIO', font=font(28, True), fill=(40, 40, 44))
         d.ellipse([60, 120, 100, 160], fill=(150, 151, 154), outline=(70, 70, 74), width=3)
     else:
         d.rectangle([250, 30, 620, 46], fill=(40, 42, 44))
         d.rectangle([660, 34, 790, 78], fill=(16, 18, 20))
         d.text((678, 40), '01:24', font=font(28, True), fill=(110, 200, 240))
-        d.text((44, 36), 'SAMO  DVD', font=font(26, True), fill=(40, 40, 44))
+        d.text((44, 36), 'IBROHIM  DVD', font=font(26, True), fill=(40, 40, 44))
         for k in range(4):
             d.ellipse([830 + k * 42, 44, 858 + k * 42, 72], fill=(150, 151, 154), outline=(70, 70, 74), width=3)
     return np.asarray(im)
@@ -508,7 +508,7 @@ bar = L.metal('tv_bar', '#b9babd', .3)
 pts = [(TX + .078 + .022 * math.sin(math.pi * i / 16), TZ0 + (TZ1 - TZ0) * i / 16, 1.19 - .008 * math.sin(math.pi * i / 16)) for i in range(17)]
 L.tube([P(*p) for p in pts], .021, bar, 12, group='probe', smooth_path=False)
 logo = Image.new('RGB', (256, 64), (185, 186, 189))
-ImageDraw.Draw(logo).text((62, 8), 'SAMO', font=font(40, True), fill=(60, 60, 66))
+ImageDraw.Draw(logo).text((18, 8), 'IBROHIM', font=font(40, True), fill=(60, 60, 66))
 L.art(P(TX + .0862, tzc, 1.2315), NV(1, 0), .11, .0275, L.image('tv_logo', logo, rough=.3, metal=.5), frame=bar, frame_w=.001, depth=.001, group='probe')
 
 # ---------------------------------------------------------------- floating shelves + decor

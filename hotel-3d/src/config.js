@@ -1,5 +1,5 @@
 // Brendni shu yerdan o'zgartiring: logotip, minora tepasidagi yozuv va TV ekrani shundan olinadi.
-export const BRAND = { name: 'Samo', sub: 'TASHKENT CITY', title: 'Samo Hotel — Tashkent City' };
+export const BRAND = { name: 'Ibrohim', sub: 'TASHKENT CITY', title: 'Ibrohim Hotel — Tashkent City' };
 export const TOWER = { floors: 22, floorH: 3.6, base: 11, w: 46, d: 32, r: 7 };
 export const FIRST_FLOOR = 2;
 export const START_FLOOR = 15;

@@ -1,4 +1,4 @@
-# Samo Hotel — interaktiv 3D mehmonxona
+# Ibrohim Hotel — interaktiv 3D mehmonxona
 
 Three.js'da tungi shahar, qavat tanlash va ichida yurish mumkin bo'lgan mehmonxona xonalari.
 
@@ -21,7 +21,7 @@ npm run build    # tayyor sayt: dist/
 ## Joylash
 Oddiy statik sayt: `npm run build`, keyin `dist/` istalgan hostingga qo'yiladi (Vercel: framework "Vite").
 
-"Samo" o'ylab topilgan nom, haqiqiy mehmonxona brendi emas.
+"Ibrohim" — sayt egasi tanlagan nom, haqiqiy mehmonxona brendi emas.
 
 ## O'zgartirish
 - Nom va yozuvlar: `src/config.js` → `BRAND` (logotip, minora yozuvi va TV ekrani birga o'zgaradi).
