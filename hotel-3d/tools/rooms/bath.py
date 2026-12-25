@@ -164,11 +164,60 @@ L.area_light((-1.6, 3.2, H - .02), (0, 0, -1), .35, .35, 30, '4000K')
 # ---------------------------------------------------------------- back wall: door, towel rail, art
 L.door_leaf((1.02, D), (0, -1), width=.92, height=2.12, mat=L.plain('door_white', '#e8e4dc', rough=.32), handle=brass, hinge='right')
 L.door('bedroom', (1.02, D), (0, -1), width=.92, height=2.12)
-L.prop('towel-rail', (-.28, D - .055, .78), yaw=0, group='vertex', material={'.*': towel})
+# towel rail on the right wall, between the vanity and the door wall
+ry = 3.38
+L.prop('towel-rail', (X - .055, ry, .78), yaw=-90, group='vertex', material={'.*': towel})
 rail = L.plain('rail_hold', '#b08a4a', rough=.3, metal=1)
-for x in (-.62, .06):
-    L.box((x, D - .03, 1.405), (.045, .06, .045), rail, .006, group='probe')
-L.rod((-.62, D - .06, 1.405), (.06, D - .06, 1.405), .012, rail, group='probe')
+for y in (ry - .34, ry + .34):
+    L.box((X - .03, y, 1.405), (.06, .045, .045), rail, .006, group='probe')
+L.rod((X - .06, ry - .34, 1.405), (X - .06, ry + .34, 1.405), .012, rail, group='probe')
+
+# ---------------------------------------------------------------- wall-hung toilet (back wall, between shower and door)
+wx = -.28                       # centre line
+wy = D - .14                    # face of the cistern casing
+L.box((wx, D - .07, .575), (.92, .14, 1.15), beige, .003, group='furn')
+L.box((wx, D - .075, 1.165), (.94, .155, .03), black, .004, group='furn')
+
+
+def dshape(w, d, n=40, back=.10):
+    """Plan outline: straight sides from the wall, half-ellipse nose. (x, y) with y toward the room = smaller y."""
+    pts = [(wx - w / 2, wy)]
+    for i in range(n + 1):
+        a = math.pi * i / n
+        pts.append((wx - math.cos(a) * w / 2, wy - back - math.sin(a) * (d - back)))
+    pts.append((wx + w / 2, wy))
+    return pts
+
+
+rings = [(.135, .20, .25), (.15, .25, .33), (.19, .30, .42), (.25, .335, .49), (.31, .355, .525), (.37, .362, .54), (.398, .362, .54), (.405, .35, .528)]
+V, F = [], []
+for z, w, d in rings:
+    V += [(x, y, z) for x, y in dshape(w, d)]
+m = len(dshape(.3, .5))
+for k in range(len(rings) - 1):
+    for i in range(m):
+        j = (i + 1) % m
+        F.append((k * m + i, k * m + j, (k + 1) * m + j, (k + 1) * m + i))
+F.append(tuple(range(m))[::-1])
+F.append(tuple(range((len(rings) - 1) * m, len(rings) * m)))
+L.mesh(V, F, ceramic, group='vertex', smooth=True, name='wc_bowl', recalc=True, angle=50)
+L.prism(dshape(.356, .535), .408, .425, ceramic, bevel=.005, group='probe', name='wc_seat')
+L.prism(dshape(.35, .528), .428, .448, ceramic, bevel=.008, group='probe', name='wc_lid')
+for x in (wx - .075, wx + .075):
+    L.cylinder((x, wy - .025, .455), .011, .016, brass, group='probe')
+# flush plate
+L.box((wx, wy - .006, .93), (.25, .012, .165), brass, .006, group='probe')
+for x in (wx - .055, wx + .055):
+    L.cylinder((x, wy - .0135, .93), .036, .004, L.metal('brass_dark', 'brass', .42), group='probe', rot=(90, 0, 0))
+# paper holder and brush
+px = wx + .34
+L.rod((px - .075, wy - .002, .70), (px - .075, wy - .075, .70), .008, brass, group='probe')
+L.rod((px - .075, wy - .075, .70), (px + .06, wy - .075, .70), .008, brass, group='probe')
+L.cylinder((px, wy - .075, .70), .052, .10, L.plain('paper', '#f6f4ef', rough=.95), group='vertex', rot=(0, 90, 0))
+L.lathe((wx - .36, wy - .09, 0), [(0, 0), (.055, 0), (.06, .02), (.052, .30), (.045, .31), (0, .31)], ceramic, seg=40, group='vertex')
+L.cylinder((wx - .36, wy - .09, .315), .048, .012, brass, group='probe')
+L.rod((wx - .36, wy - .09, .32), (wx - .36, wy - .09, .43), .008, brass, group='probe')
+L.solid(wx - .46, D - .72, wx + .46, D)
 
 # plant by the window, pebble tray
 L.prop('monstera', (1.68, .42, 0), yaw=-25, group='vertex')
@@ -182,5 +231,6 @@ L.spot('Hammom', (.95, 3.45, 1.58), (-.62, .9, .88))
 L.spot('Vanna', (.55, 2.25, 1.42), (-1.05, .45, .72))
 L.spot('Lavabo', (-.55, 2.75, 1.52), (2.2, 1.55, 1.08))
 L.spot('Dush', (.75, 1.55, 1.52), (-1.9, 3.25, 1.05))
+L.spot('Unitaz', (.62, 2.02, 1.52), (-.26, 3.55, .66))
 L.probe((-.15, 1.85, 1.45))
 L.finish()
