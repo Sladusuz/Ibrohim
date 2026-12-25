@@ -38,3 +38,5 @@
 [data-mode=game] #roomload{z-index:7}
 @media (orientation:landscape){.g-objective{top:calc(12px + env(safe-area-inset-top));max-width:calc(100% - 300px)}.g-held{top:calc(64px + env(safe-area-inset-top))}[data-mode=game] #toast{top:calc(64px + env(safe-area-inset-top))}.g-stick{width:108px;height:108px}}
 @media (hover:hover) and (pointer:fine){.g-stick{opacity:.55}}
+.g-round.g-emote{width:56px;height:56px;font-size:26px;pointer-events:auto}
+.g-row .g-emote{order:-1}

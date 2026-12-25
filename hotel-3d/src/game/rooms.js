@@ -425,7 +425,7 @@ export default function createRoom(game) {
       for (const d of doors) swing(d, 0);
       taps = (TAPS[room.id] || []).map((t) => { const w = water(t); props.add(w.root); if (w.tub) props.add(w.tub); return w; });
       seats = SEATS[room.id] || [];
-      routines = createRoutines({ game, props, audio, origin: O, standUp, closeDoors: () => { for (const d of doors) if (d.want) toggleDoor(d, false); } });
+      routines = createRoutines({ game, props, audio, origin: O, envMap: room.envMap, standUp, closeDoors: () => { for (const d of doors) if (d.want) toggleDoor(d, false); } });
 
       const w = room.meta.walk;
       world = new RoomWorld(grid, O);
@@ -509,7 +509,7 @@ export default function createRoom(game) {
       updateView();
       // yelka osha kamera devor ortiga o'tib ketmasin
       const cam = this.camera;
-      cam.pivot = routines.sleeping ? .5 : sit ? 1.32 : 1.72; cam.eye = sit ? 1.16 : 1.62; cam.dist = sit ? 1.7 : 1.9;
+      cam.pivot = routines.sleeping ? .8 : sit ? 1.32 : 1.72; cam.eye = sit ? 1.16 : 1.62; cam.dist = sit ? 1.7 : 1.9;
       let shoulder = sit ? 0 : .32;
       if (shoulder) {
         const y = 1.6, x = P.x - O.x, z = P.z - O.z, h = grid.cast(x, y, z, x - Math.cos(rig.yaw) * .46, y, z + Math.sin(rig.yaw) * .46, true);

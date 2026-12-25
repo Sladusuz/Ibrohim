@@ -1,5 +1,6 @@
 // O'yin menejeri: rejimlar ('street','drive','lobby','lift','room'; 'city' - main.js dagi orbit ko'rinish),
 // holat (localStorage), qahramon va uchinchi shaxs kamerasi, umumiy boshqaruv/HUD/tovush. Interfeyslar: ./README.md
+import { createEmotes, EMOTES } from './emotes.js';
 import * as THREE from 'three';
 import './game.css';
 import { createUI } from './ui.js';
@@ -49,6 +50,8 @@ export function createGame(host) {
     if (e.repeat) return false;
     if (e.code === 'KeyE') { ui.run(0); return true; }
     if (e.code === 'KeyV') { toggleView(); return true; }
+    if (e.code === 'KeyG') { if (!e.repeat) emoteMenu(); return true; }
+    if (e.code === 'Space' && !area?.ownsPlayer) { if (!e.repeat) emote('jump'); return true; }
     if (e.code === 'KeyM') { toggleMute(); return true; }
     if (e.code === 'Escape') { menu(); return true; }
     return false;
@@ -126,6 +129,21 @@ export function createGame(host) {
 
   function toggleView() { setState({ firstPerson: !state.firstPerson }); rig.pitch = clamp(rig.pitch, -.45, 1.1); rig.snap = true; }
   function toggleMute() { sound.unlock(); sound.muted = !state.muted; setState({ muted: sound.muted }); }
+  // ---------- erkin harakatlar ----------
+  const canEmote = () => !!player.character && !!area && !area.ownsPlayer && !switching && !player.locked;
+  function emote(id) {
+    const m = player.character?.emotes; if (!m || !canEmote()) return;
+    const needsFeet = ['jump', 'kick', 'dance'].includes(id) || EMOTES.find((x) => x.id === id)?.legs;
+    if (player.anim && needsFeet) { host.toast("Avval o'rningizdan turing"); return; }
+    m.play(id);
+  }
+  async function emoteMenu() {
+    if (!canEmote() || ui.blocking) return;
+    const m = player.character.emotes;
+    const id = await ui.choose('Harakatlar', [...(m.current ? [{ label: "To'xtatish", value: 'stop' }] : []), ...EMOTES.map((x) => ({ label: x.label, value: x.id }))], { grid: true });
+    if (id === 'stop') m.stop(); else if (id) emote(id);
+  }
+  ui.button('g-round g-emote', ui.root.querySelector('.g-row'), '☺', 'Harakatlar', emoteMenu);
   async function menu() {
     const v = await ui.choose('Menyu', [{ label: 'Davom etish', value: 'go' }, { label: "Shahar ko'rinishi", value: 'city' }, { label: 'Ko\'chaga qaytish', value: 'street' }, { label: 'Mualliflar', value: 'credits' }, { label: 'Boshidan boshlash', value: 'reset' }]);
     if (v === 'city') host.quit();
@@ -144,7 +162,7 @@ export function createGame(host) {
     }
     return areas.get(name);
   }
-  function leave(next) { if (!area) return; const a = area; area = null; ui.actions([]); try { a.exit?.(next); } catch (e) { console.error(e); } }
+  function leave(next) { player.character?.emotes?.cancel(); if (!area) return; const a = area; area = null; ui.actions([]); try { a.exit?.(next); } catch (e) { console.error(e); } }
   function light() {
     const env = typeof area.env === 'function' ? area.env() : area.env;
     player.character.setLighting(env === undefined ? uniforms.uEnv.value : env, area.envIntensity ?? 1);
@@ -155,7 +173,7 @@ export function createGame(host) {
     player.anim = null; player._name = ''; player.velocity.set(0, 0, 0); player.speed = 0;
     player.mount(area.scene); light(); player.sync();
     rig.yaw = params.yaw ?? player.yaw; rig.pitch = area.camera?.pitch ?? .2; rig.snap = true; idle = 9;
-    ui.walking(!area.ownsPlayer); input.clear(); host.resize(); hud();
+    ui.walking(!area.ownsPlayer); ui.root.querySelector('.g-emote').hidden = !!area.ownsPlayer; input.clear(); host.resize(); hud();
   }
   /** boshqa rejimga o'tish. params.seamless - qorayishsiz (ko'cha <-> mashina); params.from avtomatik qo'yiladi */
   async function go(name, params = {}) {
@@ -189,6 +207,7 @@ export function createGame(host) {
     sound.unlock(); ui.show(true); ui.fade(true); input.enabled = true; ui.running(input.toggleRun(false));
     if (!state.checkedIn) state.floor = host.floor();
     player.character ||= await makeCharacter(renderer, 'player');
+    player.character.emotes ||= createEmotes(player.character);
     if (run !== epoch) return;
     player.character.group.visible = true; attachHeld();
     await go('street');
@@ -243,6 +262,8 @@ export function createGame(host) {
       rig.follow(dt, P, { dist: 4, ...area.camera, world: area.world, ground: area.ground });
       c.group.visible = player.visible && !state.firstPerson && rig.cur > (area.camera?.hideBelow ?? .55); // juda yaqinda bosh ichi ko'rinmasin
     }
+    // yura boshlasa harakat tugaydi (sakrash bundan mustasno)
+    if (c.emotes?.current && c.emotes.current !== 'jump' && player.speed > .35) c.emotes.stop();
     c.update(dt, player.speed);
     ui.actions(switching || ui.blocking ? [] : nearby());
   }
