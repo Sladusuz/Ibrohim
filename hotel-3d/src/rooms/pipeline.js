@@ -18,7 +18,7 @@ export function makePipeline(renderer, { msaa = 4, ext = null, int, camera, show
     }
   }
   const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: msaa }));
-  comp.renderTarget1.samples = 0; // sahna renderTarget2 ga chiziladi; grade natijasiga MSAA kerak emas
+  comp.renderTarget1.samples = 0; // sahna renderTarget2 ga chiziladi; renderTarget1 faqat to'liq ekranli o'tish natijasini oladi: MSAA kerak emas
   const scenes = new Scenes(); comp.addPass(scenes);
   // bitta NaN/Inf piksel bloom orqali butun kadrni qoraytiradi (ayniqsa telefonlarda) — bloomdan oldin tozalanadi
   comp.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null } }, vertexShader: VERT,

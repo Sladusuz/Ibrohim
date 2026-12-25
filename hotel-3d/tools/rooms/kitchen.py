@@ -203,12 +203,28 @@ def frame_picture():
 
 
 def abstract(seed, w=768, h=1024):
+    """calm painterly abstract: broad dry-brush strokes on a warm canvas"""
+    from scipy.ndimage import map_coordinates, gaussian_filter
     n = 1024
-    a = np.tile(np.array([222, 214, 200.]), (n, n, 1))
-    for k, (c, t, s) in enumerate((((176, 160, 136), .5, 90), ((98, 92, 86), 1.25, 55), ((192, 156, 96), 1.5, 30), ((240, 236, 228), .8, 45))):
-        m = smooth01(pnoise(n, s, seed + k) + .25 * pnoise(n, 5, seed + 10 + k), t, t + .12)[..., None]
-        a = a + (np.array(c) - a) * m
-    a *= (1 + .03 * pnoise(n, 1.5, seed + 30))[..., None]
+    yy, xx = np.indices((n, n)).astype(float)
+    a = np.array([226., 220, 208]) + pnoise(n, 70, seed)[..., None] * 7
+    r = random.Random(seed)
+    streak = gaussian_filter(np.random.RandomState(seed).randn(n, n), (.6, 14), mode='wrap')
+    streak /= streak.std()
+    strokes = [((196, 184, 164), 5, 200, 520), ((150, 140, 126), 4, 110, 420), ((74, 72, 72), 2, 46, 380), ((186, 148, 88), 3, 30, 340), ((240, 237, 230), 5, 80, 420)]
+    for col, count, thick, length in strokes:
+        for k in range(count):
+            cx, cy = r.uniform(.15, .85) * n, r.uniform(.15, .85) * n
+            an = r.uniform(-.35, .35) + (math.pi / 2 if seed % 2 else 0)
+            u = (xx - cx) * math.cos(an) + (yy - cy) * math.sin(an)
+            v = -(xx - cx) * math.sin(an) + (yy - cy) * math.cos(an)
+            v = v + 30 * np.sin(u / 180 + k)
+            L_, T_ = length * r.uniform(.6, 1.1) / 2, thick * r.uniform(.6, 1.2) / 2
+            st = map_coordinates(streak, [v % n, u % n], order=1)
+            d = np.maximum(np.abs(u) / L_, np.abs(v) / T_) + st * .09
+            m = smooth01(1.0 - d, -.02, .12) * np.clip(.8 + .25 * st, 0, 1) * r.uniform(.75, .95)
+            a = a + (np.array(col) - a) * m[..., None]
+    a *= (1 + .022 * pnoise(n, 1.3, seed + 30))[..., None]
     return np.asarray(Image.fromarray(np.clip(a, 0, 255).astype('u1')).resize((w, h)))
 
 
@@ -466,7 +482,10 @@ for y0, hgt, kind in ((.585, .082, 'dvd'), (.305, .15, 'recv')):
         box(-4.20, -4.17, Z - .02, Z + .02, y0, y0 + .012, black_m, .003, group='probe')
     m = L.image('av_' + kind, panel_image(kind), rough=.28, metal=.6)
     L.art(P(-4.1565, (NZ0 + NZ1) / 2, y0 + .012 + hgt / 2), NV(1, 0), (NZ1 - NZ0) - .21, hgt - .008, m, frame=silver, frame_w=.002, depth=.002)
-L.prop('kit-player', P(-4.245, -1.62, NY0), yaw=yaw_of(1, 0), size=(.42, .30, .085), group='furn')
+box(-4.32, -4.158, NZ0 + .14, NZ1 - .14, NY0 + .012, NY0 + .092, black_m, .006)         # player on the niche floor
+for Z in (NZ0 + .18, NZ1 - .18):
+    box(-4.20, -4.17, Z - .02, Z + .02, NY0, NY0 + .012, black, .003, group='probe')
+L.art(P(-4.1585, (NZ0 + NZ1) / 2, NY0 + .052), NV(1, 0), (NZ1 - NZ0) - .30, .06, L.image('av_player', (panel_image('dvd') * [.16, .16, .17]).astype('u1'), rough=.2, metal=.3), frame=black, frame_w=.002, depth=.002)
 # light skirting
 box(TX, TX + .016, -2.85, NZ0, 0, .09, beige, .003)
 box(TX, TX + .016, NZ1, ZB, 0, .09, beige, .003)
@@ -1120,6 +1139,9 @@ slot_y = H + .045
 for Z in (-5.65, -5.12, -4.58, -4.05, -3.45):
     c = P(-4.63, Z)
     L.downlight(c[0], c[1], slot_y, power=34, angle=110, col='4200K')
+for X, Z in ((-2.9, .55), (-.9, .55)):
+    c = P(X, Z)
+    L.downlight(c[0], c[1], H, power=26, angle=120, col='4200K')
 for X, Z in ((-6.0, -3.75), (-5.95, -5.35), (-5.2, -3.4)):
     c = P(X, Z)
     L.downlight(c[0], c[1], H, power=40, angle=125, col='4200K')

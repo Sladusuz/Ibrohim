@@ -254,7 +254,7 @@ function pavilion(mx, pane, x, z, rot, R) {
     const g = warm ? [.10, .065, .032] : [.02, .013, .007];
     fr.box(a - .36, a + .36, y + .72, y + .76, d - .36, d + .36, [.55, .4, .26], PLASTER, g);
     fr.box(a - .035, a + .035, y, y + .72, d - .035, d + .035, [.07, .065, .06], METAL, undefined, { top: false, bottom: false });
-    for (const sd of [-1, 1]) { const q = a + sd * .62; fr.box(q - .23, q + .23, y + .44, y + .49, d - .23, d + .23, [.16, .09, .05], PLASTER, g); fr.box(q + sd * .19, q + sd * .23, y + .49, y + .95, d - .23, d + .23, [.16, .09, .05], PLASTER, g); for (const l of [-.19, .16]) for (const k of [-.19, .16]) fr.box(q + l, q + l + .035, y, y + .44, d + k, d + k + .035, [.07, .065, .06], METAL, undefined, { top: false, bottom: false }); seats.push([...fr.P(q, y, d), sd]); }
+    for (const sd of [-1, 1]) { const q = a + sd * .62; fr.box(q - .23, q + .23, y + .44, y + .49, d - .23, d + .23, [.16, .09, .05], PLASTER, g); fr.box(q + sd * .19, q + sd * .23, y + .49, y + .95, d - .23, d + .23, [.16, .09, .05], PLASTER, g); for (const l of [-.19, .16]) for (const k of [-.19, .16]) fr.box(q + l, q + l + .035, y, y + .44, d + k, d + k + .035, [.07, .065, .06], METAL, undefined, { top: false, bottom: false }); seats.push([...fr.P(q, y, d), sd, Math.atan2(-sd * c, sd * s)]); }
     fr.box(a - .06, a + .06, y + .76, y + .9, d - .06, d + .06, [1.4, .95, .45], LIGHT);
   };
   for (const a of [2.4, 6.4, 11.2]) table(a, -2.2, .18, true);

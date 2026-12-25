@@ -70,8 +70,8 @@ export function buildFurniture(L) {
   const lantern = modelProps('veg-lamp', (m) => { if (/bulb/i.test(m.name)) m.emissiveIntensity = 1.7; });
   cull.add(lantern.length ? lantern : avenue, byType('lantern'), { maxDist: 320, radius: 3, cy: 2 });
   // ---------- skameyka, urna ----------
-  const benches = [], bins = [];
-  const bench = (x, z, tx, tz, bin = true) => { const ry = Math.atan2(tx - x, tz - z); benches.push(M(x, z, ry, 1.05)); if (bin) bins.push(M(x + Math.cos(ry) * 1.35, z - Math.sin(ry) * 1.35, ry)); };
+  const benches = [], bins = [], sitAt = [];
+  const bench = (x, z, tx, tz, bin = true) => { const ry = Math.atan2(tx - x, tz - z); benches.push(M(x, z, ry, 1.05)); sitAt.push({ x, z, ry }); if (bin) bins.push(M(x + Math.cos(ry) * 1.35, z - Math.sin(ry) * 1.35, ry)); };
   for (const [x, z, tx, tz, b] of [[9, 89, 9, 80, 1], [21, 88.2, 20, 80, 0], [34, 87.6, 33, 78, 1], [-20, 83.6, -20, 90, 1], [-36, 82.3, -36, 90, 0], [-10, 89, 0, 89, 1], [2.2, 95, -10, 95, 0], [-10, 108, 0, 108, 0], [2.2, 108, -10, 108, 1], [44, 72.2, 43, 80, 0]]) bench(x, z, tx, tz, b);
   for (const a of [1.15, 1.33, 1.55, 1.95, 2.3, .85, .55, 4.4, 5.0]) { const [x, z] = lakePt(a, 9.3), [tx, tz] = lakePt(a, 0); if (Math.hypot(x - 62, z - 214) > 9) bench(x, z, tx, tz, a % 2 > 1); }
   cull.add(modelProps('veg-bench'), benches, { maxDist: 220, radius: 1.4, cy: .5 });
@@ -91,5 +91,5 @@ export function buildFurniture(L) {
   const all = [...benches.map((m) => [m, 2.3, 1.2]), ...urns.map((m) => [m, 1.4, 1.4]), ...boll.map((m) => [m, .55, .55]), ...L.posts.filter((p) => p.type !== 'road').map((p) => [M(p.x, p.z), .9, .9])];
   const sh = new THREE.InstancedMesh(flatQuad(), shadowMaterial(shadowTexture(), .65), all.length); const S = new THREE.Vector3();
   all.forEach(([m, w, d], i) => { const c = m.clone().scale(S.set(w, 1, d)); c.elements[13] = .018; sh.setMatrixAt(i, c); }); sh.frustumCulled = false; group.add(sh);
-  return { group, update: cull.update };
+  return { group, update: cull.update, benches: sitAt };
 }

@@ -1,8 +1,8 @@
 [
- {"id":"bed-books-stack","uid":"975887dad9a2474bacb9fec3850c48c5","width":0.3,"tris":3000,"tex":1024,
+ {"id":"bed-books-stack","uid":"975887dad9a2474bacb9fec3850c48c5","width":0.3,"tris":1600,"tex":512,
   "notes":"AVVAL O'QING: tools/models/bedroom.notes.md (rasm inventari, o'lchamlar, kamera, materiallar)"},
- {"id":"bed-books-row","uid":"608884fe403b41d0970cbf0332646747","height":0.26,"rotate":90,"tris":3000,"tex":512},
- {"id":"bed-plant","uid":"7c538b2561e24c90a9bcd17559539b82","height":0.75,"tris":22000,"tex":1024},
- {"id":"bed-succulent","uid":"66b9806658784317834f8d702f720b91","height":0.18,"tris":7000,"tex":512},
- {"id":"bed-chair","uid":"e54f711755a54b119b364fe6fcbfd821","height":0.8,"rotate":180,"tris":7000,"tex":1024}
+ {"id":"bed-books-row","uid":"608884fe403b41d0970cbf0332646747","height":0.26,"rotate":90,"tris":1600,"tex":512},
+ {"id":"bed-plant","uid":"7c538b2561e24c90a9bcd17559539b82","height":0.75,"tris":11000,"tex":512},
+ {"id":"bed-succulent","uid":"66b9806658784317834f8d702f720b91","height":0.18,"tris":3500,"tex":256},
+ {"id":"bed-chair","uid":"e54f711755a54b119b364fe6fcbfd821","height":0.8,"rotate":180,"tris":6000,"tex":512}
 ]

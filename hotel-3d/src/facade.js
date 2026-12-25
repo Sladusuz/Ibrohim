@@ -26,11 +26,9 @@ export function reflectionTexture() {
     }
     x.fillStyle = g; x.fillRect(px, 0, 4, H);
   }
-  x.filter = 'blur(10px)';
-  for (let i = 0; i < 90; i++) { x.fillStyle = `rgba(${R() < .5 ? '190,130,150' : '110,120,190'},${.05 + R() * .08})`; x.beginPath(); x.ellipse(R() * W, yOf(.12 + R() * .45), 30 + R() * 140, 4 + R() * 12, 0, 0, 6.3); x.fill(); }
+  for (let i = 0; i < 90; i++) { const cx = R() * W, cy = yOf(.12 + R() * .45), rx = 30 + R() * 140, gr = x.createRadialGradient(0, 0, 0, 0, 0, 1), col = R() < .5 ? '190,130,150' : '110,120,190'; gr.addColorStop(0, `rgba(${col},${.07 + R() * .1})`); gr.addColorStop(1, `rgba(${col},0)`); x.save(); x.translate(cx, cy); x.scale(rx, 6 + R() * 14); x.fillStyle = gr; x.fillRect(-1, -1, 2, 2); x.restore(); }
   // shahar silueti: ikki qatlam
   for (const [layer, col, hmax] of [[0, '50,52,84', .16], [1, '24,26,44', .12]]) {
-    x.filter = 'blur(1.2px)';
     for (let px = -20; px < W; ) {
       const w = 14 + R() * 46, h = .015 + R() ** 2 * hmax, top = yOf(h), bot = yOf(-.05);
       x.fillStyle = `rgb(${col})`; x.fillRect(px, top, w, bot - top);
@@ -39,11 +37,11 @@ export function reflectionTexture() {
     }
   }
   // ko'cha chiroqlari va daraxtlar qorasi
-  x.filter = 'blur(3px)';
   for (let i = 0; i < 500; i++) { x.fillStyle = R() < .6 ? '#0a100d' : '#121a14'; x.beginPath(); x.arc(R() * W, yOf(-.035 - R() * .02), 5 + R() * 12, 0, 6.3); x.fill(); }
-  x.filter = 'blur(1.5px)';
   for (let i = 0; i < 420; i++) { x.fillStyle = `rgba(255,${185 + R() * 45 | 0},${110 + R() * 60 | 0},${.6 + R() * .4})`; x.fillRect(R() * W, yOf(-.02 - R() * .1), 3, 3); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4;
+  // bitta umumiy yumshatish (har chizishda filtr qo'llash sekin)
+  const c2 = document.createElement('canvas'); c2.width = W; c2.height = H; const y = c2.getContext('2d'); y.filter = 'blur(1.4px)'; y.drawImage(c, 0, 0);
+  const t = new THREE.CanvasTexture(c2); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4;
   return t;
 }
 export const ROOM_GLSL = /* glsl */`

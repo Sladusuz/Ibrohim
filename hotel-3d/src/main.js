@@ -86,11 +86,13 @@ async function start() {
   const ang = (a, b) => { const d = V(...(b.isVector3 ? b.toArray() : b)).sub(a.isVector3 ? a : V(...a)); return [Math.atan2(-d.x, -d.z), Math.atan2(d.y, Math.hypot(d.x, d.z))]; };
   const qOf = (y, p) => new THREE.Quaternion().setFromEuler(new THREE.Euler(p, y, 0, 'YXZ'));
   const applyRoom = () => { camera.position.copy(R.group.position).add(P); camera.quaternion.copy(qOf(look.y, look.p)); };
-  const placeAt = (pos, target) => { P.set(...pos); [look.y, look.p] = ang(P, target); look.ty = look.y; look.tp = look.p; vel.set(0, 0, 0); };
+  // eshik yonida paydo bo'lsa, undan uzoqlashmaguncha u ishlamaydi (aks holda birinchi qadamdayoq qaytib ketadi)
+  const holdDoors = (x, z) => { for (const d of R?.doors || []) d.held = (x - d.pos[0]) * d.normal[0] + (z - d.pos[2]) * d.normal[2] < .55; };
+  const placeAt = (pos, target) => { holdDoors(pos[0], pos[2]); P.set(...pos); [look.y, look.p] = ang(P, target); look.ty = look.y; look.tp = look.p; vel.set(0, 0, 0); };
   // xona ichida ko'rinish nuqtasiga silliq o'tish
   function goSpot(name, dur) {
     if (!R || S.mode !== 'room' || S.busy) return;
-    const s = R.spots.find((x) => x.name === name) || R.spots[0], e = V(...s.pos), [y, pt] = ang(e, s.target); cur(sb, s.name); vel.set(0, 0, 0);
+    const s = R.spots.find((x) => x.name === name) || R.spots[0], e = V(...s.pos), [y, pt] = ang(e, s.target); cur(sb, s.name); vel.set(0, 0, 0); holdDoors(e.x, e.z);
     const pts = [P.clone()], blocked = () => { for (let i = 1; i < 12; i++) { const m = P.clone().lerp(e, i / 12); if (!R.ok(m.x, m.z)) return true; } return false; };
     if (P.distanceTo(e) > 1.2 && blocked()) { const w = R.meta.walk, c = V((w[0] + w[2]) / 2, 1.65, (w[1] + w[3]) / 2); pts.push(P.clone().add(e).multiplyScalar(.5).lerp(c, .6).setY(1.68)); }
     pts.push(e); const c = new THREE.CatmullRomCurve3(pts, false, 'centripetal'), y0 = look.y, p0 = look.p; let dy = y - y0; dy -= Math.round(dy / (2 * Math.PI)) * 2 * Math.PI;
@@ -211,7 +213,8 @@ async function start() {
     if (v > .3) cur(sb, '');
     // eshikka qarab yurib borilsa - o'sha xonaga o'tish
     if (v > .4) for (const d of R.doors) { const dx = P.x - d.pos[0], dz = P.z - d.pos[2], dist = dx * d.normal[0] + dz * d.normal[2], side = Math.abs(dx * d.normal[2] - dz * d.normal[0]);
-      if (dist < .55 && dist > -.1 && side < d.width / 2 && (vel.x * d.normal[0] + vel.z * d.normal[2]) < -.5 && avail.some((x) => x.id === d.to) && !(performance.now() - failed.get(d.to) < 8000)) { vel.set(0, 0, 0); goRoom(d.to, true); break; } }
+      if (dist >= .55) d.held = false;
+      if (!d.held && dist < .55 && dist > -.1 && side < d.width / 2 && (vel.x * d.normal[0] + vel.z * d.normal[2]) < -.5 && avail.some((x) => x.id === d.to) && !(performance.now() - failed.get(d.to) < 8000)) { vel.set(0, 0, 0); goRoom(d.to, true); break; } }
   }
   function step(dt, t) {
     if (S.tween) { const w = S.tween; w.t += dt; const k = Math.min(1, w.t / w.d); w.f(k); if (k >= 1 && S.tween === w) { S.tween = null; w.end?.(); } }

@@ -41,8 +41,9 @@ def tube(pts, r, mat, group='probe', seg=6, smooth=True):
     return L.tube([P(*p) for p in pts], r, mat, seg=seg, group=group, smooth_path=smooth)
 
 
-def mesh(verts, faces, mat, group='vertex', smooth=True, angle=None, name='m'):
-    return L.mesh([P(*v) for v in verts], faces, mat, group=group, smooth=smooth, recalc=True, angle=angle, name=name)
+def mesh(verts, faces, mat, group='vertex', smooth=True, angle=None, name='m', recalc=True):
+    """recalc=False keeps the winding as built (needed for soft goods: the bake lights only the normal side)."""
+    return L.mesh([P(*v) for v in verts], faces, mat, group=group, smooth=smooth, recalc=recalc, angle=angle, name=name)
 
 
 def uvoff(ob, du=None, dv=None):
@@ -96,7 +97,7 @@ def walnut_image():
     return np.stack([np.interp(v, stops, cols[:, i]) for i in range(3)], 2).astype('u1')
 
 
-def melange_image(base, seed, fleck=1.0):
+def melange_image(base, seed, fleck=1.0, out=768):
     """Melange weave: scanned linen detail + light/dark flecks around one colour."""
     from PIL import Image
     from scipy.ndimage import gaussian_filter
@@ -110,10 +111,10 @@ def melange_image(base, seed, fleck=1.0):
         return n / n.std()
     v = 1 + a * 1.1 + fleck * (.085 * speck(1.1) + .06 * speck(.8, 5) + .05 * speck(4, .25) + .035 * speck(12))
     c = np.array([int(base[i:i + 2], 16) for i in (1, 3, 5)], np.float32)
-    return (c * v[..., None]).clip(0, 255).astype('u1')
+    return Image.fromarray((c * v[..., None]).clip(0, 255).astype('u1')).resize((out, out), Image.LANCZOS)
 
 
-def normal_of(name, size=1024):
+def normal_of(name, size=512):
     from PIL import Image
     return Image.open(_maps(name, size)['normal']).convert('RGB')
 
@@ -173,14 +174,14 @@ gold = L.plain('gold', (.88, .68, .34), rough=.3, metal=1)
 nickel = L.plain('nickel', (.55, .52, .47), rough=.3, metal=1)
 silver = L.plain('silver', (.78, .78, .76), rough=.25, metal=1)
 stone = L.pbr('black_stone', 'st_marble_038', tile=(1.2, 2.2), rough=.14, normal=.2)
-leather = L.pbr('leather', 'acg_leather_037', tile=.55, color='#ccc9bd', rough=.42, normal=.55)
+leather = L.pbr('leather', 'acg_leather_037', tile=.55, color='#ccc9bd', rough=.42, normal=.55, size=512)
 leather_seam = L.plain('leather_seam', '#aaa293', rough=.5)
 cover = L.image('cover', melange_image('#66686c', 1, .8), tile=.55, rough=.93, normal_img=normal_of('acg_fabric_030'), normal=1.3)
 cover_seam = L.plain('cover_seam', '#57595d', rough=.95)
 pil_g = L.image('pillow_grey', melange_image('#555559', 2, .9), tile=.45, rough=.93, normal_img=normal_of('acg_fabric_030'), normal=1.2)
-pil_w = L.pbr('pillow_linen', 'acg_fabric_036', tile=.42, color='#d4d2cc', rough=.92, normal=1.3)
-rug = L.pbr('rug', 'acg_carpet_012', tile=.7, color='#f6f2e8', contrast=.3, rough=.97, normal=1.6)
-curt = L.pbr('curtain', 'acg_fabric_036', tile=.5, color='#6e5a54', rough=.9, normal=1.0)
+pil_w = L.pbr('pillow_linen', 'acg_fabric_036', tile=.42, color='#d4d2cc', rough=.92, normal=1.3, size=512)
+rug = L.pbr('rug', 'acg_carpet_012', tile=.7, color='#f6f2e8', contrast=.3, rough=.97, normal=1.6, size=512)
+curt = L.pbr('curtain', 'acg_fabric_036', tile=.5, color='#6e5a54', rough=.9, normal=1.0, size=512)
 sheer = L.sheer('sheer', '#f3f0ea', .5)
 opal = L.emit('opal', '3900K', 1.5, base='#eeeae2', web=.55)
 
@@ -247,7 +248,7 @@ def schuko(x, y, z, normal):
     rot = (0, 90, 0) if nx else (90, 0, 0)
     def at(u, v, d):
         return (x + nx * d + tx * u, y + v, z + nz * d + tz * u)
-    L.torus(P(*at(0, 0, .0018)), .0192, .0022, plastic, rot=rot, seg=40, rseg=8, group='probe')
+    L.torus(P(*at(0, 0, .0018)), .0192, .0022, plastic, rot=rot, seg=24, rseg=6, group='probe')
     L.cylinder(P(*at(0, 0, .0002)), .0178, .0006, L.plain('socket_cup', '#c2c2bd', rough=.35), bevel=0, seg=32, rot=rot, group='probe')
     for u in (-.0085, .0085):
         L.cylinder(P(*at(u, 0, .0008)), .0036, .0008, hole, bevel=0, seg=12, rot=rot, group='probe')
@@ -419,8 +420,18 @@ def headboard():
 headboard()
 
 
+def drop_bottom(ob, z):
+    """Remove the never-seen underside of a soft box."""
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(v.co.z < z + .02 for v in f.verts) and f.normal.z < -.9], context='FACES')
+    bm.to_mesh(ob.data)
+    bm.free()
+
+
 def leather_block(x0, x1, y0, y1, z0, z1, radius=.028):
-    L.soft_box(P((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), (x1 - x0, z1 - z0, y1 - y0), leather, radius=radius, puff=.004, wrinkle=.0008, res=.05, name='bedbase')
+    drop_bottom(L.soft_box(P((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), (x1 - x0, z1 - z0, y1 - y0), leather, radius=radius, puff=.004, wrinkle=.0008, res=.06, name='bedbase'), y0)
 
 
 leather_block(.135, 1.158, .085, .325, .818, 2.535)
@@ -438,7 +449,8 @@ for x in (.25, 2.02):
 def coverlet():
     """Mattress in a fitted melange cover: soft box + creases, piped edge."""
     x0, x1, y0, y1, z0, z1 = .135, 2.165, .305, .528, .838, 2.515
-    ob = L.soft_box(P((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), (x1 - x0, z1 - z0, y1 - y0), cover, radius=.062, puff=.006, wrinkle=.0022, res=.03, seed=2.0, name='cover')
+    ob = L.soft_box(P((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), (x1 - x0, z1 - z0, y1 - y0), cover, radius=.062, puff=.006, wrinkle=.0022, res=.033, seed=2.0, name='cover')
+    drop_bottom(ob, y0 + .004)
     me = ob.data
     cx, cz = (x0 + x1) / 2 - XC, ZW - (z0 + z1) / 2
     hx, hz = (x1 - x0) / 2, (z1 - z0) / 2
@@ -481,7 +493,7 @@ coverlet()
 def cushion(w, h, T, base, lean, yaw, mat, flange=0.0, seed=1):
     """Soft pillow standing on `base` (bottom centre, scene) facing +x, leaning back `lean` degrees."""
     r_ = random.Random(seed)
-    nu, nv = 30, 24
+    nu, nv = 26, 20
     a, yw = math.radians(lean), math.radians(yaw)
     Yl = Vector((-math.sin(a), math.cos(a), 0))                       # local up
     Zl = Vector((math.cos(a), math.sin(a), 0))                        # local front
@@ -523,7 +535,7 @@ def cushion(w, h, T, base, lean, yaw, mat, flange=0.0, seed=1):
             for j in range(nv):
                 f = (vid(i, j, s), vid(i + 1, j, s), vid(i + 1, j + 1, s), vid(i, j + 1, s))
                 faces.append(f if s > 0 else f[::-1])
-    mesh(verts, faces, mat, name='pillow')
+    mesh(verts, faces, mat, name='pillow', recalc=False)
     ring = ([(i, 0) for i in range(nu)] + [(nu, j) for j in range(nv)] + [(i, nv) for i in range(nu, 0, -1)] + [(0, j) for j in range(nv, 0, -1)])
     edge = [Vector(verts[idx[(i, j, 0)]]) for i, j in ring]
     if flange:
@@ -543,12 +555,12 @@ def cushion(w, h, T, base, lean, yaw, mat, flange=0.0, seed=1):
                 out_v.append(tuple(q + Zl * s * .0018))
         for k in range(m):
             a_, b_ = k * 6, ((k + 1) % m) * 6
-            for s0, flip in ((0, False), (3, True)):
+            for s0, flip in ((0, True), (3, False)):
                 for t in range(2):
                     f = (a_ + s0 + t, b_ + s0 + t, b_ + s0 + t + 1, a_ + s0 + t + 1)
                     out_f.append(f[::-1] if flip else f)
-            out_f.append((a_ + 2, b_ + 2, b_ + 5, a_ + 5))
-        mesh(out_v, out_f, mat, name='flange')
+            out_f.append((a_ + 2, a_ + 5, b_ + 5, b_ + 2))
+        mesh(out_v, out_f, mat, name='flange', recalc=False)
     else:                                                              # corded seam
         tube([tuple(p) for p in edge[::4]] + [tuple(edge[0])], .0036, mat, group='vertex', smooth=False)
 
@@ -744,18 +756,18 @@ def garment(x, mat, length=.78, width=.42, seed=0, th=.052):
     border = [(i, 0) for i in range(nt)] + [(nt, j) for j in range(ns)] + [(i, ns) for i in range(nt, 0, -1)] + [(0, j) for j in range(ns, 0, -1)]
     for (a, b), (c, d) in zip(border, border[1:] + border[:1]):
         faces.append((vid(a, b, 1), vid(a, b, -1), vid(c, d, -1), vid(c, d, 1)))
-    mesh(verts, faces, mat, angle=55, name='garment')
+    mesh(verts, faces, mat, angle=55, name='garment', recalc=False)
     for sgn in (1, -1):                                                  # sleeves
         pts = [(x, top - .1, zc + sgn * (hw - .035)), (x + .004, top - .3, zc + sgn * (hw - .005)), (x - .003, top - .55, zc + sgn * (hw - .012))]
         tube(pts, .022, mat, group='vertex', seg=10)
     # wooden hanger shoulders and metal hook
     tube([(x, top - .075, zc - hw + .03), (x, top - .005, zc - .07), (x, top + .024, zc), (x, top - .005, zc + .07), (x, top - .075, zc + hw - .03)], .0065,
          L.plain('hanger_wood', '#8a5a34', rough=.35), seg=8)
-    tube([(x, top + .02, zc), (x, ry + .004, zc), (x, ry + .021, zc + .014), (x, ry + .012, zc + .024), (x, ry - .006, zc + .018)], .0022, silver, seg=6)
+    tube([(x, top + .02, zc), (x, ry + .004, zc), (x, ry + .021, zc + .012), (x, ry + .012, zc + .024), (x, ry - .006, zc + .018)], .0022, silver, seg=4, smooth=False)
 
 
 cloth_cols = ['#e8e6e1', '#26304a', '#3a3d42', '#c9b9a0', '#14161a', '#8d9096', '#5a2f2a', '#dcd9d2', '#4a5544', '#1f2227']
-cloths = [L.pbr(f'cloth{i}', 'acg_fabric_030' if i % 2 else 'acg_fabric_036', tile=.35, color=c, rough=.9, normal=.8) for i, c in enumerate(cloth_cols)]
+cloths = [L.plain(f'cloth{i}', c, rough=.88, sheen=.25) for i, c in enumerate(cloth_cols)]      # seen behind smoked glass: flat colour
 for k, (x, ci, ln) in enumerate(((.13, 1, .82), (.20, 0, .76), (.275, 2, .86), (.345, 3, .72), (.46, 7, .74))):
     garment(x, cloths[ci], length=ln, width=.40 + .03 * (k % 2), seed=20 + k)
 for k, (x, ci, ln) in enumerate(((1.47, 7, .72), (1.55, 9, .86), (1.625, 5, .80), (1.70, 4, .84), (1.775, 6, .74))):
@@ -772,8 +784,8 @@ def towel_stack(pos, size, mat, n=3):
         bx(x - w / 2 + .006 * i, x + w / 2 - .006 * i, y, y + h * .94, z - d / 2, z + d / 2 - .004 * i, mat, h * .4, group='vertex')
 
 
-linen = L.pbr('box_fabric', 'acg_fabric_036', tile=.3, color='#b7ab98', rough=.9, normal=1.0)
-folded = [L.pbr('fold_a', 'acg_fabric_066', tile=.3, color='#d9d5cc', rough=.95, normal=1.2), L.pbr('fold_b', 'acg_fabric_066', tile=.3, color='#5b6068', rough=.95, normal=1.2)]
+linen = L.pbr('box_fabric', 'acg_fabric_036', tile=.3, color='#b7ab98', rough=.9, normal=.8, size=512)
+folded = [L.pbr('fold_a', 'acg_fabric_066', tile=.3, color='#d9d5cc', rough=.95, normal=1.0, size=512), L.pbr('fold_b', 'acg_fabric_066', tile=.3, color='#5b6068', rough=.95, normal=1.0, size=512)]
 
 
 def storage_box(x, y, z, w, h, d, mat=linen):
@@ -784,7 +796,7 @@ def storage_box(x, y, z, w, h, d, mat=linen):
 
 
 storage_box(.22, 2.18, -.32, .24, .2, .34)
-storage_box(.49, 2.18, -.33, .22, .17, .34, L.pbr('box_dark', 'acg_leather_037', tile=.3, color='#3b2a20', rough=.4, normal=.7))
+storage_box(.49, 2.18, -.33, .22, .17, .34, L.plain('box_dark', '#3b2a20', rough=.4))
 towel_stack((.36, 1.84, -.30), (.3, .32, .045), folded[0], n=3)
 towel_stack((.22, 1.48, -.29), (.24, .32, .04), folded[1], n=3)
 L.prop('bed-books-row', P(.95, 2.18, -.30), yaw=0, size=(.40, None, None), group='furn')
@@ -912,12 +924,12 @@ bx(0.001, W - .001, 2.60, H - .001, ZW - .42, ZW - .395, ceil, .002, group='shel
 bx(0.001, W - .001, 2.60, 2.62, ZW - .394, ZW - .33, ceil, .002, group='shell')
 L.led(P(.05, 2.63, ZW - .37), P(W - .05, 2.63, ZW - .37), aim=(0, -.5, -1), power=2.5, col='3500K', width=.02, strength=6)
 L.curtain(-1.52, 1.52, sheer, y=.19, z0=.02, z1=2.77, static=True, amp=.035, folds=18, name='sheer')
-L.curtain(-1.70, .02, curt, y=.31, z0=.02, z1=2.77, amp=.055, open=.24, closed=1.0, folds=11)
-L.curtain(1.70, -.02, curt, y=.31, z0=.02, z1=2.77, amp=.055, open=.24, closed=1.0, folds=11)
+L.curtain(-1.70, .02, curt, y=.31, z0=.02, z1=2.77, amp=.055, open=.24, closed=1.0, folds=9)
+L.curtain(1.70, -.02, curt, y=.31, z0=.02, z1=2.77, amp=.055, open=.24, closed=1.0, folds=9)
 L.hotspot('curtain', P(1.75, 1.35, ZW - .28), (2.6, .2, 2.3))
 
 # ---------------------------------------------------------------- reading corner by the window
-L.prop('bed-chair', P(2.72, .0, 3.98), yaw=218, group='vertex')
+L.prop('bed-chair', P(2.72, .0, 3.98), yaw=218, group='vertex', max_edge=.12)
 cushion(.40, .26, .12, (2.80, .43, 4.085), 16, 128, pil_g, seed=41)
 # side table
 cyl(2.16, 0, 4.22, .16, .016, brass, group='furn', seg=40, bevel=.004)
@@ -981,8 +993,14 @@ L.probe(P(2.75, 1.5, -.75), P(2.1, 0, .9), P(W, H, -1.64))
 if os.environ.get('TRI_REPORT'):
     acc = {}
     for o in L._objs:
-        k = o.name.rsplit('_', 1)[0]
+        k = (o['bk'], o.name.rsplit('_', 1)[0])
         acc[k] = acc.get(k, 0) + sum(len(p.vertices) - 2 for p in o.data.polygons)
     print(sorted(acc.items(), key=lambda a: -a[1])[:30], sum(acc.values()))
+    for o in L._objs:
+        k = o.name.rsplit('_', 1)[0]
+        if k in ('pillow', 'headboard', 'garment', 'cover', 'flange', 'ginkgo', 'ring', 'bedbase'):
+            c = sum((v.co for v in o.data.vertices), Vector()) / len(o.data.vertices)
+            vol = sum((p.center - c).dot(p.normal) * p.area for p in o.data.polygons) / 3
+            print('VOL', o.name, round(vol, 5))
     raise SystemExit
 L.finish()

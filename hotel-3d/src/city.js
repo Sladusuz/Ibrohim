@@ -15,6 +15,7 @@ import { buildFurniture, PROP_IDS } from './exterior/furniture.js';
 import { buildEntrance, ENTRANCE_TEX } from './exterior/entrance.js';
 import { buildGrass } from './exterior/grass.js';
 import { buildBuildings, BUILD_TEX } from './exterior/buildings.js';
+import { buildPeople, PEOPLE_IDS } from './exterior/people.js';
 export { inLake };
 const CX = PARK.x, CZ = PARK.z, TAU = Math.PI * 2;
 
@@ -22,7 +23,7 @@ export async function buildCity({ noise, waterN, renderer }) {
   const g = new THREE.Group(), R = rng(11), glow = new Glow(), fx = new Facades(), fm = facadeMaterial(), upd = [];
   fm.uniforms.uN.value = noise;
   const msg = typeof document !== 'undefined' ? document.querySelector('#loadmsg') : null, msg0 = msg?.textContent;
-  const ids = [...new Set([...VEG_IDS, ...CAR_IDS, ...ANIMAL_IDS, ...PROP_IDS])];
+  const ids = [...new Set([...VEG_IDS, ...CAR_IDS, ...ANIMAL_IDS, ...PROP_IDS, ...PEOPLE_IDS])];
   await loadAll(ids, { ...GROUND_TEX, ...ENTRANCE_TEX, ...BUILD_TEX }, (n, total) => { if (msg) msg.textContent = `Bog', ko'cha va hayvonlar tayyorlanmoqda… ${Math.round(n / total * 100)}%`; });
   if (msg) msg.textContent = msg0;
   if (failed.length) console.warn('yuklanmagan resurslar:', failed.join(', '));
@@ -38,7 +39,7 @@ export async function buildCity({ noise, waterN, renderer }) {
   const animals = part('hayvonlar', () => buildAnimals());
   const props = part('jihozlar', () => buildFurniture(L));
   const entrance = part('kirish', () => buildEntrance());
-  const grass = part('maysa', () => buildGrass(L));
+  const grass = part('maysa', () => buildGrass(L, noise));
   for (const x of [ground, veg, cars, animals, props, entrance]) if (x) g.add(x.isGroup ? x : x.group);
   if (grass) g.add(grass.mesh);
   if (entrance) lamps.push(...entrance.warm);
@@ -91,18 +92,20 @@ export async function buildCity({ noise, waterN, renderer }) {
   const built = part('binolar', () => buildBuildings({ lots, pavs: PAV.map(([x, z, r]) => [x, z, r + Math.PI]), blocks: [{ x: MALL[0], z: MALL[1], w: 72, d: 100, h: 15, violet: true }, { x: NEST[0], z: NEST[1], w: 50, d: 50, h: 8 }] }));
   if (built) { g.add(built.group); for (const p of built.lamps) lamps.push([...p, ...W1, .16, false]); }
   for (const [x, z] of PAV) lamps.push([x, 3.6, z, ...W1, .2, false]);
+  const people = part('odamlar', () => buildPeople({ L, seats: built?.seats, benches: props?.benches }));
+  if (people) g.add(people.group);
   // uzoqdagi chiroqlar gilami
   for (let i = 0; i < 7000; i++) { const t = R() * TAU, r = 700 + R() ** .8 * 3100, k = R(); lamps.push([CX + Math.cos(t) * r, 3 + R() * 14 + (r > 2000 ? R() * 22 : 0), CZ + Math.sin(t) * r, ...(k < .72 ? [1, .6, .28] : k < .9 ? [1, .85, .65] : [.6, .8, 1]), .5 + R() * 1.0, false]); }
   g.add(fx.mesh(fm), glow.mesh());
   const size = new THREE.Vector2(); let last = null;
   return {
-    group: g, lamps, facade: fm, parts: { veg, cars, animals, layout: L },
+    group: g, lamps, facade: fm, parts: { veg, cars, animals, people, layout: L },
     update(t, dt, camera) {
       uniforms.uT.value = t; fm.uniforms.uT.value = t; upd.forEach((f) => f(t));
       const d = last === null ? 0 : Math.min(.1, Math.max(0, dt || 0)); last = t;
       if (!camera) return;
       renderer.getDrawingBufferSize(size); if (cars) cars.uH.value = size.y;
-      veg?.update(camera); cars?.update(t, camera); animals?.update(d, camera); props?.update(camera); entrance?.update(t); grass?.update(camera);
+      veg?.update(camera); cars?.update(t, camera); animals?.update(d, camera); people?.update(d, camera); props?.update(camera); entrance?.update(t); grass?.update(camera);
     },
   };
 }

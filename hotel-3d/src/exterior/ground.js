@@ -33,7 +33,9 @@ function groundMaterial(L, noise) {
       // o't
       vec3 al=mix(texture2D(tG,p/2.7).rgb, texture2D(tG,pr/8.3).rgb,.38);
       al*=vec3(1.75,1.6,.95)*(.72+.56*mid.g)*mix(vec3(1.),vec3(1.22,1.08,.72),smoothstep(.45,.75,mac.r));
-      vec2 nm=texture2D(tGn,p/2.7).xy*2.-1.; float ns=1.1, rough=.95;
+      // o'roq izlari: navbatma-navbat och va to'q yo'laklar
+      { float sv=dot(p,vec2(.83,.56))/1.6, fw=fwidth(sv); float st=mix(step(.5,fract(sv*.5)),.5,smoothstep(.35,1.,fw)); al*=.88+.24*st; }
+      vec2 nm=(texture2D(tGn,p/2.7).xy*2.-1.)*.45; float ns=1.1, rough=.95;
       if(wSo>0.){ al=mix(al,texture2D(tS,p/1.9).rgb*.85,wSo); nm=mix(nm,texture2D(tSn,p/1.9).xy*2.-1.,wSo); }
       if(wPv>0.){ // granit plitkalar (60x30 sm, choklar bilan)
         vec2 s=p/vec2(.6,.3); s.x+=.5*mod(floor(s.y),2.); vec2 fw=fwidth(s); vec2 e=(.5-abs(fract(s)-.5))*vec2(.6,.3);
