@@ -102,7 +102,7 @@ export function buildPeople({ L, benches = [] }) {
     camera.updateMatrixWorld(); pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); fr.setFromProjectionMatrix(pm);
     const fk = Math.tan(camera.fov * Math.PI / 360) / Math.tan(19 * Math.PI / 180);
     cand.length = 0;
-    for (const p of list) { move(p, clock); sph.center.set(p.x, p.y + .9, p.z); sph.radius = 1.2; if (!fr.intersectsSphere(sph)) continue; const d = sph.center.distanceTo(camera.position) * fk; if (d < RANGE) { p.d = d; cand.push(p); } }
+    for (const p of list) { move(p, clock); if (p.hidden) continue; sph.center.set(p.x, p.y + .9, p.z); sph.radius = 1.2; if (!fr.intersectsSphere(sph)) continue; const d = sph.center.distanceTo(camera.position) * fk; if (d < RANGE) { p.d = d; cand.push(p); } }
     cand.sort((a, b) => a.d - b.d); cand.length = Math.min(cand.length, MAX);
     const now = new Set(cand);
     for (const p of shown) if (!now.has(p)) { p.obj.visible = false; shown.delete(p); }

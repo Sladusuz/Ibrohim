@@ -38,8 +38,10 @@ async function start() {
   const city = await buildCity({ noise, waterN, leaf, renderer }), warm = [], hotel = buildHotel(city.facade, warm), fount = buildFountain(city.parts.layout.fountain), uH = { value: 900 };
   ext.add(city.group, hotel.group, fount.group, lampPoints([...city.lamps, ...warm], uH)); let showRoom = false;
   // ---------- render zanjiri ----------
-  const pipe = makePipeline(renderer, { msaa: +(q.get('msaa') || (PHONE || LITE ? 0 : COARSE ? 2 : 4)), ext, int, camera, showInt: () => showRoom });
-  const resize = () => { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); pipe.setSize(w, h, ratio); camera.aspect = w / h; uH.value = h * ratio; fount.u.uH.value = h * ratio; if (S.mode !== 'fly') camera.fov = S.mode === 'room' ? fovR() : fovC(); camera.updateProjectionMatrix(); };
+  let game = null; // o'yin menejeri (src/game/core.js), birinchi "O'ynash" da yuklanadi
+  const gameView = () => (S.mode === 'game' && game ? game.view() : null);
+  const pipe = makePipeline(renderer, { msaa: +(q.get('msaa') || (PHONE || LITE ? 0 : COARSE ? 2 : 4)), ext, int, camera, showInt: () => showRoom, view: gameView });
+  const resize = () => { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); pipe.setSize(w, h, ratio); camera.aspect = w / h; uH.value = h * ratio; fount.u.uH.value = h * ratio; if (S.mode !== 'fly') camera.fov = S.mode === 'game' ? game.fov(camera.aspect) : S.mode === 'room' ? fovR() : fovC(); camera.updateProjectionMatrix(); };
   const fovC = () => camera.aspect < 1 ? 58 : 38, fovR = () => (R ? R.fov : 62) + (camera.aspect < 1 ? 16 : 0); addEventListener('resize', resize);
 
   // ---------- xonalar ----------
@@ -168,6 +170,45 @@ async function start() {
     if (P.distanceTo(V(...s.pos)) > .3) { mode('room'); goSpot(s.name); mode('fly'); S.tween.d = Math.min(S.tween.d, 1.6); S.tween.end = go; } else go();
   }
 
+  // ---------- o'yin ----------
+  const releaseRooms = (keep) => { for (const [k, r] of ready) if (r !== keep) { ready.delete(k); rooms.drop(k); r.dispose(); if (R === r) R = null; } };
+  const host = {
+    renderer, canvas, camera, ext, int, city, hotel, toast, resize,
+    get credits() { return credits; }, // pastroqda yaratiladi
+    floor: () => S.floor,
+    showCredits: () => $('#credbtn').click(),
+    quit: () => toCity(),
+    rooms: {
+      list: () => avail,
+      /** xonani yuklab, ko'rsatiladigan qiladi (qavat = floor); telefonda boshqa xonalar xotiradan chiqariladi */
+      async load(id, floor) {
+        const room = await ensure(id); if (!room) return null;
+        setFloor(floor ?? S.floor); setRoom(room); if (PHONE || COARSE) releaseRooms(room);
+        room.update(.01); return room;
+      },
+      get current() { return R; },
+      show: (v) => { showRoom = v; },
+      release() { showRoom = false; if (PHONE || COARSE) releaseRooms(null); },
+    },
+  };
+  async function play() {
+    if (S.mode !== 'city' || S.busy) return;
+    S.busy = true;
+    try {
+      if (!game) { const { createGame } = await import('./game/core.js'); game = createGame(host); if (q.has('debug') || q.has('test')) window.__game = game; }
+      if (S.mode !== 'city') return;
+      back.p.copy(camera.position); back.t.copy(oc.target); S.tween = null; oc.enabled = false; hover(-1); release();
+      mode('game'); await game.start();
+    } catch (e) { console.error(e); toast("O'yinni ochib bo'lmadi"); toCity(); }
+    finally { S.busy = false; }
+  }
+  function toCity() {
+    if (S.mode !== 'game') return;
+    game?.stop(); showRoom = false; S.tween = null; mode('city');
+    const [p, t] = pose('Umumiy'); camera.up.set(0, 1, 0); camera.position.copy(p); oc.target.copy(t); camera.fov = fovC(); camera.updateProjectionMatrix(); oc.enabled = true; orbit(0); cur(vb, 'Umumiy');
+  }
+  $('#play').onclick = () => play();
+
   // ---------- xona boshqaruvi ----------
   function syncActs() {
     if (!R) return; const on = R.pressed();
@@ -224,12 +265,13 @@ async function start() {
   function step(dt, t) {
     if (S.tween) { const w = S.tween; w.t += dt; const k = Math.min(1, w.t / w.d); w.f(k); if (k >= 1 && S.tween === w) { S.tween = null; w.end?.(); } }
     if (S.mode === 'city') { if (oc.enabled) orbit(dt); if (camera.position.y < 2) camera.position.y = 2; }
+    if (S.mode === 'game') game?.update(dt, t);
     if (R && (S.mode === 'room' || S.tween?.inRoom)) {
       if (!S.tween && !S.busy) walk(dt);
       const k = 1 - Math.exp(-dt * 16); look.y += (look.ty - look.y) * k; look.p += (look.tp - look.p) * k; applyRoom();
     }
-    if (showRoom && R) R.update(dt); city.update(t, dt, camera); fount.u.uT.value = t; sky.material.uniforms.uT.value = t;
-    const inside = showRoom && R ? THREE.MathUtils.smoothstep(R.group.position.z + 6 - camera.position.z, 0, 6) : 0; pipe.update(t, inside, R);
+    const v = gameView(); if (showRoom && R) R.update(dt); if (!v?.scene) city.update(t, dt, camera); fount.u.uT.value = t; sky.material.uniforms.uT.value = t;
+    const inside = v ? v.inside : showRoom && R ? THREE.MathUtils.smoothstep(R.group.position.z + 6 - camera.position.z, 0, 6) : 0; pipe.update(t, inside, v ? v.room : R);
   }
   let trial = null, minRatio = .65, scene = '', slow = 0;
   const frame = () => { timer.update(); const dt = Math.min(timer.getDelta(), .05); step(dt, timer.getElapsed() + 20); renderer.info.reset(); pipe.render(dt); if (S.mode === 'city') guard.check(pipe);
@@ -238,7 +280,7 @@ async function start() {
   function adapt(d) {
     if (q.has('dpr') || S.mode === 'load') return;
     if (d <= .25) slow = 0; else if (++slow < 3) return; else d = .25; // yakka qotishlar hisoblanmaydi, doimiy sekinlik hisoblanadi
-    const now = S.mode + (R?.id || ''); if (now !== scene) { scene = now; acc = cnt = 0; trial = null; minRatio = .65; }
+    const now = S.mode + (R?.id || '') + (game?.mode || ''); if (now !== scene) { scene = now; acc = cnt = 0; trial = null; minRatio = .65; }
     acc += d; if (++cnt < 50) return; const m = acc / cnt; acc = cnt = 0;
     let n = ratio;
     if (trial && m > trial.m * .92) n = minRatio = trial.r; else if (m > .027) n = Math.max(minRatio, ratio * .85); else if (m < .0172) n = Math.min(DPR, ratio * 1.08);
@@ -249,7 +291,7 @@ async function start() {
   $('.bar i').style.width = '96%'; await compile(ext, ext); step(.01, 20); pipe.render(.01);
   if (q.has('test')) {
     const room = entryId() ? await ensure(entryId(), false) : null; if (room) setRoom(room);
-    window.__t = { S, ext, orbit, camera, oc, P, look, VIEWS, pose, act, enter, leave, goRoom, goSpot, ensure, setRoom, renderer, setFloor, rooms, get room() { return R; }, get SPOTS() { return Object.fromEntries((R?.spots || []).map((s) => [s.name, [s.pos, s.target]])); },
+    window.__t = { S, host, play, toCity, orbit, camera, oc, P, look, VIEWS, pose, act, enter, leave, goRoom, goSpot, ensure, setRoom, renderer, setFloor, rooms, get room() { return R; }, get SPOTS() { return Object.fromEntries((R?.spots || []).map((s) => [s.name, [s.pos, s.target]])); },
       show: (v) => { showRoom = v; }, applyRoom, ang, draw(t = 24, n = 1) { for (let i = 0; i < n; i++) step(.05, t); renderer.info.reset(); pipe.render(.02); }, step, placeRoom, resize };
     mode('city'); $('#load').remove(); document.head.insertAdjacentHTML('beforeend', '<style>*{transition:none!important}</style>'); return;
   }

@@ -1,0 +1,41 @@
+// 'street' rejimi: ko'chada piyoda yurish. Egasi: ko'cha quruvchisi.
+import { ENTRANCE, SPAWN, DOORSTEP, streetGround, streetCeiling } from './world.js';
+import { streetHooks as cars } from './car.js';
+import { createStreetLife } from './street-life.js';
+
+export default function createStreet(game) {
+  const P = game.player.position, life = createStreetLife(game);
+  return {
+    scene: game.host.ext,
+    world: null,
+    ground: streetGround,
+    step: 'stone',
+    speed: { walk: 2.1, run: 5.2 },
+    camera: { dist: 4.2, pivot: 1.55, pitch: .16, ceiling: streetCeiling },
+    /** params: {from, at?: {x,z,yaw}} */
+    async enter({ from, at } = {}) {
+      this.world = game.streetWorld();
+      const s = at || (from === 'lobby' ? DOORSTEP : SPAWN);
+      game.player.place(s.x, streetGround(s.x, s.z), s.z, s.yaw);
+      cars.enter(game); life.enter();
+    },
+    exit(next) { cars.exit(game, next); life.close(); },
+    /** o'yin to'xtaganda */
+    dispose() { cars.dispose(game); life.dispose(); },
+    update(dt, t) {
+      cars.update(game, dt, t); life.update(dt);
+      if (game.busy) return;
+      // eshikdan ichkariga yurib kirish (aylanma eshik va ikki yon eshik)
+      const revolving = Math.abs(P.x - ENTRANCE.x) < 1.15 && P.z < 45.1 && P.z > 43;
+      const side = Math.abs(Math.abs(P.x) - ENTRANCE.sideX) < 1 && P.z < 44.05 && P.z > 43 && life.isOpen(P.x); // yon eshiklar o'zi suriladi
+      if (revolving || side) { game.sound.play('door'); game.go('lobby'); }
+    },
+    /** [{id, label, x, z, radius, run}] */
+    actions() {
+      return [
+        { id: 'enter', label: 'Mehmonxonaga kirish', x: 0, z: 46, radius: 2.2, run: () => { game.sound.play('door'); game.go('lobby'); } },
+        ...life.actions(), ...cars.actions(game),
+      ];
+    },
+  };
+}
