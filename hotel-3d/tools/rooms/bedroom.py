@@ -11,7 +11,7 @@ from mathutils import Vector, Matrix, noise
 
 XC, ZW = 1.725, 4.70                 # half width, window wall (scene z)
 W, D, H = 3.45, 6.34, 2.80
-L = Room('bedroom', W, D, H, exposure=1.04, night=(7.0, .8), curtain=.45, fov=64, wb='3900K')
+L = Room('bedroom', W, D, H, exposure=1.04, night=(7.0, .8), curtain=.45, fov=64, wb='4050K')
 rng = random.Random(11)
 
 
@@ -92,7 +92,7 @@ def walnut_image():
     v = .40 * g1 + .28 * g2 + .55 * band + .26 * streak + .20 * mott
     v = (v - v.mean()) / v.std() * .88
     stops = [-2.6, -1.4, -.4, .5, 1.4, 2.6]
-    cols = np.array([[50, 37, 33], [68, 50, 43], [93, 69, 58], [113, 85, 70], [136, 104, 84], [162, 128, 103]], np.float32)
+    cols = np.array([[60, 42, 35], [82, 57, 45], [111, 78, 61], [135, 97, 76], [161, 120, 94], [188, 146, 115]], np.float32)
     return np.stack([np.interp(v, stops, cols[:, i]) for i in range(3)], 2).astype('u1')
 
 
@@ -156,8 +156,8 @@ def painting_image(seed=5):
 
 # ---------------------------------------------------------------- materials
 walnut = L.image('walnut', walnut_image(), tile=(1.15, 2.5), rough=.23, coat=.3)
-walnut_edge = L.plain('walnut_edge', '#9c7a64', rough=.3)
-floor = L.pbr('floor', 'cgbc_herringbone_parquet_flooring_005', tile=1.35, color='#72605a', contrast=1.6, rough=.3, normal=.8)
+walnut_edge = L.plain('walnut_edge', '#a87d5e', rough=.28)
+floor = L.pbr('floor', 'cgbc_herringbone_parquet_flooring_005', tile=1.35, color='#8a6e60', contrast=1.7, rough=.3, normal=.8)
 paint = L.plain('paint', '#c6c6c1', rough=.82)
 niche = L.plain('niche', '#c0c1bf', rough=.62)
 ceil = L.plain('ceiling', '#e4e2de', rough=.9)
@@ -169,17 +169,17 @@ blackm = L.plain('black_matte', '#101011', rough=.7)
 gap = L.plain('shadow_gap', '#160d09', rough=.8)
 chrome_dk = L.plain('black_chrome', (.075, .065, .055), rough=.14, metal=1)
 brass = L.plain('brass', (.80, .55, .26), rough=.22, metal=1)
-gold = L.plain('gold', (.86, .63, .25), rough=.34, metal=1)
+gold = L.plain('gold', (.88, .68, .34), rough=.3, metal=1)
 nickel = L.plain('nickel', (.55, .52, .47), rough=.3, metal=1)
 silver = L.plain('silver', (.78, .78, .76), rough=.25, metal=1)
 stone = L.pbr('black_stone', 'st_marble_038', tile=(1.2, 2.2), rough=.14, normal=.2)
 leather = L.pbr('leather', 'acg_leather_037', tile=.55, color='#ccc9bd', rough=.42, normal=.55)
 leather_seam = L.plain('leather_seam', '#aaa293', rough=.5)
-cover = L.image('cover', melange_image('#676e77', 1), tile=.55, rough=.93, normal_img=normal_of('acg_fabric_030'), normal=1.3)
-cover_seam = L.plain('cover_seam', '#555b63', rough=.95)
-pil_g = L.image('pillow_grey', melange_image('#5d5e62', 2, 1.25), tile=.45, rough=.93, normal_img=normal_of('acg_fabric_030'), normal=1.2)
+cover = L.image('cover', melange_image('#67696d', 1), tile=.55, rough=.93, normal_img=normal_of('acg_fabric_030'), normal=1.3)
+cover_seam = L.plain('cover_seam', '#57595d', rough=.95)
+pil_g = L.image('pillow_grey', melange_image('#57534f', 2, 1.25), tile=.45, rough=.93, normal_img=normal_of('acg_fabric_030'), normal=1.2)
 pil_w = L.pbr('pillow_linen', 'acg_fabric_036', tile=.42, color='#d4d2cc', rough=.92, normal=1.3)
-rug = L.pbr('rug', 'acg_carpet_012', tile=.7, color='#efede7', contrast=.3, rough=.97, normal=1.6)
+rug = L.pbr('rug', 'acg_carpet_012', tile=.7, color='#f6f2e8', contrast=.3, rough=.97, normal=1.6)
 curt = L.pbr('curtain', 'acg_fabric_036', tile=.5, color='#6e5a54', rough=.9, normal=1.0)
 sheer = L.sheer('sheer', '#f3f0ea', .5)
 opal = L.emit('opal', '3900K', 1.5, base='#eeeae2', web=.55)
@@ -247,10 +247,10 @@ def schuko(x, y, z, normal):
     rot = (0, 90, 0) if nx else (90, 0, 0)
     def at(u, v, d):
         return (x + nx * d + tx * u, y + v, z + nz * d + tz * u)
-    L.torus(P(*at(0, 0, .0016)), .019, .0016, plastic, rot=rot, seg=40, rseg=8, group='probe')
-    L.cylinder(P(*at(0, 0, .0002)), .0178, .0006, L.plain('socket_cup', '#d3d3d0', rough=.35), bevel=0, seg=32, rot=rot, group='probe')
+    L.torus(P(*at(0, 0, .0018)), .0192, .0022, plastic, rot=rot, seg=40, rseg=8, group='probe')
+    L.cylinder(P(*at(0, 0, .0002)), .0178, .0006, L.plain('socket_cup', '#c2c2bd', rough=.35), bevel=0, seg=32, rot=rot, group='probe')
     for u in (-.0085, .0085):
-        L.cylinder(P(*at(u, 0, .0008)), .0028, .0008, hole, bevel=0, seg=12, rot=rot, group='probe')
+        L.cylinder(P(*at(u, 0, .0008)), .0036, .0008, hole, bevel=0, seg=12, rot=rot, group='probe')
     for v in (-.0172, .0172):
         obox(at(0, v, .0016), normal, .006, .0035, .002, silver)
 
@@ -342,7 +342,8 @@ fan_ornament(-.135, .79, 3.235)
 # glass cloche with a silver sprig
 petal = L.plain('petal', '#f1efe8', rough=.35, metal=.3)
 cyl(-.135, 1.13, 3.075, .064, .022, blackm, group='furn', seg=40, bevel=.004)
-L.prop('bed-dome', P(-.135, 1.151, 3.075), group='probe', size=(.108, .108, .145))
+L.lathe(P(-.135, 1.151, 3.075), [(.056, 0), (.0555, .085)] + [(.0555 * math.cos(a), .085 + .055 * math.sin(a)) for a in (.26, .52, .79, 1.05, 1.31, 1.45)] + [(0, .1405)],
+        L.glass('dome_glass', '#f4f7f7', opacity=.02, rough=.008), seg=40, group='probe')
 tube([(-.135, 1.152, 3.075), (-.135, 1.19, 3.08), (-.13, 1.235, 3.07)], .0016, silver)
 for k_, (dx, dy, dz) in enumerate(((0, .09, -.02), (.012, .105, .012), (-.008, .07, .028), (.006, .055, -.026), (-.01, .115, -.004))):
     tip = (-.135 + dx, 1.152 + dy, 3.075 + dz)
@@ -362,8 +363,7 @@ for k_, (dx, dy, dz) in enumerate(((.02, .27, -.075), (.0, .30, .02), (-.02, .24
 # books and a box on the shelves (mostly outside the photo frame)
 L.books(P(-.03, .471, 3.555), (0, 1), .14, depth=.17, h=(.2, .27), seed=3, lean=False)
 L.books(P(-.04, 1.831, 3.555), (0, 1), .15, depth=.16, h=(.09, .12), seed=8)
-L.prop('bed-books-stack', P(-.14, .12, 3.47), yaw=90, size=(.16, None, None), group='furn')
-L.lathe(P(-.14, .12, 3.08), [(0, 0), (.05, 0), (.075, .05), (.068, .11), (.035, .16), (.028, .19), (.034, .2), (.026, .198), (0, .17)], L.plain('vase_stone', '#cfc6b6', rough=.55), seg=32, group='vertex')
+L.lathe(P(-.14, .12, 3.47), [(0, 0), (.05, 0), (.075, .05), (.068, .11), (.035, .16), (.028, .19), (.034, .2), (.026, .198), (0, .17)], L.plain('vase_stone', '#cfc6b6', rough=.55), seg=32, group='vertex')
 
 
 # ---------------------------------------------------------------- bed
@@ -693,11 +693,11 @@ for i, (x0, x1) in enumerate(BAYS):
     for y in SHELVES:
         uvoff(bx(x0, x1, y - .026, y, WZ, -.078, walnut, .0015))
         bx(x0 + .004, x1 - .004, y - .0265, y - .0255, -.135, -.11, L.plain('led_alu', '#8d8a85', rough=.35, metal=1), 0, group='probe')
-        L.led(P(x0 + .012, y - .029, -.122), P(x1 - .012, y - .029, -.122), aim=(0, .55, -1), power=5.5, col='3000K', width=.02, strength=18)
-    L.led(P(x0 + .012, 2.706, -.122), P(x1 - .012, 2.706, -.122), aim=(0, .55, -1), power=3.5, col='3000K', width=.02, strength=12)
+        L.led(P(x0 + .012, y - .029, -.122), P(x1 - .012, y - .029, -.122), aim=(0, .55, -1), power=8, col='3000K', width=.02, strength=20)
+    L.led(P(x0 + .012, 2.706, -.122), P(x1 - .012, 2.706, -.122), aim=(0, .55, -1), power=5, col='3000K', width=.02, strength=14)
     # soft vertical glow strips at the sides of each bay
     for x, s in ((x0 + .006, 1), (x1 - .006, -1)):
-        L.led(P(x, .55, -.135), P(x, 1.43, -.135), aim=(s, .5, 0), power=1.8, col='3000K', width=.01, strength=5)
+        L.led(P(x, .55, -.135), P(x, 1.43, -.135), aim=(s, .5, 0), power=2.6, col='3000K', width=.01, strength=6)
     rod((x0, 1.385, -.33), (x1, 1.385, -.33), .0125, black, seg=12)
     for x in (x0 + .006, x1 - .006):
         cyl(x, 1.373, -.33, .019, .025, black, seg=16)
@@ -804,7 +804,7 @@ storage_box(1.55, .058, -.32, .42, .3, .4, L.plain('box_dk', '#2c2520', rough=.5
 towel_stack((1.55, .425, -.31), (.38, .36, .065), folded[0], n=2)
 
 # sliding doors: smoked glass in thin black frames
-smoke = L.glass('ward_glass', '#c2b6ac', opacity=.05, rough=.015)
+smoke = L.glass('ward_glass', '#d4ccc5', opacity=.045, rough=.015)
 for i, (x0, x1, z) in enumerate(((.06, .668, -.012), (.652, 1.268, -.038), (1.252, 1.87, -.012))):
     y0, y1 = .056, 2.71
     for a, b in ((x0, x0 + .022), (x1 - .022, x1)):
