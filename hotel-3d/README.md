@@ -24,5 +24,6 @@ Xona Blender'da modellangan, yorug'ligi Cycles'da oldindan hisoblangan. Mebel jo
 ```bash
 python tools/build_room.py /tmp/bake 32
 python tools/pack_lightmaps.py /tmp/bake public/room
+python tools/fix_bevels.py /tmp/bake/room.glb public/room/room.glb
 python tools/make_textures.py public/tex
 ```
