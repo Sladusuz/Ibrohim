@@ -1,0 +1,33 @@
+import * as THREE from 'three';
+// Barcha tashqi shaderlar uchun umumiy osmon, tuman va xesh
+export const SKY_GLSL = /* glsl */`
+float hash1(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+vec3 skyBase(vec3 d){
+  float y=max(d.y,0.);
+  vec3 c=mix(vec3(.072,.100,.290),vec3(.036,.055,.200),smoothstep(0.,.30,y));
+  c=mix(c,vec3(.012,.020,.085),smoothstep(.25,.95,y));
+  float az=.5+.5*dot(normalize(d.xz+1e-4),normalize(vec2(-.75,.5)));
+  c+=vec3(.30,.13,.12)*exp(-y*9.)*pow(az,3.)*.55;
+  c+=vec3(.10,.07,.07)*exp(-y*22.);
+  return c;
+}
+vec3 fogMix(vec3 c, vec3 wp, vec3 cam){
+  vec3 v=wp-cam; float d=length(v); float f=1.-exp(-pow(d*.00056,1.5));
+  return mix(c, skyBase(vec3(v.x,max(v.y,0.)*.4,v.z)/d)*.92, f);
+}`;
+export function makeSky(noise) {
+  const m = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, depthTest: false,
+    uniforms: { uN: { value: noise }, uT: { value: 0 } },
+    vertexShader: `varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.); gl_Position=p.xyww; }`,
+    fragmentShader: `uniform sampler2D uN; uniform float uT; varying vec3 vD; ${SKY_GLSL}
+    float cl(vec2 p){ return texture2D(uN,p).r*.55+texture2D(uN,p*2.3+.3).g*.3+texture2D(uN,p*6.1).b*.15; }
+    void main(){ vec3 d=normalize(vD); vec3 c=skyBase(d);
+      if(d.y>.01){ vec2 p=d.xz/(d.y+.16)*.085; float a=cl(p+uT*.0006); float b=cl(p+vec2(.012,-.008)+uT*.0006);
+        float k=smoothstep(.47,.72,a)*smoothstep(.01,.16,d.y); float rim=clamp((a-b)*7.+.5,0.,1.);
+        vec3 cc=mix(vec3(.040,.045,.120),vec3(.165,.130,.270),rim*exp(-d.y*1.4)); c=mix(c,cc,k*.72); 
+        vec2 g=floor(d.xz/(d.y+.5)*260.); float s=step(.9985,hash1(g)); c+=s*(1.-k)*smoothstep(.25,.7,d.y)*.35*hash1(g+3.); }
+      gl_FragColor=vec4(c,1.); }`,
+  });
+  const o = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), m); o.frustumCulled = false; o.renderOrder = -10; return o;
+}
