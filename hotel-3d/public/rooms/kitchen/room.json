@@ -450,7 +450,7 @@
  "probes": [
   {
    "pos": [
-    -0.75,
+    0.25,
     1.45,
     -3.0
    ],
@@ -460,33 +460,13 @@
     -8.1
    ],
    "max": [
-    1.25,
+    3.95,
     2.6,
-    -0.0
+    0.0
    ],
    "lamp": "env0_lamp.hdr",
    "night": "env0_night.hdr",
    "tv": "env0_tv.hdr"
-  },
-  {
-   "pos": [
-    2.3,
-    1.5,
-    -2.7
-   ],
-   "min": [
-    1.3,
-    0.0,
-    -4.4
-   ],
-   "max": [
-    3.95,
-    2.6,
-    -0.45
-   ],
-   "lamp": "env1_lamp.hdr",
-   "night": "env1_night.hdr",
-   "tv": "env1_tv.hdr"
   }
  ],
  "version": 1,
@@ -503,7 +483,7 @@
    0
   ]
  },
- "exposure": 1.68,
+ "exposure": 1.3,
  "tonemap": "neutral",
  "fov": 56,
  "night": [
@@ -513,56 +493,38 @@
  "curtain": 0.5,
  "glb": "room.glb",
  "atlases": {
-  "shell_p0": {
-   "lamp": "lm_shell_p0_lamp.webp",
-   "nt": "lm_shell_p0_nt.webp",
-   "k": [
-    1.5797712802886963,
-    0.071017394514171,
-    0.09394761746395197
-   ]
-  },
-  "shell_p1": {
-   "lamp": "lm_shell_p1_lamp.webp",
-   "nt": "lm_shell_p1_nt.webp",
+  "shell": {
+   "lamp": "lm_shell_lamp.webp",
+   "nt": "lm_shell_nt.webp",
    "k": [
     4.0,
-    0.11155097289111993,
-    0.026693733164919964
+    0.07465211943416294,
+    0.08563548649244179
    ]
   },
-  "furn_p1": {
-   "lamp": "lm_furn_p1_lamp.webp",
-   "nt": "lm_furn_p1_nt.webp",
+  "furn": {
+   "lamp": "lm_furn_lamp.webp",
+   "nt": "lm_furn_nt.webp",
    "k": [
-    4.0,
-    0.15916614650183902,
-    0.019748681381944744
-   ]
-  },
-  "furn_p0": {
-   "lamp": "lm_furn_p0_lamp.webp",
-   "nt": "lm_furn_p0_nt.webp",
-   "k": [
-    4.0,
-    0.16572436008568836,
-    0.04076888001440904
+    3.4903788566589355,
+    0.16299134397857706,
+    0.027773334023911023
    ]
   }
  },
  "tint": {
   "night": [
-   0.9092,
-   0.9513,
-   1.7496
+   0.9176,
+   0.9518,
+   1.7198
   ],
   "tv": [
-   0.3274,
-   1.0011,
-   2.97
+   0.3263,
+   1.0006,
+   2.9779
   ]
  },
- "stamp": 1798225920,
+ "stamp": 1798226870,
  "draft": true,
  "spp": 8
 }

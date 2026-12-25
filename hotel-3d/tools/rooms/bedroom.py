@@ -972,7 +972,7 @@ L.camera('D_shelf', P(.95, 1.25, 3.55), P(-.2, 1.05, 3.12), lens=32)
 L.camera('D_bed', P(1.75, 1.45, 2.95), P(.35, .65, 1.65), lens=28)
 L.camera('D_ward', P(1.75, 1.45, 1.55), P(.85, 1.2, -.3), lens=24)
 L.camera('D_door', P(2.7, 1.3, .9), P(2.45, 1.0, -1.6), lens=24)
-L.spot('Umumiy', P(2.40, 1.38, 3.62), P(2.40 - 2 * s40, 1.30, 3.62 - 2 * c40))
+L.spot('Umumiy', P(2.27, 1.38, 3.38), P(2.27 - 2 * s40, 1.30, 3.38 - 2 * c40))     # photo view, stepped clear of the armchair
 L.spot('Karavot', P(2.72, 1.55, .62), P(.35, .70, 2.35))
 L.spot('Shkaf', P(2.62, 1.45, 2.05), P(.55, 1.22, -.35))
 L.spot('TV', P(.62, 1.48, 3.28), P(3.45, .98, 1.45))
