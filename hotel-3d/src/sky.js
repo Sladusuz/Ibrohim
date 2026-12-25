@@ -32,5 +32,5 @@ export function makeSky(noise) {
           c+=vec3(.85,.9,1.)*smoothstep(aa,0.,r-.03)*(1.-k)*smoothstep(.25,.7,d.y)*(.12+.5*pow(hash1(g+3.),3.)); } }
       gl_FragColor=vec4(c,1.); }`,
   });
-  const o = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), m); o.frustumCulled = false; o.renderOrder = -10; return o;
+  const o = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), m); o.frustumCulled = false; o.renderOrder = -10; o.layers.enable(1); return o;
 }

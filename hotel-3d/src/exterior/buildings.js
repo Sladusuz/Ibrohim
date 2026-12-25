@@ -230,7 +230,12 @@ function pavilion(mx, pane, x, z, rot, R) {
   // pol, tom plitasi, shift
   fr.box(-.3, W + .3, 0, .18, -D - .3, .3, [.62, .58, .52], STONE, [.05, .035, .02], { bottom: false });
   fr.box(-1.3, W + 1.3, H, H + .42, -D - 1.3, 1.7, [.10, .095, .09], METAL, undefined, { bottom: false });
-  fr.box(-1.1, W + 1.1, H + .42, H + .55, -D - 1.1, 1.5, [.25, .24, .23], PLASTER, undefined, { bottom: false });
+  fr.box(-1.1, W + 1.1, H + .42, H + .47, -D - 1.1, 1.5, [.13, .125, .12], PLASTER, undefined, { bottom: false });
+  // tom: parapet, shag'al chetlar, yog'och pergola reykalari, zenit derazalar va konditsioner
+  for (const [a0, a1, d0, d1] of [[-1.3, W + 1.3, 1.5, 1.7], [-1.3, W + 1.3, -D - 1.3, -D - 1.1], [-1.3, -1.1, -D - 1.1, 1.5], [W + 1.1, W + 1.3, -D - 1.1, 1.5]]) fr.box(a0, a1, H + .42, H + .72, d0, d1, [.2, .19, .18], METAL, undefined, { bottom: false });
+  for (let a = .4; a < 6.4; a += .42) fr.box(a, a + .16, H + .5, H + .58, -D + .4, .6, [.34, .2, .1], PLASTER, undefined, { bottom: false });
+  for (const a of [7.6, 10.4]) { fr.box(a, a + 1.8, H + .47, H + .66, -6.4, -3.6, [.1, .1, .11], METAL, undefined, { bottom: false }); fr.flat(a + .12, a + 1.68, H + .665, -6.28, -3.72, 1, [.75, .5, .28], LIGHT); }
+  for (const [a, d] of [[13, -7], [13, -2.2], [8, -.9]]) { fr.box(a, a + 1.3, H + .47, H + 1.05, d, d + .9, [.45, .46, .47], METAL, undefined, { bottom: false }); fr.box(a + .15, a + 1.15, H + 1.05, H + 1.09, d + .1, d + .8, [.08, .08, .09], METAL, undefined, { bottom: false }); }
   fr.flat(-1.3, W + 1.3, H - .002, -D - 1.3, 1.7, -1, [.55, .36, .2], PLASTER, [.22, .14, .07]);
   for (let a = .6; a < W; a += 1.7) for (let d = -D + 1; d < 1.6; d += 2.2) fr.flat(a, a + .14, H - .006, d, d + .14, -1, [2.0, 1.45, .8], LIGHT);
   // shisha devorlar va romlar

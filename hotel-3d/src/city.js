@@ -97,7 +97,11 @@ export async function buildCity({ noise, waterN, renderer }) {
   if (people) g.add(people.group);
   // uzoqdagi chiroqlar gilami
   for (let i = 0; i < 7000; i++) { const t = R() * TAU, r = 700 + R() ** .8 * 3100, k = R(); lamps.push([CX + Math.cos(t) * r, 3 + R() * 14 + (r > 2000 ? R() * 22 : 0), CZ + Math.sin(t) * r, ...(k < .72 ? [1, .6, .28] : k < .9 ? [1, .85, .65] : [.6, .8, 1]), .5 + R() * 1.0, false]); }
-  g.add(fx.mesh(fm), glow.mesh());
+  const fxm = fx.mesh(fm), glm = glow.mesh(); g.add(fxm, glm);
+  // ko'l suvida aks etadigan narsalar (1-qatlam)
+  for (const x of [fxm, glm, built?.group, g.children[0]]) x?.traverse((o) => o.layers.enable(1));
+  // daraxtlardan faqat impostorlar (yengil) aks etadi - byudjet uchun
+  for (const k of Object.values(veg?.kinds || {})) k.far?.layers.enable(1);
   const size = new THREE.Vector2(); let last = null;
   return {
     group: g, lamps, facade: fm, parts: { veg, cars, animals, people, layout: L },
@@ -113,7 +117,7 @@ export async function buildCity({ noise, waterN, renderer }) {
 export function lampPoints(list, uH) {
   const n = list.length, p = new Float32Array(n * 3), c = new Float32Array(n * 3), s = new Float32Array(n); list.forEach((l, i) => { p.set([l[0], l[1], l[2]], i * 3); c.set([l[3], l[4], l[5]], i * 3); s[i] = l[6]; });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('col', new THREE.BufferAttribute(c, 3)); g.setAttribute('size', new THREE.BufferAttribute(s, 1));
-  const m = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uH },
-    vertexShader: `attribute vec3 col; attribute float size; uniform float uH; varying vec3 vC; void main(){ vec4 v=viewMatrix*vec4(position,1.); float d=-v.z; float s=size*uH*projectionMatrix[1][1]*1.05/d; float m=max(uH/540.,1.); float k=min(1.,s/m); vC=col*(k*.8+.2)*exp(-d*.00045); v.xyz*=(1.-min(1.,.6/d)); gl_Position=projectionMatrix*v; gl_PointSize=clamp(s,m*1.5,uH*.12); }`,
+  const m = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uH, uK: { value: 1 } },
+    vertexShader: `attribute vec3 col; attribute float size; uniform float uH,uK; varying vec3 vC; void main(){ vec4 v=viewMatrix*vec4(position,1.); float d=-v.z; float s=uK*size*uH*projectionMatrix[1][1]*1.05/d; float m=max(uH/540.,1.); float k=min(1.,s/m); vC=col*(k*.8+.2)*exp(-d*.00045); v.xyz*=(1.-min(1.,.6/d)); gl_Position=projectionMatrix*v; gl_PointSize=clamp(s,m*1.5,uH*.12); }`,
     fragmentShader: `varying vec3 vC; void main(){ float r=length(gl_PointCoord-.5)*2.; float a=exp(-r*r*28.)*3.2+exp(-r*4.2)*.42*smoothstep(1.,.6,r); gl_FragColor=vec4(vC*a,1.); }` })); m.frustumCulled = false; m.renderOrder = 4; return m;
 }

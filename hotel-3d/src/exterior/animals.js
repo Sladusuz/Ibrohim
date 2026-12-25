@@ -86,7 +86,7 @@ export function buildAnimals() {
   const inst = []; let nSh = 0;
   for (const [id, items] of flocks) {
     const sp = staticParts(`ani-${id}`); if (!sp) continue;
-    const meshes = sp.parts.map((p) => { const im = new THREE.InstancedMesh(p.geometry, mat(p.material), items.length); im.frustumCulled = false; group.add(im); return im; });
+    const meshes = sp.parts.map((p) => { const im = new THREE.InstancedMesh(p.geometry, mat(p.material), items.length); im.frustumCulled = false; if (id.endsWith('swim')) im.layers.enable(1); group.add(im); return im; });
     inst.push({ meshes, items }); nSh += items.length;
   }
   const stShadow = new THREE.InstancedMesh(quad, shMat, Math.max(1, nSh)); stShadow.frustumCulled = false; group.add(stShadow);

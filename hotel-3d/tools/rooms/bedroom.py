@@ -158,7 +158,7 @@ def painting_image(seed=5):
 # ---------------------------------------------------------------- materials
 walnut = L.image('walnut', walnut_image(), tile=(1.5, 3.1), rough=.23, coat=.3)
 walnut_edge = L.plain('walnut_edge', '#a87d5e', rough=.28)
-floor = L.pbr('floor', 'cgbc_herringbone_parquet_flooring_005', tile=1.35, color='#7a5d4c', contrast=1.85, rough=.3, normal=.8)
+floor = L.pbr('floor', 'cgbc_herringbone_parquet_flooring_005', tile=1.35, color='#6e5244', contrast=1.85, rough=.3, normal=.8)
 paint = L.plain('paint', '#c6c6c1', rough=.82)
 niche = L.plain('niche', '#c0c1bf', rough=.62)
 ceil = L.plain('ceiling', '#e4e2de', rough=.9)
@@ -180,13 +180,13 @@ cover = L.image('cover', melange_image('#66686c', 1, .8), tile=.55, rough=.93, n
 cover_seam = L.plain('cover_seam', '#57595d', rough=.95)
 pil_g = L.image('pillow_grey', melange_image('#555559', 2, .9), tile=.45, rough=.93, normal_img=normal_of('acg_fabric_030'), normal=1.2)
 pil_w = L.pbr('pillow_linen', 'acg_fabric_036', tile=.42, color='#d4d2cc', rough=.92, normal=1.3, size=512)
-rug = L.pbr('rug', 'acg_carpet_012', tile=.7, color='#f6f2e8', contrast=.3, rough=.97, normal=1.6, size=512)
+rug = L.pbr('rug', 'acg_carpet_012', tile=.7, color='#e8e2d6', contrast=.3, rough=.97, normal=1.6, size=512)
 curt = L.pbr('curtain', 'acg_fabric_036', tile=.5, color='#6e5a54', rough=.9, normal=1.0, size=512)
 sheer = L.sheer('sheer', '#f3f0ea', .5)
 opal = L.emit('opal', '3900K', 1.5, base='#eeeae2', web=.55)
 # warm, not clipped to white on the web: pre-register the materials L.led() looks up by name
-L.emit('led_3000K_20_lamp', '2600K', 20, web=1.6)
-L.emit('led_3000K_14_lamp', '2600K', 14, web=1.4)
+L.emit('led_3000K_20_lamp', '2600K', 20, web=2.3)
+L.emit('led_3000K_14_lamp', '2600K', 14, web=2.0)
 
 # ---------------------------------------------------------------- shell
 WIN = (.45 - XC, 3.15 - XC, .12, 2.52)
@@ -225,7 +225,7 @@ panel(3.563, ZW, 0, 2.02, x0=-.30)
 
 # ---------------------------------------------------------------- split air conditioner
 def ac():
-    body = L.plain('ac_body', '#3c3f44', rough=.3)
+    body = L.plain('ac_body', '#54585e', rough=.3)
     front = L.image('ac_front', ac_front_image(), tile=None, rough=.07, coat=.5)
     bx(-.12, .19, 2.075, 2.352, 3.15, 3.965, body, .035)
     bx(.17, .218, 2.105, 2.352, 3.165, 3.95, chrome_dk, .016)
@@ -926,9 +926,11 @@ bx(.43, 3.17, .095, .12, ZW - .13, ZW + .01, stone, .004, group='shell')       #
 bx(0.001, W - .001, 2.60, H - .001, ZW - .42, ZW - .395, ceil, .002, group='shell')
 bx(0.001, W - .001, 2.60, 2.62, ZW - .394, ZW - .33, ceil, .002, group='shell')
 L.led(P(.05, 2.63, ZW - .37), P(W - .05, 2.63, ZW - .37), aim=(0, -.5, -1), power=2.5, col='3500K', width=.02, strength=6)
-L.curtain(-1.52, 1.52, sheer, y=.19, z0=.02, z1=2.77, static=True, amp=.035, folds=18, name='sheer')
-L.curtain(-1.70, .02, curt, y=.31, z0=.02, z1=2.77, amp=.055, open=.24, closed=1.0, folds=9)
-L.curtain(1.70, -.02, curt, y=.31, z0=.02, z1=2.77, amp=.055, open=.24, closed=1.0, folds=9)
+cur = [L.curtain(-1.52, 1.52, sheer, y=.19, z0=.02, z1=2.77, static=True, amp=.035, folds=18, name='sheer'),
+       L.curtain(-1.70, .02, curt, y=.31, z0=.02, z1=2.77, amp=.055, open=.24, closed=1.0, folds=9),
+       L.curtain(1.70, -.02, curt, y=.31, z0=.02, z1=2.77, amp=.055, open=.24, closed=1.0, folds=9)]
+for ob_ in cur:
+    ob_.data.flip_normals()
 L.hotspot('curtain', P(1.75, 1.35, ZW - .28), (2.6, .2, 2.3))
 
 # ---------------------------------------------------------------- reading corner by the window

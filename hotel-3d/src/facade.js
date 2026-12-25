@@ -123,7 +123,9 @@ export function facadeMaterial() {
         vec3 V=normalize(vP-cameraPosition), n=normalize(vN); vec3 c;
         vec3 up=vG*exp(-vU.y/max(7.,Hh*.22));
         if(abs(n.y)>.5){
-          float g=texture2D(uN,vP.xz*.02).r; c=(st==3.?vec3(.09,.11,.17):vWc*.35+.02)*(.45+.6*g)*skyBase(vec3(0.,1.,0.))*7.;
+          vec2 rp=vP.xz; float gn=texture2D(uN,rp*.09).g, gf=hash1(floor(rp*7.)), fw=fwidth(rp.x*7.); // shag'alli tekis tom
+          vec3 rc=mix(vec3(.055,.052,.055),vec3(.11,.10,.095),smoothstep(.35,.65,texture2D(uN,rp*.021).r))*(.75+.5*gn)*mix(.7+.6*gf,1.,smoothstep(.3,1.,fw)); vec2 e=abs(fract(rp/6.)-.5); rc*=1.-.25*(1.-smoothstep(0.,.012+fwidth(rp.x/6.),.5-max(e.x,e.y)));
+          if(st!=3.) rc=mix(rc,vWc*.22,.35); c=rc*(1.+skyBase(vec3(0.,1.,0.))*5.);
           vec2 q=abs(fract(vP.xz/vec2(6.,4.))-.5); c*=.75+.25*step(.02,min(q.x,q.y));
           gl_FragColor=vec4(clamp(fogMix(c,vP,cameraPosition),0.,60.),1.); return; }
         vec2 u=vU/cs, id=floor(u), f=u-id, w=fwidth(u); float lod=smoothstep(.35,.9,max(w.x,w.y));

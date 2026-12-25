@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw, ImageFilter
 from lib import Room
 
 W, D, H = 4.22, 6.6, 2.72
-L = Room('living', W, D, H, exposure=.93, night=(7.0, .8), curtain=0.0, fov=66, wb='5150K', seed=7)
+L = Room('living', W, D, H, exposure=1.02, night=(7.0, .8), curtain=0.0, fov=66, wb='5150K', seed=7)
 HW = W / 2
 LOW = 2.6          # osma shift pasti
 
@@ -88,7 +88,7 @@ def floral(n=1024, seed=5):
     """Cushion print: grey hydrangea heads, big veined leaves and thin stems on off-white linen (tileable)."""
     r = random.Random(seed)
     ss = n * 2
-    base = (226, 223, 217)
+    base = (236, 233, 227)
     im = Image.new('RGB', (ss, ss), base)
     d = ImageDraw.Draw(im)
     offs = [(ox, oy) for ox in (-ss, 0, ss) for oy in (-ss, 0, ss)]
@@ -208,7 +208,7 @@ lp, lpn = speckle('#bcbdb9', '#989893', '#d6d6d1', nd=4200, nl=3400, seed=15)
 ledge = L.image('wall_ledge', lp, tile=.8, rough=.7, normal_img=lpn, normal=.8)
 ceil = L.plain('ceil_white', '#d9d8d5', rough=.88)
 stretch = L.plain('ceil_stretch', '#eceeec', rough=.22, spec=.5)
-sofa = L.pbr('sofa_grey', 'acg_fabric_030', tile=.42, color='#6d7276', rough=.93, sheen=.25, normal=1.4, size=512)
+sofa = L.pbr('sofa_grey', 'acg_fabric_030', tile=.42, color='#676c70', rough=.93, sheen=.25, normal=1.4, size=512)
 sofa_pipe = L.plain('sofa_seam', '#5b6064', rough=.92)
 ci, cin = floral()
 cush = L.image('cushion_print', ci, tile=.62, rough=.9, normal_img=cin, normal=.8)
@@ -219,8 +219,8 @@ panel = L.image('panel_stripe', pi_, tile=.4, rough=.75, normal_img=pin, normal=
 sheer = L.sheer('voile', '#fbfbf9', opacity=.89)
 wenge = L.pbr('wenge', 'acg_wood_067', tile=1.1, color='#36241b', rough=.22, normal=0, rotate=90, size=512)
 wenge_h = L.pbr('wenge_h', 'acg_wood_067', tile=1.1, color='#36241b', rough=.16, normal=0, size=512)
-gloss_grey = L.plain('gloss_grey', '#a9ada8', rough=.09, spec=.55, coat=.4)
-matte_grey = L.plain('front_grey', '#a6a49f', rough=.2, spec=.5)
+gloss_grey = L.plain('gloss_grey', '#bcc0bb', rough=.09, spec=.55, coat=.4)
+matte_grey = L.plain('front_grey', '#b9b7b2', rough=.2, spec=.5)
 black = L.plain('black_gloss', '#0c0c0d', rough=.1, spec=.5)
 black_m = L.plain('black_matte', '#111112', rough=.55)
 chrome = L.metal('chrome', 'chrome', .12)
@@ -267,7 +267,7 @@ for a, b in (((O[0] + .012, (O[2] + O[3]) / 2), (.024, O[3] - O[2])), ((O[1] - .
 L.mirror(((O[0] + O[1]) / 2, (O[2] + O[3]) / 2, H - .003), (0, 0, -1), O[1] - O[0] - .05, O[3] - O[2] - .05, strength=.27, tint='#ffffff')
 
 # square recessed spots
-lens = L.emit('spot_lens', '4200K', 22, web=6)
+lens = L.emit('spot_lens', '4200K', 22, web=12)
 lens.cycles.emission_sampling = 'NONE'
 
 
@@ -334,7 +334,7 @@ def pleated(c, rb, rt, h, pleats=30):
     L.torus((c[0], c[1], c[2] + h - .003), rt * 1.005, .0032, trim, seg=36, rseg=6, group='probe')
 
 
-bulb = L.emit('bulb_warm', '3900K', 40, web=16)
+bulb = L.emit('bulb_warm', '3900K', 40, web=28)
 bulb.cycles.emission_sampling = 'NONE'
 crystal = L.glass('crystal', '#f4f8fa', opacity=.4, rough=.02)
 smoke = L.plain('crystal_smoke', '#2a2a30', rough=.04, metal=.9)
@@ -437,11 +437,11 @@ def face_room(ob):
 
 
 L.window(*WIN, mullions=(-.45, .35), frame=L.plain('win_white', '#e6e4df', rough=.35))
-L.box(((WIN[0] + WIN[1]) / 2, .05, WIN[2] - .02), (WIN[1] - WIN[0] + .1, .16, .035), white, .004, group='furn')
+L.box(((WIN[0] + WIN[1]) / 2, .025, WIN[2] - .02), (WIN[1] - WIN[0] + .1, .11, .035), white, .004, group='furn')
 for i in range(12):                                    # panel radiator hidden behind the voile
     L.box((-.62 + i * .1, .045, .47), (.085, .06, .5), white, .016, seg=2, group='furn')
-for x0, x1, folds, op in ((X(-.45), X(1.33), 9, .50), (X(3.14), X(1.33), 8, .31)):
-    ob = L.curtain(x0, x1, drape, y=.175, z1=LOW - .004, folds=folds, amp=.072, open=op, closed=1.0)
+for x0, x1, folds, op, yc in ((X(-.45), X(1.46), 9, .47, .212), (X(3.14), X(1.20), 8, .29, .238)):
+    ob = L.curtain(x0, x1, drape, y=yc, z1=LOW - .004, folds=folds, amp=.072, open=op, closed=1.0)
     face_room(ob)
     if L.args.preview:                       # the web starts fully open (curtain=0)
         k = op / ((op + 1.0) / 2)
@@ -601,7 +601,7 @@ L.tv((X(3.475), Yb(-4.61), 1.53), (1, 0, 0), 1.33, .765, power=22, depth=.04)
 L.box((X(3.51), Yb(-4.61), 1.53), (.07, .42, .3), black_m, .004, group='furn')
 L.box((X(3.431), Yb(-4.61), 1.53 - .392), (.006, .09, .012), alu, .002, group='probe')
 for Xp, Zp in ((3.13, -5.30), (-.20, -5.27)):
-    x, y = X(Xp), Yb(Zp) + .02
+    x, y = X(Xp), Yb(Zp) + .05
     L.box((x, y, .635), (.17, .14, 1.17), black, .012, group='furn')
     L.box((x, y, .03), (.21, .18, .025), black_m, .006, group='furn')
     for z, rr in ((1.10, .028), (.95, .052), (.78, .052)):
@@ -687,6 +687,9 @@ L.box((HX + .2, Yb(-1.55), .43), (.36, .9, .045), wenge_h, .006, group='furn')
 L.soft_box((HX + .2, Yb(-1.55), .50), (.34, .86, .095), sofa, radius=.035, puff=.01)
 for dy_ in (-.40, .40):
     L.box((HX + .2, Yb(-1.55) + dy_, .205), (.32, .05, .41), wenge, .004, group='furn')
+L.art((X(4.62), HY1, 1.50), (0, -1, 0), .70, .52, L.image('hall_art2', art_picture(640, 480, 17), tile=None, rough=.7), frame=wenge, frame_w=.035)
+L.lathe((X(5.55), HY1 - .2, 0), [(0, 0), (.09, 0), (.14, .1), (.15, .26), (.1, .46), (.055, .56), (.075, .64), (.066, .645), (.045, .57), (0, .05)], L.plain('hall_vase', '#8d7a64', rough=.25), seg=40, group='vertex')
+L.box((X(4.62), HY1 - .008, .035), (2.1, .016, .07), wenge, .003, group='furn')
 L.door('bedroom', (-HW, (DOOR[0] + ya) / 2), (1, 0), width=ya - DOOR[0], height=DOOR[3])
 
 # skirting
@@ -727,7 +730,7 @@ for i, (dx, dy, dz) in enumerate(((-.04, 0, .80), (.045, .02, .802), (.0, -.04, 
     L.prop('liv-orange', (gx + .44 + dx, D - .19 + dy, dz), yaw=i * 90, scale=.95, group='vertex', max_edge=.05)
 L.solid(gx - .68, D - .4, gx + .68, D)
 # plant in the corner
-L.prop('liv-plant', (HW - .62, D - .42, 0), yaw=25, group='vertex')
+L.prop('liv-plant', (HW - .57, D - .40, 0), yaw=25, scale=.9, group='vertex')
 L.solid(HW - .95, D - .75, HW - .2, D)
 
 # ================================================================ lights, views, walking

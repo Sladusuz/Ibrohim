@@ -285,26 +285,6 @@
    "lamp": "env0_lamp.hdr",
    "night": "env0_night.hdr",
    "tv": "env0_tv.hdr"
-  },
-  {
-   "pos": [
-    1.025,
-    1.5,
-    -5.45
-   ],
-   "min": [
-    0.375,
-    0.0,
-    -6.34
-   ],
-   "max": [
-    1.725,
-    2.8,
-    -3.8
-   ],
-   "lamp": "env1_lamp.hdr",
-   "night": "env1_night.hdr",
-   "tv": "env1_tv.hdr"
   }
  ],
  "version": 1,
@@ -331,56 +311,38 @@
  "curtain": 0.35,
  "glb": "room.glb",
  "atlases": {
-  "shell_p0": {
-   "lamp": "lm_shell_p0_lamp.webp",
-   "nt": "lm_shell_p0_nt.webp",
+  "shell": {
+   "lamp": "lm_shell_lamp.webp",
+   "nt": "lm_shell_nt.webp",
    "k": [
     4.0,
-    0.165083069074349,
-    0.07009532512613692
+    0.16710791766563204,
+    0.06910567143437518
    ]
   },
-  "shell_p1": {
-   "lamp": "lm_shell_p1_lamp.webp",
-   "nt": "lm_shell_p1_nt.webp",
+  "furn": {
+   "lamp": "lm_furn_lamp.webp",
+   "nt": "lm_furn_nt.webp",
    "k": [
-    2.283884048461914,
-    0.014439510626829133,
-    0.06706049499151323
-   ]
-  },
-  "furn_p0": {
-   "lamp": "lm_furn_p0_lamp.webp",
-   "nt": "lm_furn_p0_nt.webp",
-   "k": [
-    1.5391838550567627,
-    0.19084062759294618,
-    0.11058690262965554
-   ]
-  },
-  "furn_p1": {
-   "lamp": "lm_furn_p1_lamp.webp",
-   "nt": "lm_furn_p1_nt.webp",
-   "k": [
-    3.471195936203003,
-    0.11096671570756556,
-    0.04636468173400243
+    2.954402208328247,
+    0.18641531697676506,
+    0.10024119486402094
    ]
   }
  },
  "tint": {
   "night": [
-   0.795,
-   0.9478,
-   2.1208
+   0.7992,
+   0.9479,
+   2.107
   ],
   "tv": [
-   0.3021,
-   0.9788,
-   3.265
+   0.3018,
+   0.9785,
+   3.2695
   ]
  },
- "stamp": 1798225680,
+ "stamp": 1798226662,
  "draft": true,
  "spp": 8
 }

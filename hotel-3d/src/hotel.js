@@ -129,5 +129,6 @@ export function buildHotel(mat, warm) {
   const tx = new THREE.CanvasTexture(cv); tx.anisotropy = 8; const sm = new THREE.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false, toneMapped: false }); sm.color.setRGB(2.6, 2.6, 2.7);
   for (const [z, ry, x, W] of [[F + 1.05, 0, 0, 20], [-F - .6, Math.PI, 0, 16]]) { const s = new THREE.Mesh(new THREE.PlaneGeometry(W, W * .3125), sm); s.position.set(x, base + H - 3.1, z); s.rotation.y = ry; s.renderOrder = 3; g.add(s); }
   const pick = new THREE.Mesh(new THREE.BoxGeometry(w + 2, H, d + 2), new THREE.MeshBasicMaterial({ visible: false })); pick.position.y = base + H / 2; g.add(pick);
+  g.traverse((o) => o.layers.enable(1));
   return { group: g, pick };
 }

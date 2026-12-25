@@ -1,3 +1,4 @@
+import { PHONE } from '../mobile.js';
 // Yer: haqiqiy PBR teksturali o't / asfalt / plitka / tosh, bordyurlar, yo'l chiziqlari, hovuz va uning tosh hoshiyasi.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -149,6 +150,29 @@ function signals(L) {
   return [mk(metal, { color: 0x1a1c20, roughness: .45, metalness: .75 }, 'sigm'), mk(red, { color: 0x300000, emissive: 0xff2010, emissiveIntensity: 2.2 }, 'sigr'), mk(green, { color: 0x002008, emissive: 0x20ff80, emissiveIntensity: 1.8 }, 'sigg'), mk(white, { color: 0xdedad2, roughness: .5, emissive: 0x222222 }, 'sigw')];
 }
 
+/** tekis suv aksi: sahnaning 1-qatlami oynalangan kameradan past o'lchamli nishonga chiziladi */
+function lakeMirror(height) {
+  const target = new THREE.WebGLRenderTarget(PHONE ? 320 : 640, PHONE ? 180 : 360, { type: THREE.HalfFloatType });
+  const matrix = new THREE.Matrix4(), cam = new THREE.PerspectiveCamera(), plane = new THREE.Plane(), clip = new THREE.Vector4(), q = new THREE.Vector4();
+  const N = new THREE.Vector3(0, 1, 0), at = new THREE.Vector3(0, height, 0), eye = new THREE.Vector3(), view = new THREE.Vector3(), look = new THREE.Vector3(), tgt = new THREE.Vector3(), rot = new THREE.Matrix4(), size = new THREE.Vector2();
+  function render(renderer, scene, camera) {
+    if (camera === cam || camera.userData.mirrorK) return;
+    eye.setFromMatrixPosition(camera.matrixWorld); at.set(eye.x, height, eye.z); if (eye.y <= height) return;
+    view.subVectors(at, eye).reflect(N).negate().add(at);
+    rot.extractRotation(camera.matrixWorld); look.set(0, 0, -1).applyMatrix4(rot).add(eye); tgt.subVectors(at, look).reflect(N).negate().add(at);
+    cam.position.copy(view); cam.up.set(0, 1, 0).applyMatrix4(rot).reflect(N); cam.lookAt(tgt); cam.far = camera.far; cam.updateMatrixWorld(); cam.projectionMatrix.copy(camera.projectionMatrix);
+    matrix.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
+    // suv ostidagi narsalar aksga tushmasin (qiya kesish tekisligi)
+    plane.setFromNormalAndCoplanarPoint(N, at).applyMatrix4(cam.matrixWorldInverse); clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
+    const e = cam.projectionMatrix.elements; q.set((Math.sign(clip.x) + e[8]) / e[0], (Math.sign(clip.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); clip.multiplyScalar(2 / clip.dot(q)); e[2] = clip.x; e[6] = clip.y; e[10] = clip.z + 1; e[14] = clip.w;
+    cam.layers.set(1); renderer.getDrawingBufferSize(size); cam.userData.mirrorK = target.height / Math.max(1, size.y);
+    const rt = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate, ac = renderer.autoClear;
+    renderer.shadowMap.autoUpdate = false; renderer.autoClear = true; renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, cam);
+    renderer.setRenderTarget(rt); renderer.shadowMap.autoUpdate = auto; renderer.autoClear = ac;
+  }
+  return { target, matrix, render };
+}
+
 export function buildGround(L, noise, waterN) {
   const g = new THREE.Group();
   // ---- yer tekisligi (ko'l o'yig'i bilan) ----
@@ -173,17 +197,21 @@ export function buildGround(L, noise, waterN) {
   // ---- suv ----
   const ls = new THREE.Shape(); for (let i = 0; i <= 160; i++) { const [x, z] = lakePt(i / 160 * TAU, .05); i ? ls.lineTo(x, -z) : ls.moveTo(x, -z); }
   const lg = new THREE.ShapeGeometry(ls); lg.rotateX(-Math.PI / 2); lg.translate(0, -.35, 0);
-  const water = new THREE.Mesh(lg, new THREE.ShaderMaterial({ depthWrite: false, transparent: true, uniforms: { uW: { value: waterN }, uT: uniforms.uT, uE: uniforms.uE }, vertexShader: `varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`,
-    fragmentShader: `uniform sampler2D uW; uniform float uT; varying vec3 vP; ${SKY_GLSL} ${emiGLSL}
+  const refl = lakeMirror(-.35);
+  const water = new THREE.Mesh(lg, new THREE.ShaderMaterial({ depthWrite: false, transparent: true, uniforms: { uW: { value: waterN }, uT: uniforms.uT, uE: uniforms.uE, uR: { value: refl.target.texture }, uM: { value: refl.matrix } },
+    vertexShader: `uniform mat4 uM; varying vec3 vP; varying vec4 vR; void main(){ vP=position; vR=uM*vec4(position,1.); gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`,
+    fragmentShader: `uniform sampler2D uW,uR; uniform float uT; varying vec3 vP; varying vec4 vR; ${SKY_GLSL} ${emiGLSL}
     void main(){ vec3 V=normalize(vP-cameraPosition); vec2 p=vP.xz; float d=distance(vP,cameraPosition);
       vec3 n=(texture2D(uW,p*.043+uT*vec2(.012,.008)).xyz-.5)+(texture2D(uW,p*.117-uT*vec2(.018,.011)).xyz-.5)*.8+(texture2D(uW,p*.37+uT*vec2(-.02,.03)).xyz-.5)*.45*(1.-smoothstep(30.,120.,d));
-      n=normalize(vec3(n.x*.34,1.,n.y*.34));
-      float fr=.025+.975*pow(1.-max(dot(-V,n),0.),5.); vec3 r=reflect(V,n); r.y=abs(r.y);
-      vec3 c=mix(vec3(.003,.011,.018),skyBase(r)*.62,clamp(fr*1.1+.05,0.,1.));
-      // qirg'oq va binolar chirog'ining aksi (cho'zilgan)
-      float k=max(r.y,.05); vec3 lamp=emi(p+r.xz/k*1.4)*.9+emi(p+r.xz/k*4.)*.7+emi(p+r.xz/k*9.)*.5; c+=lamp*(.10+.9*fr);
-      float city=hash1(vec2(floor(atan(r.x,r.z)*90.),3.)); c+=vec3(1.,.6,.3)*step(.72,city)*(city-.72)*smoothstep(.16,.02,r.y)*.8;
+      n=normalize(vec3(n.x*.22,1.,n.y*.22));
+      float fr=.03+.97*pow(1.-max(dot(-V,n),0.),4.); vec3 r=reflect(V,n); r.y=abs(r.y);
+      // haqiqiy aks (binolar, daraxtlar, chiroqlar): to'lqin bo'yicha buzilgan, tik yo'nalishda cho'zilgan
+      vec2 uv=vR.xy/max(vR.w,.001)+n.xz*vec2(.022,.05); float st=.005+.012*smoothstep(8.,60.,d);
+      vec3 m=texture2D(uR,uv).rgb*.32; for(float k=1.;k<=2.;k++) m+=(texture2D(uR,uv+vec2(n.x*.012*k,st*k)).rgb+texture2D(uR,uv-vec2(n.z*.012*k,st*k)).rgb)*(k<1.5?.22:.12);
+      vec3 c=mix(vec3(.003,.012,.017),m*.86,clamp(fr*1.05+.12,0.,.92));
+      c+=(emi(p+r.xz/max(r.y,.05)*1.4)*.22)*(.15+fr); // qirg'oq chiroqlari
       gl_FragColor=vec4(fogMix(c,vP,cameraPosition),1.); }` }));
+  water.onBeforeRender = refl.render;
   water.renderOrder = 1; g.add(water);
   return g;
 }
