@@ -7,12 +7,14 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
 const VERT = `varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }`;
-export function makePipeline(renderer, { msaa = 4, ext = null, int, camera, showInt = () => true }) {
+export function makePipeline(renderer, { msaa = 4, ext = null, int, camera, showInt = () => true, view = () => null }) {
   class Scenes extends Pass {
     constructor() { super(); this.needsSwap = false; }
     render(r, _, rb) {
       r.setRenderTarget(rb); r.autoClear = false; r.clear();
-      if (ext) { camera.near = 1; camera.updateProjectionMatrix(); r.render(ext, camera); }
+      const v = view(); // o'yin rejimi: { scene?, near }
+      if (v?.scene) { camera.near = v.near ?? .1; camera.updateProjectionMatrix(); r.render(v.scene, camera); r.autoClear = true; return; }
+      if (ext) { camera.near = v?.near ?? 1; camera.updateProjectionMatrix(); r.render(ext, camera); }
       if (showInt()) { camera.near = .04; camera.updateProjectionMatrix(); r.clearDepth(); r.render(int, camera); }
       r.autoClear = true;
     }

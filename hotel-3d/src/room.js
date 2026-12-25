@@ -324,6 +324,10 @@ export function createRooms(renderer, { base = './rooms/', mirrorSize = 1024 } =
         return behind ? null : h;
       },
       id, meta, group, hot, st, has, spots: meta.spots, doors: meta.doors || [], mirrors, exposure: meta.exposure ?? 1, tonemap: meta.tonemap || 'neutral', fov: meta.fov || 62,
+      /** xona GLB sahnasi (o'yin: nur kesishmalari va eshik tabaqalari) */
+      model: gltf.scene,
+      /** xonaning aks/yorug'lik xaritasi (o'yin qahramoni uchun) */
+      get envMap() { return probes[0]?.pm?.texture ?? null; },
       /** yurish mumkinmi (xona koordinatasi: x, z) */
       ok(x, z) {
         if (x < walk[0] + RAD || x > walk[2] - RAD || z < walk[1] + RAD || z > walk[3] - RAD) return false;

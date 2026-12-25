@@ -21,6 +21,7 @@ button:disabled{opacity:.45;cursor:default}.acts button[hidden]{display:none}
 .floor{left:max(28px,env(safe-area-inset-left));top:50%;transform:translateY(-50%);display:grid;grid-template-columns:40px 84px 40px;align-items:center;padding:4px}
 .floor output{text-align:center;font-weight:600;font-variant-numeric:tabular-nums}.floor button{border-radius:8px;font-size:18px;min-height:40px}
 .floor .go{grid-column:1/-1;margin-top:4px;font-size:14px;font-weight:600;background:var(--gold);color:#2a1a08}.floor .go:hover{background:#ffe7c4;color:#2a1a08}
+.floor .play{background:#fff1da;min-height:44px}[data-mode=game] #credits{user-select:text}
 .tools{right:max(28px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);display:grid;padding:4px}.tools button{width:40px;height:40px;border-radius:8px;display:grid;place-items:center;color:var(--dim)}
 .tools svg{width:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.tools [aria-pressed=true]{color:var(--gold)}
 .tip{position:fixed;left:0;top:0;padding:6px 11px;border-radius:9px;background:#fff1da;color:#2a1a08;font-weight:600;font-size:13px;pointer-events:none;opacity:0;transition:opacity .15s;z-index:3;white-space:nowrap}
