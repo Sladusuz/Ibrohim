@@ -1,7 +1,8 @@
 // Mashinalar: haqiqiy modellar (yaqinda to'liq, uzoqda yengil nusxa), yo'l bo'laklarida harakat,
 // old/orqa chiroqlar, yo'ldagi nur dog'lari va kontakt soyalar.
 import * as THREE from 'three';
-import { Track } from './layout.js';
+import { PHONE } from '../mobile.js';
+import { inPoly, Track, signalGroup, isGreen } from './layout.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from '../config.js';
 import { staticParts, models } from './assets.js';
@@ -161,19 +162,54 @@ export function buildTraffic(L) {
   const rnd = () => { const k = R(); if (k < .035 && byName.sport !== undefined) return byName.sport; if (k < .09 && byName.van !== undefined) return byName.van; return types.indexOf(common[R() * common.length | 0]); };
   const paint = () => PAINT[R() * PAINT.length | 0];
   if (common.length) {
-    for (const p of L.parked) { if (Math.hypot(p.x - 25, p.z - 96) < 14) continue; cars.push({ k: rnd(), x: p.x, z: p.z, ry: p.ry, col: paint(), on: 0 }); }
-    const lane = (tr, off, dir, n, v, busEvery = 0) => { const ph = R() * tr.length; for (let i = 0; i < n; i++) cars.push({ k: busEvery && i % busEvery === 3 && byName.bus !== undefined ? byName.bus : rnd(), tr, off, dir, s: ph + i * tr.length / n + (R() - .5) * tr.length / n * .45, v, col: paint(), on: 1 }); };
-    lane(L.ring, 2.3, 1, 19, 11.5); lane(L.ring, 6.0, 1, 13, 10, 7); lane(L.ring, -2.3, -1, 19, 12); lane(L.ring, -6.0, -1, 13, 10.5, 8);
-    // ochiq yo'llar uchida mashinalar to'planib qolmasligi uchun: borish + burilish + qaytish = yopiq halqa
-    const loop = (tr, off) => {
-      const n = Math.max(8, Math.round(tr.length / 4)), A = [], B = [], o = [0, 0, 0, 0];
-      for (let i = 0; i <= n; i++) { const s = 3 + (tr.length - 6) * i / n; tr.at(s, off, o); A.push([o[0], o[1]]); tr.at(s, -off, o); B.push([o[0], o[1]]); }
-      const turn = (s, sign) => { tr.at(s, 0, o); const [x, z, dx, dz] = o, P = []; for (let i = 1; i < 6; i++) { const a = i / 6 * Math.PI, c = Math.cos(a) * off * sign, f = Math.sin(a) * Math.abs(off) * sign; P.push([x - dz * c + dx * f, z + dx * c + dz * f]); } return P; };
-      return new Track([...A, ...turn(tr.length - 3, 1), ...B.reverse(), ...turn(3, -1)], true);
+    // ---------- harakat: haqiqiy ko'chalar, tasmalar bo'yicha (o'ng tomonlama) ----------
+    // bir ko'chaning ketma-ket bo'laklari bitta trekka ulanadi (mashinalar bo'lak oxirida "yo'qolib" qolmaydi)
+    const rest = new Set(L.roads.filter((r) => r.c >= 1)), chains = [];
+    const meet = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < .6;
+    for (const first of [...rest]) {
+      if (!rest.delete(first)) continue;
+      let pts = [...first.pts];
+      for (let grow = true; grow;) { grow = false; for (const q of rest) { if (q.ow !== first.ow || q.l !== first.l || q.c !== first.c) continue; if (meet(pts[pts.length - 1], q.pts[0])) pts.push(...q.pts.slice(1)); else if (meet(q.pts[q.pts.length - 1], pts[0])) pts = [...q.pts, ...pts.slice(1)]; else continue; rest.delete(q); grow = true; break; } }
+      const tr = new Track(pts); chains.push({ ...first, pts, tr, len: tr.length });
+    }
+    // svetofor turgan joylar: har trek bo'ylab masofa va navbat guruhi
+    for (const r of chains) {
+      const S = L.data.signals; r.stops = [];
+      for (let k = 0; k < r.pts.length - 1; k++) {
+        const [px, pz] = r.pts[k], rx = r.pts[k + 1][0] - px, rz = r.pts[k + 1][1] - pz, l2 = rx * rx + rz * rz || 1;
+        for (let j = 0; j < S.length; j += 2) { const t = ((S[j] - px) * rx + (S[j + 1] - pz) * rz) / l2; if (t < 0 || t > 1 || Math.hypot(S[j] - px - rx * t, S[j + 1] - pz - rz * t) > 2.5) continue; const at = r.tr.s[k] + t * Math.sqrt(l2); if (!r.stops.some((q) => Math.abs(q.s - at) < 9)) r.stops.push({ s: at, g: signalGroup(rx, rz) }); }
+      }
+    }
+    const busy = chains.filter((r) => r.len > 90).map((r) => {
+      const o = [0, 0, 0, 0]; let d = 1e9; for (let s = 0; s <= r.len; s += 25) { r.tr.at(s, 0, o); d = Math.min(d, Math.hypot(o[0], o[1])); }
+      return { r, d };
+    }).filter((q) => q.d < 800).sort((a, b) => a.d - b.d);
+    let moving = 0;
+    const lane = (r, off, dir, gap, v) => {
+      const n = Math.min(14, Math.floor(r.len / gap + R() * .7)), ph = R() * r.len;
+      for (let i = 0; i < n && moving < 190; i++, moving++) cars.push({ k: r.c >= 2 && moving % 17 === 5 && byName.bus !== undefined ? byName.bus : rnd(), tr: r.tr, stops: r.stops, off, dir, wrap: true, s: ph + i * r.len / n + (R() - .5) * r.len / n * .4, v: v * (.94 + (Math.abs(off) % 3) * .03), col: paint(), on: 1 });
     };
-    lane(loop(L.hr, 2.25), 0, 1, 6, 6.2);
-    lane(loop(L.rad1, 2.2), 0, 1, 7, 9);
+    for (const { r, d } of busy) {
+      const gap = (r.c >= 3 ? 48 : r.c === 2 ? 70 : 105) * (d < 150 ? .8 : d < 400 ? 1 : 1.6), v = r.c >= 3 ? 12 : r.c === 2 ? 10 : 7.5, w = r.w / r.l;
+      if (r.ow) { for (let k = 0; k < r.l; k++) lane(r, -r.w / 2 + (k + .5) * w, 1, gap * (1 + .15 * k), v); }
+      else if (r.l < 2) lane(r, 0, 1, gap * 2, v);
+      else for (let k = 0; k < Math.floor(r.l / 2); k++) { lane(r, (k + .5) * w, 1, gap * (1 + .2 * k), v); lane(r, -(k + .5) * w, -1, gap * (1 + .2 * k), v); }
+    }
+    // ---------- turargohlar: xaritadagi amenity=parking maydonlari ----------
+    const lots = (L.areas.parking || []).map((a) => ({ o: a.o, d: Math.hypot(...a.o[0]) })).filter((a) => a.d < 620).sort((a, b) => a.d - b.d);
+    let parked = 0;
+    for (const { o } of lots) {
+      if (parked > 120) break;
+      let best = 0, ang = 0; for (let i = 0; i < o.length; i++) { const a = o[i], b = o[(i + 1) % o.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > best) { best = l; ang = Math.atan2(b[1] - a[1], b[0] - a[0]); } }
+      const c = Math.cos(ang), sn = Math.sin(ang), U = o.map(([x, z]) => x * c + z * sn), V = o.map(([x, z]) => -x * sn + z * c);
+      for (let v = Math.min(...V) + 2.6; v < Math.max(...V) - 2; v += 8.5) for (let u = Math.min(...U) + 1.6; u < Math.max(...U) - 1.4; u += 2.9) {
+        const x = u * c - v * sn, z = u * sn + v * c;
+        if (R() > .5 || parked > 120 || !inPoly(o, x, z) || L.inPlot(x, z, 1) || L.roadNear(x, z).d < 1.6 || L.inBuilding(x, z)) continue;
+        cars.push({ k: rnd(), x, z, ry: Math.atan2(-sn, c) + (R() < .5 ? Math.PI : 0) + (R() - .5) * .05, col: paint(), on: 0 }); parked++;
+      }
+    }
   }
+  for (const c of cars) if (c.tr) Object.assign(c, { vc: c.v, dist: 0, hold: 0, wait: 0, free: 0, by: null });
   // ---------- instansiyalar ----------
   const count = types.map((_, k) => cars.filter((c) => c.k === k).length);
   const merged0 = carMaterial(true), merged1 = carMaterial(false), glassM = glassMaterial();
@@ -237,14 +273,49 @@ export function buildTraffic(L) {
   // ---------- yangilash ----------
   const M = new THREE.Matrix4(), H = new THREE.Matrix4(), o = [0, 0, 0, 0], fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere();
   const info = { tris: 0, shown: 0 };
-  let init = true;
+  let init = true, lastT = null;
+  const driving = cars.filter((c) => c.tr), half = (c) => types[c.k].size.z / 2, o2 = [0, 0, 0, 0];
+  const place = (c) => { if (c.wrap) c.s = ((c.s % c.tr.length) + c.tr.length) % c.tr.length; c.tr.at(c.s, c.off, o2); c.x = o2[0]; c.z = o2[1]; c.ry = Math.atan2(o2[2] * c.dir, o2[3] * c.dir); c.fx = Math.sin(c.ry); c.fz = Math.cos(c.ry); };
+  for (const c of driving) place(c);
+  /** harakat: qizil chiroqda to'xtash va oldindagi mashinaga masofa saqlash */
+  function drive(t, dt) {
+    for (const c of driving) {
+      let k = 1; // tezlik ulushi
+      const len = c.tr.length;
+      for (const q of c.stops) {
+        if (isGreen(q.g, t)) continue;
+        let d = c.dir * (q.s - c.s) - 3.7 - half(c); d = ((d % len) + len * 1.5) % len - len / 2;
+        if (d > -.6 && d < 24 && d >= c.vc * c.vc / 18 - 1) k = Math.min(k, d < .15 ? 0 : Math.sqrt(Math.min(1, d / 14)));
+      }
+      let by = null, gap = 1e9;
+      for (const o of driving) {
+        if (o === c || o.hidden) continue;
+        const dx = o.x - c.x, dz = o.z - c.z; if (Math.abs(dx) > 16 || Math.abs(dz) > 16) continue;
+        const ahead = dx * c.fx + dz * c.fz; if (ahead <= 0) continue;
+        const along = c.fx * o.fx + c.fz * o.fz, cross = Math.abs(c.fx * o.fz - c.fz * o.fx);
+        if (along < -.7 || Math.abs(dx * c.fz - dz * c.fx) > 2 + cross * 1.8) continue; // qarama-qarshi tasma yoki yon tomonda
+        if (c.free > 0 && along < .7) continue;
+        const g = ahead - half(c) - half(o) * along * along - 1.1 * cross - 1.3;
+        if (g < gap) { gap = g; by = o; }
+      }
+      c.by = by;
+      // ikkalasi bir-birini kutib qolsa, bittasi o'tadi
+      if (by && by.by === c && cars.indexOf(c) < cars.indexOf(by) && c.fx * by.fx + c.fz * by.fz < .7) by = null;
+      if (by) k = Math.min(k, gap <= 0 ? 0 : Math.sqrt(Math.min(1, gap / 11)));
+      if (c.hold > 0) { c.hold -= dt; k = 0; c.vc = 0; }
+      const want = c.v * k;
+      c.vc = k === 0 && by ? 0 : c.vc + Math.max(-14 * dt, Math.min(3.5 * dt, want - c.vc));
+      c.wait = by && c.vc < .3 ? c.wait + dt : 0; if (c.wait > 8) { c.free = 3; c.wait = 0; } if (c.free > 0) c.free -= dt;
+      c.s += c.dir * c.vc * dt; c.dist += c.vc * dt; place(c);
+    }
+  }
   function update(t, camera) {
+    const dt = lastT === null ? 0 : Math.max(0, Math.min(.1, t - lastT)); lastT = t; if (dt) drive(t, dt);
     camera.updateMatrixWorld(); pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); fr.setFromProjectionMatrix(pm);
     const fk = Math.tan(camera.fov * Math.PI / 360) / Math.tan(19 * Math.PI / 180);
     const cnt = types.map(() => [0, 0]); let nf = 0, mi = 0; info.tris = 0;
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
-      if (c.tr) { c.tr.at(c.s + c.dir * c.v * t, c.off, o); c.x = o[0]; c.z = o[1]; c.ry = Math.atan2(o[2] * c.dir, o[3] * c.dir); }
       M.makeRotationY(c.ry).setPosition(c.x, 0, c.z);
       if (c.hidden) { shadows.setMatrixAt(i, H.makeScale(0, 0, 0)); c.dirty = true; continue; }
       if (c.tr) {
@@ -257,9 +328,9 @@ export function buildTraffic(L) {
       sph.center.set(c.x, .9, c.z); sph.radius = types[c.k].size.z * .6;
       if (!fr.intersectsSphere(sph)) continue;
       const d = sph.center.distanceTo(camera.position) * fk;
-      if (d > 230) { farM.array.set(M.elements, nf * 16); farT.array.set([...c.col, c.on], nf * 4); if (types[c.k].t === 'taxi') farT.array.set([.9, .55, .02, c.on], nf * 4); nf++; info.tris += 36; continue; }
-      const l = d < 32 ? 0 : 1, set = sets[c.k][l], n = cnt[c.k][l]++;
-      set.mats.array.set(M.elements, n * 16); set.tint.array.set([...c.col, c.on], n * 4); set.roll.array[n] = c.tr ? (c.v * t / set.radius) % (Math.PI * 2) : 0; info.tris += set.tris;
+      if (d > (PHONE ? 110 : 210)) { farM.array.set(M.elements, nf * 16); farT.array.set([...c.col, c.on], nf * 4); if (types[c.k].t === 'taxi') farT.array.set([.9, .55, .02, c.on], nf * 4); nf++; info.tris += 36; continue; }
+      const l = d < (PHONE ? 20 : 32) ? 0 : 1, set = sets[c.k][l], n = cnt[c.k][l]++;
+      set.mats.array.set(M.elements, n * 16); set.tint.array.set([...c.col, c.on], n * 4); set.roll.array[n] = c.tr ? (c.dist / set.radius) % (Math.PI * 2) : 0; info.tris += set.tris;
     }
     init = false;
     const up = (a, n) => { a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(1, n) * a.itemSize); a.needsUpdate = true; };

@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { LAKE } from './config.js';
 import { SKY_GLSL } from './sky.js';
 // Raqsga tushuvchi favvora: qalin suv ustunlari (tepada tomchilarga parchalanadi), ballistik sachratqilar,
 // pastda ko'pik va suv changi, pastdan iliq chiroqlar. Suvdagi aks - to'lqinlangan oynalangan nusxa.
+// favvora o'z mahalliy tizimida quriladi (halqa markazi 0,0), sahnaga group orqali joylashtiriladi
+const LAKE = { x: 0, z: -8 };
 const ARC = 36, RING = 14, N = ARC + RING + 1, DROPS = 150, MIST = 14;
 const f = (v) => v.toFixed(1);
 const COMMON = /* glsl */`uniform float uT,uM; attribute vec2 jet; // x: nozul raqami, y: tasodifiy faza
@@ -26,7 +27,7 @@ const COMMON = /* glsl */`uniform float uT,uM; attribute vec2 jet; // x: nozul r
   vec3 water(vec3 p,float h,float y,float i,float t){ float up=clamp(y/max(h,1.),0.,1.);
     return mix(vec3(.50,.60,.82), lamp(i,t)*1.25, exp(-up*2.1)); }`;
 
-export function buildFountain() {
+export function buildFountain(spot) {
   const g = new THREE.Group(), u = { uT: { value: 0 }, uH: { value: 900 } };
   const jets = (n, per) => { const J = new Float32Array(n * per * 2), R = (a) => (Math.sin(a * 91.7) * 43758.5) % 1; for (let i = 0; i < n * per; i++) { J[i * 2] = i % n; J[i * 2 + 1] = Math.abs(R(i + 1)); } return J; };
   const mk = (mir) => {
@@ -38,11 +39,11 @@ export function buildFountain() {
     const b = new THREE.PlaneGeometry(1, 1, 2, 16).translate(0, .5, 0), q = new THREE.InstancedBufferGeometry(); q.index = b.index; q.attributes.position = b.attributes.position; q.attributes.uv = b.attributes.uv;
     q.setAttribute('jet', new THREE.InstancedBufferAttribute(jets(N, 1), 2)); q.instanceCount = N;
     add(new THREE.Mesh(q, mat(`${COMMON} varying vec2 vU; varying vec3 vC,vP; varying float vH,vI;
-      void main(){ vU=uv; float i=jet.x; float h=ht(i,uT-uv.y*.45); vec3 p=base(i); vec3 r=normalize(vec3(viewMatrix[0][0],0.,viewMatrix[2][0]));
+      void main(){ vU=uv; float i=jet.x; float h=ht(i,uT-uv.y*.45); vec3 p=base(i); vec3 r=normalize(vec3(modelViewMatrix[0][0],0.,modelViewMatrix[2][0]));
         float thick=i>${f(ARC + RING - .5)}?2.1:i<${f(ARC - .5)}?1.:.7;
         p+=r*position.x*(.22+pow(uv.y,1.6)*1.05)*thick; p.y+=position.y*h*uM;
         p+=r*(sin(uv.y*9.-uT*5.+i*2.3)*.09+sin(uT*.8+i)*.5*uv.y)*uv.y; ${wob}
-        vP=p; vH=h; vI=i; vC=water(p,h,uv.y*h,i,uT); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
+        vP=(modelMatrix*vec4(p,1.)).xyz; vH=h; vI=i; vC=water(p,h,uv.y*h,i,uT); gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`,
       `uniform float uT; varying vec2 vU; varying vec3 vC,vP; varying float vH,vI;
       float hs(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
       float ns(vec2 p){ vec2 i=floor(p), g=fract(p); g=g*g*(3.-2.*g); return mix(mix(hs(i),hs(i+vec2(1,0)),g.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),g.x),g.y); }
@@ -65,20 +66,20 @@ export function buildFountain() {
         float a=sd.x*6.2831; float spread=(.12+sd.y*sd.y*.11*h)*(i>${f(ARC + RING - .5)}?1.6:1.);
         p.xz+=vec2(cos(a),sin(a))*spread*pow(l,1.4)*1.3; p.x+=sin(uT*.8+i)*.5*y; p.y+=y*h*uM; ${wob}
         vC=water(p,h,y*h,i,uT); vA=smoothstep(.02,.16,l)*smoothstep(1.,.86,l)*(.45+.55*sd.z);
-        vec4 v=viewMatrix*vec4(p,1.); gl_Position=projectionMatrix*v; float s=(.07+.13*sd.y*sd.y)*uH*projectionMatrix[1][1]*.5/-v.z; vA*=clamp(s/1.6,.25,1.); gl_PointSize=clamp(s,1.3,22.); }`,
+        vec4 v=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*v; float s=(.07+.13*sd.y*sd.y)*uH*projectionMatrix[1][1]*.5/-v.z; vA*=clamp(s/1.6,.25,1.); gl_PointSize=clamp(s,1.3,22.); }`,
       `varying vec3 vC; varying float vA; void main(){ vec2 c=(gl_PointCoord-.5)*2.; c.x*=1.7; float r=length(c); gl_FragColor=vec4(vC*vA*smoothstep(1.,.2,r)*.50*${k},1.); }`);
     if (!refl) points(MIST, `${COMMON} attribute vec4 sd; uniform float uH; varying vec3 vC; varying float vA;
       void main(){ float i=jet.x; float h=ht(i,uT-1.); float l=fract(uT*(.10+.08*sd.w)+jet.y); vec3 p=base(i);
         float a=sd.x*6.2831+uT*.1; float rr=(.3+l*2.6)*(.5+sd.y); p.xz+=vec2(cos(a),sin(a))*rr; p.x+=l*1.6; p.y+=.3+sd.z*sd.z*(.8+h*.16)*(.4+l);
         vC=mix(vec3(.45,.52,.70),lamp(i,uT),.55); vA=smoothstep(0.,.25,l)*smoothstep(1.,.45,l);
-        vec4 v=viewMatrix*vec4(p,1.); gl_Position=projectionMatrix*v; float s=(1.2+2.2*sd.y)*uH*projectionMatrix[1][1]*.5/-v.z; gl_PointSize=clamp(s,2.,uH*.16); vA*=smoothstep(4.,14.,-v.z); }`,
+        vec4 v=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*v; float s=(1.2+2.2*sd.y)*uH*projectionMatrix[1][1]*.5/-v.z; gl_PointSize=clamp(s,2.,uH*.16); vA*=smoothstep(4.,14.,-v.z); }`,
       `varying vec3 vC; varying float vA; void main(){ float r=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(vC*vA*exp(-r*r*3.2)*smoothstep(1.,.7,r)*.045,1.); }`);
     // ---- pastdagi ko'pik halqalari va chiroq dog'i ----
     if (!refl) {
       const pl = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), fq = new THREE.InstancedBufferGeometry(); fq.index = pl.index; fq.attributes.position = pl.attributes.position; fq.attributes.uv = pl.attributes.uv;
       fq.setAttribute('jet', new THREE.InstancedBufferAttribute(jets(N, 1), 2)); fq.instanceCount = N;
       add(new THREE.Mesh(fq, mat(`${COMMON} varying vec2 vU; varying vec3 vC; varying float vS;
-        void main(){ vU=uv; float i=jet.x; float h=ht(i,uT-.8); vS=2.4+h*.24; vec3 p=base(i)+position*vS; p.y+=.012; vC=lamp(i,uT); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
+        void main(){ vU=uv; float i=jet.x; float h=ht(i,uT-.8); vS=2.4+h*.24; vec3 p=base(i)+position*vS; p.y+=.012; vC=lamp(i,uT); gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`,
         `uniform float uT; varying vec2 vU; varying vec3 vC; varying float vS;
         float hs(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
         float ns(vec2 p){ vec2 i=floor(p), g=fract(p); g=g*g*(3.-2.*g); return mix(mix(hs(i),hs(i+vec2(1,0)),g.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),g.x),g.y); }
@@ -88,5 +89,7 @@ export function buildFountain() {
           gl_FragColor=vec4(mix(vC,vec3(.75,.8,.95),.5)*(foam*.42+rip*.035)+vC*exp(-r*r*5.)*.16,1.)*step(r,1.); }`)));
     }
   };
-  mk(1); mk(-1); return { group: g, u };
+  mk(1); g.traverse((o) => o.layers.enable(1));   // suvdagi aks haqiqiy oyna kamerasidan
+  if (spot) { const s = Math.min(.8, spot.half / 46, spot.r / 17); g.position.set(spot.x, .07 + .33 * s, spot.z); g.rotation.y = -spot.a; g.scale.setScalar(s); }
+  return { group: g, u };
 }

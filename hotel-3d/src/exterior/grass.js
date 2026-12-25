@@ -1,7 +1,7 @@
 // Yaqin plandagi maysa: kamera atrofida zich o't tutamlari (alfa-teksturali kartalar, rangi yer teksturasidan) va to'kilgan barglar.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rng, LAKE, lakeR } from '../config.js';
+import { rng } from '../config.js';
 import { patch, uniforms, emiGLSL } from './shared.js';
 import { SKY_GLSL } from '../sky.js';
 import { SUN } from './lights.js';
@@ -61,7 +61,7 @@ export function buildGrass(L, noise) {
 
   const last = new THREE.Vector3(1e9, 0, 0), lq = new THREE.Quaternion(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), UP = new THREE.Vector3(0, 1, 0), S = new THREE.Vector3(), T = new THREE.Vector3(), C = new THREE.Color(), fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(new THREE.Vector3(), .3);
   const hash = (i, j) => { const h = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return h - Math.floor(h); };
-  const grassAt = (x, z) => { const lx = (x - LAKE.x) / (LAKE.rx + 2.5), lz = (z - LAKE.z) / (LAKE.rz + 2.5); if (Math.hypot(lx, lz) < lakeR(Math.atan2(lz, lx))) return false; return L.isGrass(x, z) && L.isGrass(x + .2, z + .2) && L.isGrass(x - .2, z - .2); };
+  const grassAt = (x, z) => L.isGrass(x, z) && L.isGrass(x + .25, z + .25) && L.isGrass(x - .25, z - .25);
   const LEAF = [[.32, .19, .03], [.22, .09, .02], [.40, .30, .05], [.12, .13, .03]];
   function update(camera) {
     if (camera.position.y > 18) { mesh.count = 0; leaves.count = 0; last.x = 1e9; return; }

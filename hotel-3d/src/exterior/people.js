@@ -1,14 +1,15 @@
 // Odamlar: yo'laklarda yurayotganlar, skameykada va qahvaxonada o'tirganlar, kirishda eshik og'asi va mehmonlar.
 // Skeletli modellar (CC BY, public/models/ppl-*). Faqat eng yaqin MAX tasi chiziladi va animatsiya qilinadi.
 import * as THREE from 'three';
+import { PHONE } from '../mobile.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { PARK, rng } from '../config.js';
+import { rng } from '../config.js';
 import { models } from './assets.js';
 import { patch, shadowTexture, shadowMaterial, flatQuad } from './shared.js';
-import { Track, inLake } from './layout.js';
+import { Track } from './layout.js';
 
-const TAU = Math.PI * 2, MAX = 26, RANGE = 120;
+const TAU = Math.PI * 2, MAX = PHONE ? 10 : 26, RANGE = 120;
 export const PEOPLE_IDS = ['man-suit', 'man-casual', 'girl', 'woman-stand', 'woman-text', 'woman-sit', 'man-case', 'man-walk', 'doorman'].map((a) => `ppl-${a}`);
 
 /** bitta skelet va material ishlatadigan qismlarni birlashtirish (chizish chaqiruvlari kamayadi) */
@@ -31,7 +32,7 @@ function walkSpeed(g, clip) {
   return THREE.MathUtils.clamp((b - a) * 2 / clip.duration, .7, 1.6);
 }
 
-export function buildPeople({ L, seats = [], benches = [] }) {
+export function buildPeople({ L, benches = [] }) {
   const R = rng(101), group = new THREE.Group(), list = [], kits = new Map(), mats = new Map();
   const mat = (m, tint) => { const k = `${m.uuid}|${tint}`; if (!mats.has(k)) { const c = m.clone(); c.roughness = Math.max(.7, c.roughness ?? .8); c.metalness = 0; c.color.multiplyScalar(tint); if (c.transparent) { c.transparent = false; c.alphaTest = .5; c.depthWrite = true; } if (c.map) c.map.anisotropy = 4; mats.set(k, patch(c, { key: 'ppl' + (c.alphaTest ? 'a' : ''), emiK: .95, envK: .8, mipBoost: c.alphaTest > 0 })); } return mats.get(k); };
   const kit = (id) => {
@@ -76,22 +77,17 @@ export function buildPeople({ L, seats = [], benches = [] }) {
     if (pts.length < 2) return; const tr = new Track(pts, closed);
     for (let i = 0; i < n; i++) { const id = WALKERS[wk++ % WALKERS.length]; const dir = i % 2 ? -1 : 1; person(id, { clip: 'walk', y, tr, dir, u: (i + R() * .6) / n * tr.length, off: off * dir * (.6 + R() * .7), pace: .88 + R() * .2 }); }
   };
-  walkers([[-48, 82.4], [-30, 85.3], [-4, 85.4], [12, 86.8], [30, 85.9], [48, 84]], 5, { off: .8 });
-  walkers([[-4, 73], [-4, 121]], 3, { off: 1.9 });
-  walkers([[-25, 55.8], [-12, 56.2], [-4, 56.4], [6, 56.2], [25, 55.5]], 3, { off: .5 });
-  walkers([[-46, 70.5], [-12, 70.5], [-4, 70.6], [3, 70.5], [47, 70.5]], 4, { off: .7 });
-  { const lake = L.lake; walkers(lake, 9, { closed: true, off: 2.4 }); }
-  walkers([[-4, 208], [-4, 260]], 2, { off: .9 });
-  for (const p of L.paths.slice(7, 13)) if (p.length > 6) walkers(p, 2, { off: .7 });
-  { const r = PARK.r + 21; const arc = (a0, a1, n) => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + (a1 - a0) * i / n; return [PARK.x + Math.cos(a) * r, PARK.z + Math.sin(a) * r]; }); walkers(arc(0, TAU, 160).slice(0, -1), 40, { closed: true, off: 2.6 }); }
-  walkers([[-131, 40], [-131, 148]], 4, { off: 1.8 });
+  // mehmonxona oldidagi yo'lak va maydon
+  walkers([[-46, 57], [-30, 49.5], [-14, 49.8], [-4, 55.5], [8, 49.8], [30, 49.5], [46, 57]], 5, { off: .8 });
+  walkers([[-57, -32], [-57, 52]], 2, { off: .9 }); walkers([[57, 52], [57, -32], [-20, -36]], 3, { off: .9 });
+  // haqiqiy trotuar va bog' yo'laklari (mehmonxonaga yaqinlari ko'proq gavjum)
+  { const near = L.paths.map((p) => ({ p, d: Math.min(...p.pts.map((q) => Math.hypot(q[0], q[1]))), len: p.pts.reduce((a, q, i) => (i ? a + Math.hypot(q[0] - p.pts[i - 1][0], q[1] - p.pts[i - 1][1]) : 0), 0) })).filter((q) => q.len > 25 && q.d < 560).sort((a, b) => a.d - b.d);
+    let n = 0; for (const q of near) { if (n > 170) break; const k = Math.min(4, Math.max(1, Math.round(q.len / (q.d < 180 ? 28 : 70)))); walkers(q.p.pts, k, { off: Math.min(1.6, q.p.w * .3) }); n += k; } }
   // ---------- skameykalarda o'tirganlar ----------
   const SIT = ['man-casual', 'girl', 'man-suit', 'woman-sit'];
   benches.forEach((b, i) => { if (i % 3 === 2) return; const id = SIT[i % SIT.length]; const c = Math.cos(b.ry), s = Math.sin(b.ry), lx = i % 2 ? .42 : -.42; person(id, { x: b.x + lx * c + .12 * s, z: b.z - lx * s + .12 * c, ry: b.ry, clip: 'sit' }); });
-  // ---------- qahvaxona mehmonlari ----------
-  seats.forEach(([x, y, z, sd, ry], i) => { if (i % 3 === 1) return; person(SIT[(i * 7) % SIT.length], { x, y: y - .02, z, ry, clip: 'sit' }); });
   // turgan juftliklar (bog' va do'konlar oldida)
-  for (const [x, z] of [[19.5, 92], [-33, 85.8], [30, 196], [-140, 66], [-132, 118], [56, 208]]) { if (inLake(x, z, 2)) continue; person('woman-stand', { x, z, ry: face(x, z, x + .9, z + .4) }); person('man-suit', { x: x + .9, z: z + .4, ry: face(x + .9, z + .4, x, z), clip: 'talk' }); }
+  for (const [x, z] of [[-38, 52], [42, 53], [-66, 30], [-84, 66], [20, -38], [-90, -40], [70, 76], [-20, 77]]) { if (L.inWater(x, z) || L.roadNear(x, z).d < .5 || L.inBuilding(x, z)) continue; person('woman-stand', { x, z, ry: face(x, z, x + .9, z + .4) }); person('man-suit', { x: x + .9, z: z + .4, ry: face(x + .9, z + .4, x, z), clip: 'talk' }); }
 
   // ---------- soya ----------
   const shadows = new THREE.InstancedMesh(flatQuad(), shadowMaterial(shadowTexture(), .75), MAX); shadows.frustumCulled = false; shadows.count = 0; group.add(shadows);

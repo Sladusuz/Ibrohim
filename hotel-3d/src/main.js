@@ -35,7 +35,7 @@ async function start() {
 
   const ext = new THREE.Scene(), int = new THREE.Scene(), camera = new THREE.PerspectiveCamera(38, 1, 1, 9000);
   const sky = makeSky(noise); ext.add(sky); await new Promise((r) => setTimeout(r, 20));
-  const city = await buildCity({ noise, waterN, leaf, renderer }), warm = [], hotel = buildHotel(city.facade, warm), fount = buildFountain(), uH = { value: 900 };
+  const city = await buildCity({ noise, waterN, leaf, renderer }), warm = [], hotel = buildHotel(city.facade, warm), fount = buildFountain(city.parts.layout.fountain), uH = { value: 900 };
   ext.add(city.group, hotel.group, fount.group, lampPoints([...city.lamps, ...warm], uH)); let showRoom = false;
   // ---------- render zanjiri ----------
   let game = null; // o'yin menejeri (src/game/core.js), birinchi "O'ynash" da yuklanadi
@@ -127,8 +127,8 @@ async function start() {
   }
 
   // ---------- shahar kamerasi ----------
-  const VIEWS = { Umumiy: [[222, 96, 288], [-26, 46, 24]], Old: [[34, 40, 226], [0, 44, 0]], Yon: [[212, 70, 34], [0, 40, 0]], Orqa: [[-96, 78, -212], [0, 38, 0]], Kirish: [[25, 3.2, 96], [-3, 15, 20]], "Ko'cha": [[72, 2.6, 71], [-6, 33, 0]], "Bog'": [[62, 7, 214], [-26, 21, 118]] };
-  const oc = new OrbitControls(camera, canvas); oc.enableDamping = true; oc.dampingFactor = .06; oc.minDistance = 18; oc.maxDistance = 620; oc.maxPolarAngle = 3; oc.enablePan = false; oc.rotateSpeed = .55; oc.zoomSpeed = .7; oc.autoRotateSpeed = .35;
+  const VIEWS = { Umumiy: [[-200, 150, 262], [0, 46, -6]], Old: [[30, 45, 240], [0, 45, 0]], Yon: [[-230, 60, 20], [0, 42, 0]], Orqa: [[-150, 110, -260], [0, 40, 20]], Kirish: [[27, 3.2, 92], [-4, 15, 16]], "Ko'cha": [[96, 2.6, 69], [0, 15, 57]], "Bog'": [[-374, 9, -103], [-150, 30, -80]], Shahar: [[-520, 340, 560], [-90, 40, 0]] };
+  const oc = new OrbitControls(camera, canvas); oc.enableDamping = true; oc.dampingFactor = .06; oc.minDistance = 18; oc.maxDistance = 900; oc.maxPolarAngle = 3; oc.enablePan = false; oc.rotateSpeed = .55; oc.zoomSpeed = .7; oc.autoRotateSpeed = .35;
   const pose = (n) => { const [p, t] = VIEWS[n], a = camera.aspect < 1 ? 1.04 : 1; const P = V(...p), Q = V(...t); return [Q.clone().add(P.sub(Q).multiplyScalar(n === 'Umumiy' ? a : 1)).add(V(0, a > 1 ? 30 : 0, 0)), Q]; };
   const vb = $('#views'); for (const n in VIEWS) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => goView(n); vb.append(b); }
   const orbit = (dt) => { oc.maxPolarAngle = Math.acos(clamp((2.4 - oc.target.y) / camera.position.distanceTo(oc.target), -1, 1)); oc.update(dt); };
@@ -146,7 +146,7 @@ async function start() {
   function flight(rev) {
     const O = R.group.position, spot = R.spots[0], end = V(...spot.pos).add(O), w = R.meta.window?.pos || [1, 1.6, 0], wx = w[0], wy = clamp(w[1], 1.2, 2.0);
     const A = rev ? pose('Umumiy') : [camera.position.clone(), oc.target.clone()]; if (rev) { A[0].copy(back.p); A[1].copy(back.t); }
-    const s = A[0], pts = [s.clone()]; if (s.z < 60) { const sd = Math.sign(s.x || 1); if (s.z < -20) pts.push(V(sd * 118, Math.max(s.y, O.y), -10)); pts.push(V(sd * 92, (s.y + O.y) / 2 + 6, 74)); }
+    const s = A[0], pts = [s.clone()]; if (s.z < 60) { const sd = Math.sign(s.x || 1); const [bx, fx] = sd > 0 ? [136, 128] : [-118, -92]; if (s.z < -20) pts.push(V(bx, Math.max(s.y, O.y), -10)); pts.push(V(fx, (s.y + O.y) / 2 + 6, 74)); }   // sharqda baland minora bor - aylanib o'tamiz
     pts.push(V(O.x + wx + 4, O.y + 4, FZ + 62), V(O.x + wx + .3, O.y + wy + .2, FZ + 12), V(O.x + wx, O.y + wy, FZ + 1.0), end); const c = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
     const q0 = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(A[0], A[1], V(0, 1, 0))), [y, p] = ang(spot.pos, spot.target), q1 = qOf(y, p), m = new THREE.Matrix4(), qa = new THREE.Quaternion(), tg = V(O.x + wx - .4, O.y + wy - .25, FZ - 6);
     return (k) => { const e = clamp(k, 0, 1); c.getPointAt(e, camera.position); m.lookAt(camera.position, tg, camera.up); qa.setFromRotationMatrix(m); camera.quaternion.copy(q0).slerp(qa, THREE.MathUtils.smoothstep(e, 0, .55)); camera.quaternion.slerp(q1, THREE.MathUtils.smoothstep(1 - (1 - e) * c.getLength() / 14, 0, 1)); camera.fov = THREE.MathUtils.lerp(fovC(), fovR(), THREE.MathUtils.smoothstep(e, .55, 1)); showRoom = camera.position.distanceTo(end) < 60; if (rev && e < .05) showRoom = false; };
@@ -291,7 +291,7 @@ async function start() {
   $('.bar i').style.width = '96%'; await compile(ext, ext); step(.01, 20); pipe.render(.01);
   if (q.has('test')) {
     const room = entryId() ? await ensure(entryId(), false) : null; if (room) setRoom(room);
-    window.__t = { S, host, play, toCity, orbit, camera, oc, P, look, VIEWS, pose, act, enter, leave, goRoom, goSpot, ensure, setRoom, renderer, setFloor, rooms, get room() { return R; }, get SPOTS() { return Object.fromEntries((R?.spots || []).map((s) => [s.name, [s.pos, s.target]])); },
+    window.__t = { S, ext, host, play, toCity, orbit, camera, oc, P, look, VIEWS, pose, act, enter, leave, goRoom, goSpot, ensure, setRoom, renderer, setFloor, rooms, get room() { return R; }, get SPOTS() { return Object.fromEntries((R?.spots || []).map((s) => [s.name, [s.pos, s.target]])); },
       show: (v) => { showRoom = v; }, applyRoom, ang, draw(t = 24, n = 1) { for (let i = 0; i < n; i++) step(.05, t); renderer.info.reset(); pipe.render(.02); }, step, placeRoom, resize };
     mode('city'); $('#load').remove(); document.head.insertAdjacentHTML('beforeend', '<style>*{transition:none!important}</style>'); return;
   }

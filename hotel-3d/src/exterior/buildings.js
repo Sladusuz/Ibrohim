@@ -1,5 +1,5 @@
-// Haqiqiy geometriyali binolar: park atrofidagi turar-joy halqasi (deraza o'yiqlari, romlar, balkonlar, karnizlar,
-// birinchi qavat do'konlari), savdo markazi podiumi va park pavilyon-qahvaxonalari. Teksturalar PBR (g'isht, suvoq, tosh).
+// Haqiqiy geometriyali fasadlar (deraza o'yiqlari, romlar, balkonlar, karnizlar, birinchi qavat do'konlari, savdo markazi
+// vitrinalari) - OpenStreetMap konturlari bo'yicha. Teksturalar PBR (g'isht, suvoq, tosh).
 import * as THREE from 'three';
 import { rng } from '../config.js';
 import { SKY_GLSL } from '../sky.js';
@@ -159,27 +159,9 @@ function side(mx, gm, F, W, floors, st, R, { front, balc, lamps }) {
   F.wall(0, W, H, H + 1.0, -.28, [.3, .3, .3], PLASTER);
 }
 
-/** c = markaz [x,z], out = bog'ga qaragan tomon normali */
-function house(mx, gm, c, out, W, D, floors, st, R, lamps) {
-  const u = [out[1], -out[0]], H = GF + floors * FH;
-  const corner = (n, w, depth) => { const t = [n[1], -n[0]]; return [c[0] + n[0] * depth / 2 - t[0] * w / 2, c[1] + n[1] * depth / 2 - t[1] * w / 2]; };
-  const faces = [[out, W, D, { front: true, balc: true, lamps }], [[-out[0], -out[1]], W, D, { front: false, balc: true }], [u, D, W, { front: false }], [[-u[0], -u[1]], D, W, { front: false }]];
-  for (const [n, w, depth, o] of faces) side(mx, gm, facade(mx, corner(n, w, depth), n), w, floors, st, R, o);
-  // tom: ruberoid, zinapoya xonasi, konditsionerlar, antennalar
-  const F = facade(mx, corner(out, W, D), out);
-  F.flat(0, W, H + .05, -D, 0, 1, [.13, .135, .14], PLASTER);
-  const s = 2 + R() * (W - 8); F.box(s, s + 3.4, H, H + 2.7, -D * .72, -D * .42, st.tint.map((v) => v * .75), st.wall, undefined, { bottom: false }); F.box(s - .15, s + 3.55, H + 2.7, H + 2.85, -D * .74, -D * .40, st.trim, st.trimM);
-  for (let k = 0, q = 2 + (R() * 4 | 0); k < q; k++) { const a = 1 + R() * (W - 3), d = -D + 1.5 + R() * (D - 3.5); F.box(a, a + 1.3, H + .05, H + .85, d, d + .9, [.45, .46, .47], PLASTER, undefined, { bottom: false }); F.flat(a + .15, a + 1.15, H + .86, d + .15, d + .75, 1, [.06, .065, .07], METAL); }
-  if (R() < .6) { const a = 1 + R() * (W - 2); F.box(a, a + .07, H, H + 4.5, -D / 2, -D / 2 + .07, [.2, .2, .22], METAL); F.box(a - .6, a + .66, H + 3.9, H + 3.96, -D / 2, -D / 2 + .05, [.2, .2, .22], METAL); }
-}
-
-// ---------- savdo markazi podiumi (katta vitrinalar, soyabon, tik qovurg'alar) ----------
-function mallBlock(mx, gm, cx, cz, W, D, H, lamps, violet = true) {
-  const faces = [[[0, 1], W, D], [[0, -1], W, D], [[1, 0], D, W], [[-1, 0], D, W]];
-  const R = rng(5);
-  for (const [n, w, depth] of faces) {
-    const t = [n[1], -n[0]], F = facade(mx, [cx + n[0] * depth / 2 - t[0] * w / 2, cz + n[1] * depth / 2 - t[1] * w / 2], n);
-    const nb = Math.max(2, Math.round(w / 6)), sw = w / nb, G = Math.min(5.0, H * .55), gate = (nb / 2) | 0;
+// ---------- savdo markazi (katta vitrinalar, soyabon, tik qovurg'alar): bitta tomon ----------
+function mallSide(mx, gm, F, w, H, R, lamps, violet, hasGate) {
+    const nb = Math.max(2, Math.round(w / 6)), sw = w / nb, G = Math.min(5.0, H * .55), gate = hasGate ? (nb / 2) | 0 : -1;
     F.box(0, w, 0, .35, -.6, .08, [.5, .48, .45], STONE, undefined, { bottom: false, sides: false });
     for (let i = 0; i <= nb; i++) { const s = Math.min(w - .8, Math.max(0, i * sw - .4)); F.box(s, s + .8, .35, G, -.6, .12, [.82, .76, .66], STONE, undefined, { top: false, bottom: false }); }
     for (let i = 0; i < nb; i++) {
@@ -215,58 +197,6 @@ function mallBlock(mx, gm, cx, cz, W, D, H, lamps, violet = true) {
     F.box(-.1, w + .1, H - .15, H + .75, -.4, .1, [.3, .31, .34], METAL, undefined, { bottom: false });
     F.flat(0, w, H - 1.005, .25, .34, -1, [1.3, .95, .55], LIGHT);
     F.wall(0, w, H - .15, H + .75, -.4, [.25, .25, .27], PLASTER);
-  }
-  const F = facade(mx, [cx - W / 2, cz + D / 2], [0, 1]);
-  F.flat(0, W, H - .12, -D, 0, 1, [.16, .165, .175], PLASTER);
-  for (let i = 0; i < 46; i++) { const a = 2 + R() * (W - 6), d = -D + 2 + R() * (D - 6), w = 1.4 + R() * 3, q = 1 + R() * 2.2, h = .6 + R() * 1.4; F.box(a, a + w, H - .12, H + h, d, d + q, [.38, .39, .41], PLASTER, undefined, { bottom: false }); }
-}
-
-// ---------- pavilyon-qahvaxona ----------
-function pavilion(mx, pane, x, z, rot, R) {
-  const c = Math.cos(rot), s = Math.sin(rot), W = 15, D = 9, H = 3.9;
-  const at = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c];
-  const F = (n) => { const w = n[0] ? D : W, depth = n[0] ? W : D, t = [n[1], -n[0]], nw = [n[0] * c + n[1] * s, -n[0] * s + n[1] * c]; return [facade(mx, at(n[0] * depth / 2 - t[0] * w / 2, n[1] * depth / 2 - t[1] * w / 2), nw), w]; };
-  const [fr] = F([0, 1]);
-  // pol, tom plitasi, shift
-  fr.box(-.3, W + .3, 0, .18, -D - .3, .3, [.62, .58, .52], STONE, [.05, .035, .02], { bottom: false });
-  fr.box(-1.3, W + 1.3, H, H + .42, -D - 1.3, 1.7, [.10, .095, .09], METAL, undefined, { bottom: false });
-  fr.box(-1.1, W + 1.1, H + .42, H + .47, -D - 1.1, 1.5, [.13, .125, .12], PLASTER, undefined, { bottom: false });
-  // tom: parapet, shag'al chetlar, yog'och pergola reykalari, zenit derazalar va konditsioner
-  for (const [a0, a1, d0, d1] of [[-1.3, W + 1.3, 1.5, 1.7], [-1.3, W + 1.3, -D - 1.3, -D - 1.1], [-1.3, -1.1, -D - 1.1, 1.5], [W + 1.1, W + 1.3, -D - 1.1, 1.5]]) fr.box(a0, a1, H + .42, H + .72, d0, d1, [.2, .19, .18], METAL, undefined, { bottom: false });
-  for (let a = .4; a < 6.4; a += .42) fr.box(a, a + .16, H + .5, H + .58, -D + .4, .6, [.34, .2, .1], PLASTER, undefined, { bottom: false });
-  for (const a of [7.6, 10.4]) { fr.box(a, a + 1.8, H + .47, H + .66, -6.4, -3.6, [.1, .1, .11], METAL, undefined, { bottom: false }); fr.flat(a + .12, a + 1.68, H + .665, -6.28, -3.72, 1, [.75, .5, .28], LIGHT); }
-  for (const [a, d] of [[13, -7], [13, -2.2], [8, -.9]]) { fr.box(a, a + 1.3, H + .47, H + 1.05, d, d + .9, [.45, .46, .47], METAL, undefined, { bottom: false }); fr.box(a + .15, a + 1.15, H + 1.05, H + 1.09, d + .1, d + .8, [.08, .08, .09], METAL, undefined, { bottom: false }); }
-  fr.flat(-1.3, W + 1.3, H - .002, -D - 1.3, 1.7, -1, [.55, .36, .2], PLASTER, [.22, .14, .07]);
-  for (let a = .6; a < W; a += 1.7) for (let d = -D + 1; d < 1.6; d += 2.2) fr.flat(a, a + .14, H - .006, d, d + .14, -1, [2.0, 1.45, .8], LIGHT);
-  // shisha devorlar va romlar
-  for (const n of [[0, 1], [1, 0], [-1, 0], [0, -1]]) {
-    const [f, w] = F(n), back = n[1] < 0;
-    if (back) {
-      f.wall(0, w, .18, H, 0, [.55, .34, .2], PLASTER, [.06, .04, .02]);
-      fr.wall(0, W, .18, H, -D + .03, [.62, .42, .26], PLASTER, [.30, .19, .09]);
-      for (let a = 1; a < W - 1.6; a += 2.2) for (const y of [1.6, 2.15, 2.7]) { fr.box(a, a + 1.6, y, y + .05, -D + .03, -D + .34, [.25, .15, .08], PLASTER, [.2, .12, .05]); for (let q = a + .08; q < a + 1.5; q += .16 + R() * .09) fr.box(q, q + .09, y + .05, y + .2 + R() * .18, -D + .1, -D + .24, [.2 + R() * .5, .1 + R() * .3, .05 + R() * .2], PLASTER, [.18, .1, .05]); }
-      continue; }
-    for (let a = 0; a <= w + .01; a += w / Math.round(w / 1.9)) f.box(Math.max(0, a - .04), Math.min(w, a + .04), .18, H, -.05, .05, [.05, .045, .04], METAL, undefined, { top: false, bottom: false });
-    f.box(0, w, 2.75, 2.82, -.04, .04, [.05, .045, .04], METAL); f.box(0, w, .18, .3, -.05, .05, [.05, .045, .04], METAL);
-    f.wall(0, w, .18, H, -.015, [1, 1, 1], PLASTER, undefined, pane);
-  }
-  // ichkarida: peshtaxta, stollar, stullar; tashqarida: ayvon stollari
-  fr.box(3, 10, .18, 1.25, -D + 1.3, -D + 2.0, [.28, .16, .09], PLASTER, [.10, .06, .03]);
-  fr.box(2.9, 10.1, 1.25, 1.32, -D + 1.25, -D + 2.1, [.75, .7, .62], STONE, [.12, .09, .05]);
-  fr.box(7.6, 8.3, 1.32, 1.8, -D + 1.45, -D + 1.85, [.55, .57, .6], METAL, [.04, .03, .02]);
-  const seats = [];
-  const table = (a, d, y, warm) => {
-    const g = warm ? [.10, .065, .032] : [.02, .013, .007];
-    fr.box(a - .36, a + .36, y + .72, y + .76, d - .36, d + .36, [.55, .4, .26], PLASTER, g);
-    fr.box(a - .035, a + .035, y, y + .72, d - .035, d + .035, [.07, .065, .06], METAL, undefined, { top: false, bottom: false });
-    for (const sd of [-1, 1]) { const q = a + sd * .62; fr.box(q - .23, q + .23, y + .44, y + .49, d - .23, d + .23, [.16, .09, .05], PLASTER, g); fr.box(q + sd * .19, q + sd * .23, y + .49, y + .95, d - .23, d + .23, [.16, .09, .05], PLASTER, g); for (const l of [-.19, .16]) for (const k of [-.19, .16]) fr.box(q + l, q + l + .035, y, y + .44, d + k, d + k + .035, [.07, .065, .06], METAL, undefined, { top: false, bottom: false }); seats.push([...fr.P(q, y, d), sd, Math.atan2(-sd * c, sd * s)]); }
-    fr.box(a - .06, a + .06, y + .76, y + .9, d - .06, d + .06, [1.4, .95, .45], LIGHT);
-  };
-  for (const a of [2.4, 6.4, 11.2]) table(a, -2.2, .18, true);
-  table(12.8, -5.2, .18, true);
-  for (const a of [1.6, 5.4, 9.6, 13.4]) table(a, 2.9, 0, false);
-  for (const a of [-.9, W + .9]) { fr.box(a - .35, a + .35, 0, .7, 1.6, 2.3, [.3, .29, .28], STONE); }
-  return seats;
 }
 
 // ---------- materiallar ----------
@@ -335,26 +265,36 @@ function glassMaterial() {
 }
 
 /**
- * lots: [{x, z, t (burchak), w, floors, style}] — PARK markazi atrofida; old tomoni bog'ga qaragan.
- * blocks: [{x,z,w,d,h}] savdo markazi podiumlari; pavs: [[x,z,rot]]
+ * Haqiqiy kontur bo'yicha geometriyali fasadlar. houses: [{pts, floors, style, front}] (pts soat miliga teskari: normal tashqariga),
+ * malls: [{pts, h, gate}]. Qisqa qirralar tekis devor bo'ladi.
  */
-export function buildBuildings({ lots, blocks, pavs }) {
-  const group = new THREE.Group(), R = rng(67), lamps = [], seats = [];
+export function buildBuildings({ houses, malls, maxTris = 260000 }) {
+  const group = new THREE.Group(), R = rng(67), lamps = [];
   const wall = wallMaterial(), glass = glassMaterial();
   // uniformlarni shader bilan bog'lash
   const hook = wall.onBeforeCompile; wall.onBeforeCompile = (sh) => { hook(sh); Object.assign(sh.uniforms, wall.userData.u); };
-  const add = (mx, gm, order = 0) => { if (mx.i.length) { const m = new THREE.Mesh(mx.geometry(), wall); m.matrixAutoUpdate = false; group.add(m); } if (gm?.i.length) { const m = new THREE.Mesh(gm.geometry(true), glass); m.matrixAutoUpdate = false; m.renderOrder = order; group.add(m); } };
-  // halqa: 8 ta sektor (ko'rinmaganlari chizilmaydi)
+  const add = (mx, gm) => { if (mx.i.length) { const m = new THREE.Mesh(mx.geometry(), wall); m.matrixAutoUpdate = false; group.add(m); } if (gm?.i.length) { const m = new THREE.Mesh(gm.geometry(true), glass); m.matrixAutoUpdate = false; group.add(m); } };
+  // 8 ta sektor (ko'rinmaganlari chizilmaydi)
   const SEC = 8, sec = Array.from({ length: SEC }, () => [new Mesher(), new Mesher()]);
-  for (const l of lots) {
-    const k = ((Math.floor(((l.t % TAU) + TAU) % TAU / TAU * SEC)) % SEC); const [mx, gm] = sec[k];
-    const out = [-Math.cos(l.t), -Math.sin(l.t)];
-    house(mx, gm, [l.x, l.z], out, l.w, l.d || 14, l.floors, STYLES[l.style % STYLES.length], R, lamps);
+  const tris = () => sec.reduce((t, [a, b]) => t + (a.i.length + b.i.length) / 3, 0);
+  const at = (p) => sec[(Math.floor((Math.atan2(p[1], p[0]) / TAU + .5) * SEC)) % SEC];
+  const edges = (pts, fn) => { for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > .2) fn(a, l, [-(b[1] - a[1]) / l, (b[0] - a[0]) / l], i); } };
+  const done = new Set();
+  for (const [bi, m] of malls.entries()) {
+    const [mx, gm] = at(m.pts[0]);
+    let longest = -1, best = 0; edges(m.pts, (a, l, n, i) => { if (l > best) { best = l; longest = i; } });
+    edges(m.pts, (a, l, n, i) => { const F = facade(mx, a, n); if (l < 7) F.wall(0, l, 0, m.h + .6, 0, [.62, .58, .52], STONE); else mallSide(mx, gm, F, l, m.h, R, lamps, true, m.gate && i === longest); });
+  }
+  for (const [bi, h] of houses.entries()) {
+    if (tris() > maxTris) break;
+    const [mx, gm] = at(h.pts[0]), st = STYLES[h.style % STYLES.length], H = GF + h.floors * FH;
+    edges(h.pts, (a, l, n) => {
+      const F = facade(mx, a, n);
+      if (l < 4.2) { F.wall(0, l, 0, H + 1.0, 0, st.tint.map((v) => v * .9), st.wall); F.box(0, l, H, H + .22, -.1, .3, st.trim, st.trimM); }
+      else side(mx, gm, F, l, h.floors, st, R, { front: h.front && l > 7, balc: l > 9, lamps });
+    });
+    done.add(bi);
   }
   for (const [mx, gm] of sec) add(mx, gm);
-  { const mx = new Mesher(), gm = new Mesher(); for (const b of blocks) mallBlock(mx, gm, b.x, b.z, b.w, b.d, b.h, lamps, b.violet); add(mx, gm); }
-  { const mx = new Mesher(), pane = new Mesher(); for (const [x, z, r] of pavs) seats.push(...pavilion(mx, pane, x, z, r, R));
-    add(mx, null);
-    const m = new THREE.Mesh(pane.geometry(), patch(new THREE.MeshStandardMaterial({ color: 0x223040, roughness: .04, metalness: .2, transparent: true, opacity: .16, depthWrite: false }), { key: 'pavglass', envK: 2.2 })); m.renderOrder = 3; group.add(m); }
-  return { group, lamps, seats };
+  return { group, lamps, done, heightOf: (floors) => GF + floors * FH, tris: tris() };
 }
