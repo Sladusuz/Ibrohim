@@ -1,3 +1,4 @@
+import { createGuard } from './guard.js';
 import '@fontsource-variable/instrument-sans'; import '@fontsource/marcellus'; import './style.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -10,17 +11,22 @@ document.title = BRAND.title; document.querySelectorAll('.logo').forEach((l) => 
 const mode = (m) => { S.mode = m; document.body.dataset.mode = m; }; const S = { mode: 'load', floor: START_FLOOR, tween: null, busy: false };
 const REDUCED = matchMedia('(prefers-reduced-motion:reduce)').matches, FZ = TOWER.d / 2;
 const ENTRY = 'bedroom';
+const COARSE = matchMedia('(pointer:coarse)').matches; // telefon/planshet: xotira va GPU tejaladi
 
 start().catch((e) => { console.error(e); $('#loadmsg').textContent = "Sahna ochilmadi. Brauzeringizda WebGL yoqilganini tekshiring va sahifani yangilang."; });
 
 async function start() {
   const canvas = $('#c'), renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1; renderer.info.autoReset = false;
-  const q = new URLSearchParams(location.search), DPR = Math.min(devicePixelRatio, 2); let ratio = +(q.get('dpr') || Math.min(DPR, 1.5));
+  const q = new URLSearchParams(location.search), PHONE = matchMedia('(pointer: coarse)').matches, LITE = q.has('lite');
+  const DPR = Math.min(devicePixelRatio, LITE ? 1 : PHONE ? 1.5 : 2); let ratio = +(q.get('dpr') || Math.min(DPR, LITE ? 1 : PHONE ? 1.25 : 1.5));
+  const guard = createGuard(renderer, canvas, { lite: LITE, debug: q.has('debug') });
+  // kontekst yo'qolsa render targetlar (env, impostorlar) bo'sh qoladi: tiklanganda sahifa qaytadan yuklanadi
+  canvas.addEventListener('webglcontextlost', () => toast('Grafika vaqtincha to\'xtadi…')); canvas.addEventListener('webglcontextrestored', () => location.reload());
   await Promise.all([document.fonts.load('60px Marcellus'), document.fonts.load('40px "Instrument Sans Variable"')]);
   const mgr = new THREE.LoadingManager(); mgr.onProgress = (_, a, b) => { $('.bar i').style.width = `${Math.min(92, a / Math.max(b, 24) * 100)}%`; };
   const tl = new THREE.TextureLoader(mgr), T = import.meta.env.BASE_URL + 'tex/'; const rp = (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
-  const rooms = createRooms(renderer, { base: import.meta.env.BASE_URL + 'rooms/', mirrorSize: innerWidth < 800 ? 640 : 1024 });
+  const rooms = createRooms(renderer, { base: import.meta.env.BASE_URL + 'rooms/', mirrorSize: COARSE || innerWidth < 800 ? 640 : 1024 });
   const [noise, waterN, leaf, ...manifests] = await Promise.all([tl.loadAsync(T + 'noise.webp').then(rp), tl.loadAsync(T + 'water_n.webp').then(rp), tl.loadAsync(T + 'leaf.png'), ...ROOM_LIST.map((r) => rooms.manifest(r.id))]);
   let avail = ROOM_LIST.filter((_, i) => manifests[i]);
   const entryId = () => (avail.find((r) => r.id === ENTRY) || avail[0])?.id;
@@ -30,7 +36,7 @@ async function start() {
   const city = await buildCity({ noise, waterN, leaf, renderer }), warm = [], hotel = buildHotel(city.facade, warm), fount = buildFountain(), uH = { value: 900 };
   ext.add(city.group, hotel.group, fount.group, lampPoints([...city.lamps, ...warm], uH)); let showRoom = false;
   // ---------- render zanjiri ----------
-  const pipe = makePipeline(renderer, { msaa: +(q.get('msaa') || 4), ext, int, camera, showInt: () => showRoom });
+  const pipe = makePipeline(renderer, { msaa: +(q.get('msaa') || (PHONE || LITE ? 0 : COARSE ? 2 : 4)), ext, int, camera, showInt: () => showRoom });
   const resize = () => { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); pipe.setSize(w, h, ratio); camera.aspect = w / h; uH.value = h * ratio; fount.u.uH.value = h * ratio; if (S.mode !== 'fly') camera.fov = S.mode === 'room' ? fovR() : fovC(); camera.updateProjectionMatrix(); };
   const fovC = () => camera.aspect < 1 ? 58 : 38, fovR = () => (R ? R.fov : 62) + (camera.aspect < 1 ? 16 : 0); addEventListener('resize', resize);
 
@@ -40,19 +46,26 @@ async function start() {
   const placeRoom = () => R?.setOrigin(V(ROOM_X, roomY(S.floor), FZ));
   const toast = (msg) => { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 4000); };
   const loader = (f) => { const l = $('#roomload'); if (f === null) { l.classList.remove('on'); return; } l.classList.add('on'); l.querySelector('span').textContent = `Xona yuklanmoqda… ${Math.round(f * 100)}%`; };
-  const ready = new Map(); // id -> tayyor xona
+  const ready = new Map(), warming = new WeakMap(), failed = new Map(); // id -> tayyor xona
+  // shader kaliti render targetga bog'liq: sahna composer buferiga chizilgani uchun kompilyatsiya ham shu buferda
+  const compile = (obj, scene) => { const prev = renderer.getRenderTarget(); renderer.setRenderTarget(pipe.comp.readBuffer); const p = renderer.compileAsync(obj, camera, scene); renderer.setRenderTarget(prev); return p; };
+  async function warmUp(room) {
+    room.group.visible = false; int.add(room.group); room.setOrigin(V(ROOM_X, roomY(S.floor), FZ));
+    await compile(room.group, int);
+    // teksturalar GPU'ga oldindan, bo'lib-bo'lib yuklanadi: parvoz paytida bitta kadrda qotib qolmaydi
+    let n = 0; for (const t of room.textures()) { renderer.initTexture(t); if (++n % 3 === 0) await new Promise((r) => setTimeout(r, 16)); }
+    ready.set(room.id, room);
+  }
   async function ensure(id, show = true) {
     if (ready.has(id)) return ready.get(id);
     if (show) loader(0);
     try {
       const room = await rooms.load(id, show ? loader : undefined);
-      if (!ready.has(id)) {
-        int.add(room.group); room.setOrigin(V(ROOM_X, roomY(S.floor), FZ));
-        await renderer.compileAsync(int, camera); if (R !== room) room.group.visible = false; ready.set(id, room);
-      }
+      if (!warming.has(room)) warming.set(room, warmUp(room));
+      await warming.get(room);
       return room;
     } catch (e) {
-      console.error(e); avail = avail.filter((r) => r.id !== id); buildTabs(); toast("Bu xonani yuklab bo'lmadi"); return null;
+      console.error(e); failed.set(id, performance.now()); toast("Bu xonani yuklab bo'lmadi"); return null; // tab qoladi: qayta bosilsa yana uriniladi
     } finally { if (show) loader(null); }
   }
   const rb = $('#rooms'), sb = $('#spots');
@@ -68,6 +81,7 @@ async function start() {
     sb.textContent = ''; for (const s of room.spots) { const b = document.createElement('button'); b.textContent = s.name; b.onclick = () => goSpot(s.name); sb.append(b); }
     sb.hidden = room.spots.length < 2;
     cur(rb, room.id); syncActs();
+    if (S.mode === 'room') { camera.fov = fovR(); camera.updateProjectionMatrix(); }
   }
   const ang = (a, b) => { const d = V(...(b.isVector3 ? b.toArray() : b)).sub(a.isVector3 ? a : V(...a)); return [Math.atan2(-d.x, -d.z), Math.atan2(d.y, Math.hypot(d.x, d.z))]; };
   const qOf = (y, p) => new THREE.Quaternion().setFromEuler(new THREE.Euler(p, y, 0, 'YXZ'));
@@ -75,7 +89,7 @@ async function start() {
   const placeAt = (pos, target) => { P.set(...pos); [look.y, look.p] = ang(P, target); look.ty = look.y; look.tp = look.p; vel.set(0, 0, 0); };
   // xona ichida ko'rinish nuqtasiga silliq o'tish
   function goSpot(name, dur) {
-    if (!R || S.mode !== 'room') return;
+    if (!R || S.mode !== 'room' || S.busy) return;
     const s = R.spots.find((x) => x.name === name) || R.spots[0], e = V(...s.pos), [y, pt] = ang(e, s.target); cur(sb, s.name); vel.set(0, 0, 0);
     const pts = [P.clone()], blocked = () => { for (let i = 1; i < 12; i++) { const m = P.clone().lerp(e, i / 12); if (!R.ok(m.x, m.z)) return true; } return false; };
     if (P.distanceTo(e) > 1.2 && blocked()) { const w = R.meta.walk, c = V((w[0] + w[2]) / 2, 1.65, (w[1] + w[3]) / 2); pts.push(P.clone().add(e).multiplyScalar(.5).lerp(c, .6).setY(1.68)); }
@@ -93,7 +107,9 @@ async function start() {
       await fade(true);
       const room = await ensure(id);
       if (room && S.mode === 'room') {
-        setRoom(room);
+        S.tween = null; setRoom(room);
+        // telefonda xotirada faqat joriy va kirish xonasi qoladi
+        if (COARSE) for (const [k, r] of ready) if (r !== room && k !== entryId()) { ready.delete(k); rooms.drop(k); r.dispose(); }
         const d = viaDoor && room.doors.find((x) => x.to === from);
         if (d) { const p = [d.pos[0] + d.normal[0] * .75, 1.6, d.pos[2] + d.normal[2] * .75]; placeAt(p, [p[0] + d.normal[0], 1.45, p[2] + d.normal[2]]); cur(sb, ''); }
         else { placeAt(room.spots[0].pos, room.spots[0].target); cur(sb, room.spots[0].name); }
@@ -108,13 +124,13 @@ async function start() {
   const pose = (n) => { const [p, t] = VIEWS[n], a = camera.aspect < 1 ? 1.04 : 1; const P = V(...p), Q = V(...t); return [Q.clone().add(P.sub(Q).multiplyScalar(n === 'Umumiy' ? a : 1)).add(V(0, a > 1 ? 30 : 0, 0)), Q]; };
   const vb = $('#views'); for (const n in VIEWS) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => goView(n); vb.append(b); }
   const orbit = (dt) => { oc.maxPolarAngle = Math.acos(clamp((2.4 - oc.target.y) / camera.position.distanceTo(oc.target), -1, 1)); oc.update(dt); };
-  function goView(n, d = 2.2) { const [p, t] = pose(n); cur(vb, n); oc.enabled = false; const p0 = camera.position.clone(), t0 = oc.target.clone(); // aylana bo'ylab o'tish: bino ichidan o'tmaydi
+  function goView(n, d = 2.2) { if (S.mode !== 'city') return; const [p, t] = pose(n); cur(vb, n); oc.enabled = false; const p0 = camera.position.clone(), t0 = oc.target.clone(); // aylana bo'ylab o'tish: bino ichidan o'tmaydi
     const a = new THREE.Spherical().setFromVector3(p0.clone().sub(t0)), b = new THREE.Spherical().setFromVector3(p.clone().sub(t)); let dt = b.theta - a.theta; dt -= Math.round(dt / (Math.PI * 2)) * Math.PI * 2; const s = new THREE.Spherical();
     S.tween = { t: 0, d: REDUCED ? .01 : d, f(k) { const e = ease(k); s.set(THREE.MathUtils.lerp(a.radius, b.radius, e) + Math.sin(k * Math.PI) * Math.abs(dt) * 14, THREE.MathUtils.lerp(a.phi, b.phi, e), a.theta + dt * e); oc.target.lerpVectors(t0, t, e); camera.position.setFromSpherical(s).add(oc.target); camera.lookAt(oc.target); }, end() { oc.enabled = true; orbit(); } }; }
   oc.addEventListener('start', () => cur(vb, ''));
   const setFloor = (f) => { S.floor = clamp(f, FIRST_FLOOR, TOWER.floors); $('#fl').textContent = `${S.floor}-qavat`; FU.uSel.value = S.floor; }; setFloor(S.floor);
-  $('#fm').onclick = () => setFloor(S.floor - 1); $('#fp').onclick = () => setFloor(S.floor + 1); $('#enter').onclick = () => enter();
-  const zoom = (k) => { const d = camera.position.clone().sub(oc.target), l = clamp(d.length() * k, oc.minDistance, oc.maxDistance), l0 = d.length(); d.normalize(); S.tween = { t: 0, d: .45, f: (k) => camera.position.copy(oc.target).addScaledVector(d, THREE.MathUtils.lerp(l0, l, ease(k))) }; };
+  $('#fm').onclick = () => S.mode === 'city' && setFloor(S.floor - 1); $('#fp').onclick = () => S.mode === 'city' && setFloor(S.floor + 1); $('#enter').onclick = () => enter();
+  const zoom = (k) => { if (S.mode !== 'city') return; const d = camera.position.clone().sub(oc.target), l = clamp(d.length() * k, oc.minDistance, oc.maxDistance), l0 = d.length(); d.normalize(); S.tween = { t: 0, d: .45, f: (k) => camera.position.copy(oc.target).addScaledVector(d, THREE.MathUtils.lerp(l0, l, ease(k))), end() { oc.enabled = true; orbit(); } }; }; // goView o'tishini uzsa ham boshqaruv qaytadi
   $('#zi').onclick = () => zoom(.75); $('#zo').onclick = () => zoom(1.33); $('#rot').onclick = (e) => { oc.autoRotate = !oc.autoRotate; e.currentTarget.setAttribute('aria-pressed', oc.autoRotate); }; $('#fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
 
   // ---------- parvoz (deraza orqali kirish / chiqish) ----------
@@ -157,28 +173,31 @@ async function start() {
   const credits = initCredits(import.meta.env.BASE_URL, ROOM_LIST.map((r) => r.id));
   addEventListener('keydown', (e) => {
     if (credits.open()) { if (e.code === 'Escape') credits.close(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return; // brauzer yorliqlari (Cmd+S, Ctrl+L …)
     if (MAP[e.code]) { keys[MAP[e.code]] = 1; if (S.mode === 'room') { e.preventDefault(); if (S.tween?.spot && MAP[e.code] !== 'run') S.tween = null; } }
     if (S.mode === 'room' && !e.repeat) { if (e.code === 'KeyT') act('tv'); if (e.code === 'KeyP') act('curtain'); if (e.code === 'KeyL') act('lamp'); if (e.code === 'Escape') leave(); }
   });
-  addEventListener('keyup', (e) => { if (MAP[e.code]) keys[MAP[e.code]] = 0; }); addEventListener('blur', () => { for (const k in keys) keys[k] = 0; });
+  const release = () => { for (const k in keys) keys[k] = 0; };
+  addEventListener('keyup', (e) => { if (MAP[e.code]) keys[MAP[e.code]] = 0; if (e.key === 'Meta') release(); }); addEventListener('blur', release);
   const st = $('#stick'), nub = st.firstElementChild, joy = { x: 0, y: 0, id: null }; const jm = (e) => { if (e.pointerId !== joy.id) return; const r = st.getBoundingClientRect(); let x = (e.clientX - r.left - r.width / 2) / 34, y = (e.clientY - r.top - r.height / 2) / 34; const l = Math.max(1, Math.hypot(x, y)); joy.x = x / l; joy.y = y / l; nub.style.transform = `translate(${joy.x * 28}px,${joy.y * 28}px)`; };
   st.addEventListener('pointerdown', (e) => { joy.id = e.pointerId; st.setPointerCapture(e.pointerId); if (S.mode === 'room' && S.tween?.spot) S.tween = null; jm(e); }); st.addEventListener('pointermove', jm); for (const n of ['pointerup', 'pointercancel']) st.addEventListener(n, () => { joy.id = null; joy.x = joy.y = 0; nub.style.transform = ''; });
 
   // ---------- sichqoncha / barmoq ----------
-  const ray = new THREE.Raycaster(), nd = new THREE.Vector2(), tip = $('#tip'); let down = null, moved = 0;
+  const ray = new THREE.Raycaster(), nd = new THREE.Vector2(), tip = $('#tip'); let down = null, moved = 0; const fingers = new Set(); addEventListener('blur', () => fingers.clear());
   const cast = (e, l) => { nd.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); ray.setFromCamera(nd, camera); return ray.intersectObjects(l, false)[0]; };
+  const hitRoom = (e) => { cast(e, []); return R.pick(ray); }; // devor yoki mebel ortidagi hudud bosilmaydi
   const floorAt = (e) => { const h = cast(e, [hotel.pick]); if (!h) return -1; const f = Math.floor((h.point.y - TOWER.base) / TOWER.floorH) + 1; return f >= FIRST_FLOOR && f <= TOWER.floors ? f : -1; };
   const showTip = (text, e) => { tip.style.opacity = text ? 1 : 0; if (text) { tip.textContent = text; tip.style.transform = `translate(${e.clientX + 16}px,${e.clientY - 34}px)`; } };
   function hover(f, e) { FU.uHover.value = f; canvas.classList.toggle('hot', f > 0); showTip(f > 0 ? `${f}-qavat` : '', e); }
-  canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, id: e.pointerId, t: e.pointerType }; moved = 0; canvas.classList.add('drag'); if (S.mode === 'room') { canvas.setPointerCapture(e.pointerId); if (S.tween?.spot) S.tween = null; } });
+  canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, id: e.pointerId, t: e.pointerType }; fingers.add(e.pointerId); moved = fingers.size > 1 ? 1e9 : 0; canvas.classList.add('drag'); /* ikki barmoq - bosish emas */ if (S.mode === 'room') { canvas.setPointerCapture(e.pointerId); if (S.tween?.spot) S.tween = null; } });
   canvas.addEventListener('pointermove', (e) => {
     if (down && e.pointerId === down.id) { const dx = e.clientX - down.x, dy = e.clientY - down.y; moved += Math.abs(dx) + Math.abs(dy); down.x = e.clientX; down.y = e.clientY; if (S.mode === 'room') { look.ty += dx * .0034; look.tp = clamp(look.tp + dy * .0034, -1.35, 1.35); showTip(''); } else if (moved > 6) hover(-1); return; }
-    if (S.mode === 'city') hover(floorAt(e), e); else if (S.mode === 'room' && R) { const h = cast(e, R.hot); canvas.classList.toggle('hot', !!h); showTip(h?.object.name === 'door' && e.pointerType === 'mouse' ? `${h.object.userData.door.label} →` : '', e); }
+    if (S.mode === 'city') hover(floorAt(e), e); else if (S.mode === 'room' && R) { const h = hitRoom(e); canvas.classList.toggle('hot', !!h); showTip(h?.object.name === 'door' && e.pointerType === 'mouse' ? `${h.object.userData.door.label} →` : '', e); }
   });
-  addEventListener('pointerup', (e) => { if (!down || e.pointerId !== down.id) return; const d = down; down = null; canvas.classList.remove('drag'); if (e.target !== canvas || moved > 6) return;
+  addEventListener('pointerup', (e) => { fingers.delete(e.pointerId); if (!down || e.pointerId !== down.id) return; const d = down; down = null; canvas.classList.remove('drag'); if (e.target !== canvas || moved > 6 || e.button !== 0) return;
     if (S.mode === 'city') { const f = floorAt(e); if (f > 0) { const same = f === S.floor; setFloor(f); if (d.t === 'mouse' || same) enter(); else hover(f, e); } }
-    else if (S.mode === 'room' && R) { const h = cast(e, R.hot); if (!h) return; if (h.object.name === 'door') { showTip(''); goRoom(h.object.userData.door.to, true); } else act(h.object.name); } });
-  addEventListener('pointercancel', () => { down = null; }); canvas.addEventListener('pointerleave', () => { if (S.mode === 'city') hover(-1); else showTip(''); });
+    else if (S.mode === 'room' && R) { const h = hitRoom(e); if (!h) return; if (h.object.name === 'door') { showTip(''); goRoom(h.object.userData.door.to, true); } else act(h.object.name); } });
+  addEventListener('pointercancel', (e) => { fingers.delete(e.pointerId); if (down?.id === e.pointerId) down = null; }); canvas.addEventListener('pointerleave', () => { if (S.mode === 'city') hover(-1); else showTip(''); });
 
   // ---------- sikl ----------
   const timer = new THREE.Timer(); timer.connect(document); const fwd = V(0, 0, 0); let acc = 0, cnt = 0;
@@ -186,13 +205,13 @@ async function start() {
     const f = (keys.f || 0) - (keys.b || 0) - joy.y, r = (keys.r || 0) - (keys.l || 0) + joy.x, sp = keys.run ? 2.9 : 1.6; const l = Math.max(1, Math.hypot(f, r)), s = Math.sin(look.y), c = Math.cos(look.y);
     fwd.set((-s * f + c * r) / l * sp, 0, (-c * f - s * r) / l * sp); vel.lerp(fwd, 1 - Math.exp(-dt * 9));
     const nx = P.x + vel.x * dt, nz = P.z + vel.z * dt, free = !R.ok(P.x, P.z), w = R.meta.walk; // free: nuqta to'siq ichida bo'lsa chiqib ketishga ruxsat
-    const inW = (x, z) => x > w[0] + .15 && x < w[2] - .15 && z > w[1] + .15 && z < w[3] - .15;
+    const inW = (x, z) => x >= Math.min(w[0] + .15, P.x) && x <= Math.max(w[2] - .15, P.x) && z >= Math.min(w[1] + .15, P.z) && z <= Math.max(w[3] - .15, P.z); // tashqarida tursa: faqat uzoqlashtirmaydigan qadam
     if (free ? inW(nx, P.z) : R.ok(nx, P.z)) P.x = nx; if (free ? inW(P.x, nz) : R.ok(P.x, nz)) P.z = nz;
     const v = vel.length(); bob += v * dt * 4.2; P.y += (1.6 + Math.sin(bob) * .012 * Math.min(1, v) - P.y) * Math.min(1, dt * 8);
     if (v > .3) cur(sb, '');
     // eshikka qarab yurib borilsa - o'sha xonaga o'tish
     if (v > .4) for (const d of R.doors) { const dx = P.x - d.pos[0], dz = P.z - d.pos[2], dist = dx * d.normal[0] + dz * d.normal[2], side = Math.abs(dx * d.normal[2] - dz * d.normal[0]);
-      if (dist < .45 && dist > -.1 && side < d.width / 2 && (vel.x * d.normal[0] + vel.z * d.normal[2]) < -.5 && avail.some((x) => x.id === d.to)) { vel.set(0, 0, 0); goRoom(d.to, true); break; } }
+      if (dist < .55 && dist > -.1 && side < d.width / 2 && (vel.x * d.normal[0] + vel.z * d.normal[2]) < -.5 && avail.some((x) => x.id === d.to) && !(performance.now() - failed.get(d.to) < 8000)) { vel.set(0, 0, 0); goRoom(d.to, true); break; } }
   }
   function step(dt, t) {
     if (S.tween) { const w = S.tween; w.t += dt; const k = Math.min(1, w.t / w.d); w.f(k); if (k >= 1 && S.tween === w) { S.tween = null; w.end?.(); } }
@@ -204,11 +223,21 @@ async function start() {
     if (showRoom && R) R.update(dt); city.update(t, dt, camera); fount.u.uT.value = t; sky.material.uniforms.uT.value = t;
     const inside = showRoom && R ? THREE.MathUtils.smoothstep(R.group.position.z + 6 - camera.position.z, 0, 6) : 0; pipe.update(t, inside, R);
   }
-  const frame = () => { timer.update(); const dt = Math.min(timer.getDelta(), .05); step(dt, timer.getElapsed() + 20); renderer.info.reset(); pipe.render(dt);
-    if (!q.has('dpr') && S.mode !== 'load') { acc += timer.getDelta(); if (++cnt === 50) { const m = acc / cnt; acc = cnt = 0; const n = m > .027 ? Math.max(.65, ratio * .85) : m < .0172 ? Math.min(DPR, ratio * 1.08) : ratio; if (Math.abs(n - ratio) > .04) { ratio = n; resize(); } } } };
+  let trial = null, minRatio = .65, scene = '';
+  const frame = () => { timer.update(); const dt = Math.min(timer.getDelta(), .05); step(dt, timer.getElapsed() + 20); renderer.info.reset(); pipe.render(dt); if (S.mode === 'city') guard.check(pipe);
+    adapt(timer.getDelta()); };
+  // moslashuvchan aniqlik: pasaytirish kadr vaqtini yaxshilamasa (30 fps cheklovi, CPU), qaytariladi
+  function adapt(d) {
+    if (q.has('dpr') || S.mode === 'load' || d > .25) return; // yakka qotishlar hisoblanmaydi
+    const now = S.mode + (R?.id || ''); if (now !== scene) { scene = now; acc = cnt = 0; trial = null; minRatio = .65; }
+    acc += d; if (++cnt < 50) return; const m = acc / cnt; acc = cnt = 0;
+    let n = ratio;
+    if (trial && m > trial.m * .92) n = minRatio = trial.r; else if (m > .027) n = Math.max(minRatio, ratio * .85); else if (m < .0172) n = Math.min(DPR, ratio * 1.08);
+    trial = null; if (Math.abs(n - ratio) > .04) { if (n < ratio) trial = { m, r: ratio }; ratio = n; resize(); }
+  }
   buildTabs();
   resize(); { const [p, t] = pose('Umumiy'); camera.position.copy(p).multiplyScalar(1.45); camera.position.y += 50; oc.target.copy(t); camera.lookAt(t); }
-  $('.bar i').style.width = '96%'; await renderer.compileAsync(ext, camera); step(.01, 20); pipe.render(.01);
+  $('.bar i').style.width = '96%'; await compile(ext, ext); step(.01, 20); pipe.render(.01);
   if (q.has('test')) {
     const room = entryId() ? await ensure(entryId(), false) : null; if (room) setRoom(room);
     window.__t = { S, orbit, camera, oc, P, look, VIEWS, pose, act, enter, leave, goRoom, goSpot, ensure, setRoom, renderer, setFloor, rooms, get room() { return R; }, get SPOTS() { return Object.fromEntries((R?.spots || []).map((s) => [s.name, [s.pos, s.target]])); },

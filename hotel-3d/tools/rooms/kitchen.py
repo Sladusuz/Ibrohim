@@ -32,7 +32,7 @@ def yaw_of(dx, dz):
     return math.degrees(math.atan2(-dx, -dz))
 
 
-def box(X0, X1, Z0, Z1, y0, y1, mat, bevel=.006, group='furn', solid=False, seg=2, name='box'):
+def box(X0, X1, Z0, Z1, y0, y1, mat, bevel=.006, group='furn', solid=False, seg=1, name='box'):
     return L.box(P((X0 + X1) / 2, (Z0 + Z1) / 2, (y0 + y1) / 2), (abs(X1 - X0), abs(Z1 - Z0), y1 - y0), mat,
                  bevel=bevel, seg=seg, group=group, solid=solid, name=name)
 
@@ -102,7 +102,8 @@ def stucco():
     col = col + (np.array([212, 204, 188.]) - col) * light * .8
     col *= (1 + .035 * pnoise(n, 1.1, 8))[..., None]
     h = m[..., 0] * .8 + .35 * light[..., 0] + .1 * pnoise(n, 1.6, 9)
-    return np.clip(col, 0, 255), normal_from(h, 2.8)
+    nm = np.asarray(Image.fromarray(normal_from(h, 2.8)).resize((768, 768), Image.LANCZOS))
+    return np.clip(col, 0, 255), nm
 
 
 def mosaic():
@@ -233,18 +234,18 @@ m_stucco = L.image('stucco', st_col, tile=(1.2, 1.2), rough=.62, normal_img=st_n
 mo_col, mo_n = mosaic()
 m_mosaic = L.image('mosaic', mo_col, tile=(.16, .16), rough=.14, normal_img=mo_n, normal=1.0)
 floor_wood = L.pbr('floor_wood', 'cgbc_light_wooden_parquet_flooring_001', tile=2.0, color='#c3bab0', contrast=.85, rough_mul=.55, normal=.5, rotate=90, coat=.25, coat_rough=.12)
-floor_tile = L.pbr('floor_tile', 'acg_marble_020', tile=(.9, .9), color='#8f7c64', contrast=.55, rough=.09, joint=.0022, joint_color='#6c5e4e', normal=.15)
-wall = L.pbr('wall_cream', 'acg_plaster_003', tile=1.4, color='#ddd2bd', contrast=.35, rough=.75, normal=.28)
+floor_tile = L.pbr('floor_tile', 'acg_marble_020', tile=(.9, .9), color='#8f7c64', contrast=.55, rough=.09, joint=.0022, joint_color='#6c5e4e', normal=.15, size=512)
+wall = L.pbr('wall_cream', 'acg_plaster_003', tile=1.4, color='#ddd2bd', contrast=.35, rough=.75, normal=.28, size=512)
 ceil = L.plain('ceiling', '#e9e7e2', rough=.88)
 tan = L.plain('wall_tan', '#bfb09a', rough=.13)
-shelfwood = L.pbr('shelf_ash', 'acg_wood_049', tile=.8, color='#c9b797', contrast=.7, rough=.4, normal=.4)
+shelfwood = L.pbr('shelf_ash', 'acg_wood_049', tile=.8, color='#c9b797', contrast=.7, rough=.4, normal=.4, size=512)
 beige = L.plain('skirt_beige', '#c2b398', rough=.35)
 white = L.plain('white_satin', '#ebe8e2', rough=.3)
 gloss = L.plain('gloss_grey', '#605d58', rough=.06, spec=.6)
 gloss2 = L.plain('gloss_grey2', '#77746d', rough=.11)
 carcass = L.plain('cab_dark', '#2a2927', rough=.4)
-stone = L.pbr('stone_grey', 'acg_marble_016', tile=1.0, color='#817e78', contrast=.14, rough=.08, normal=.15)
-steel = L.pbr('brushed', 'acg_metal_009', tile=.5, color='#d2d4d6', contrast=.35, rough=.3, metal=1.0, normal=.3)
+stone = L.pbr('stone_grey', 'acg_marble_016', tile=1.0, color='#817e78', contrast=.14, rough=.08, normal=.15, size=512)
+steel = L.pbr('brushed', 'acg_metal_009', tile=.5, color='#d2d4d6', contrast=.35, rough=.3, metal=1.0, normal=.3, size=512)
 chrome = L.metal('chrome', 'chrome', .12)
 satin = L.metal('satin_steel', 'steel', .3)
 gold = L.metal('gold', '#c9a15a', .22)
@@ -252,14 +253,14 @@ silver = L.metal('silver', '#c4c5c8', .25)
 black = L.plain('black_gloss', '#0c0c0e', rough=.18, coat=.3)
 black_m = L.plain('black_satin', '#1a1918', rough=.38)
 leg_dark = L.plain('leg_dark', '#26231f', rough=.3, metal=.3)
-cream = L.pbr('leather_cream', 'acg_leather_026', tile=.45, color='#d6c9ac', contrast=.3, rough=.42, normal=.5)
-pad = L.pbr('leather_pad', 'acg_leather_026', tile=.45, color='#b9b1a0', contrast=.3, rough=.38, normal=.5)
-sofa_fab = L.pbr('sofa_fabric', 'acg_fabric_030', tile=.45, color='#cdc4b3', contrast=.7, rough=.95, normal=1.0, sheen=.3)
-pil_fab = L.pbr('pillow_fabric', 'acg_fabric_066', tile=.35, color='#77736d', rough=.95, normal=1.3, sheen=.3)
-pil_fab2 = L.pbr('pillow_fabric2', 'acg_fabric_036', tile=.3, color='#e3dccd', rough=.95, normal=1.0, sheen=.3)
-redmat = L.pbr('placemat_red', 'acg_fabric_036', tile=.2, color='#5e1a1c', rough=.85, normal=1.2)
-olive = L.pbr('blind_olive', 'acg_fabric_036', tile=.5, color='#8e8b78', rough=.9, normal=.6)
-blindc = L.pbr('blind_cream', 'acg_fabric_036', tile=.5, color='#d9d3c4', rough=.9, normal=.6)
+cream = L.pbr('leather_cream', 'acg_leather_026', tile=.45, color='#d6c9ac', contrast=.3, rough=.42, normal=.5, size=512)
+pad = L.pbr('leather_pad', 'acg_leather_026', tile=.45, color='#b9b1a0', contrast=.3, rough=.38, normal=.5, size=512)
+sofa_fab = L.pbr('sofa_fabric', 'acg_fabric_030', tile=.45, color='#cdc4b3', contrast=.7, rough=.95, normal=1.0, sheen=.3, size=512)
+pil_fab = L.pbr('pillow_fabric', 'acg_fabric_066', tile=.35, color='#77736d', rough=.95, normal=1.3, sheen=.3, size=512)
+pil_fab2 = L.pbr('pillow_fabric2', 'acg_fabric_036', tile=.3, color='#e3dccd', rough=.95, normal=1.0, sheen=.3, size=512)
+redmat = L.pbr('placemat_red', 'acg_fabric_036', tile=.2, color='#5e1a1c', rough=.85, normal=1.2, size=512)
+olive = L.pbr('blind_olive', 'acg_fabric_036', tile=.5, color='#8e8b78', rough=.9, normal=.6, size=512)
+blindc = L.pbr('blind_cream', 'acg_fabric_036', tile=.5, color='#d9d3c4', rough=.9, normal=.6, size=512)
 niche = L.plain('niche_dark', '#24221f', rough=.45)
 winframe = L.plain('win_frame_grey', '#8b8a86', rough=.35, metal=.6)
 crystal = L.glass('crystal', '#f4f7f8', opacity=.22, rough=.02, ior=1.7)
@@ -424,7 +425,7 @@ def wbox(s, off, y, w, h, th, mat, bevel=.003, group='furn'):
 
 
 DOOR_S = math.hypot(-1.35 - dA[0], -6.30 - dA[1])
-door_mat = L.pbr('door_cream', 'acg_plaster_003', tile=1.0, color='#d3c5a8', contrast=.3, rough=.42, normal=.15)
+door_mat = L.pbr('door_cream', 'acg_plaster_003', tile=1.0, color='#d3c5a8', contrast=.3, rough=.42, normal=.15, size=512)
 wbox(DOOR_S, .004, 1.075, .875, 2.155, .006, carcass, .001)
 wbox(DOOR_S, .011, 1.072, .855, 2.136, .012, door_mat, .002)
 for s, y, wdt, hgt in ((-.455, 1.09, .045, 2.19), (.455, 1.09, .045, 2.19), (0, 2.175, .955, .035)):
@@ -599,11 +600,11 @@ for a, b in ((-6.45, -5.97), (-5.97, -5.49), (-5.49, -5.01)):
     bar_handle(FX + .02, (a + b) / 2, .76, .2, 'h', 1, 0)
 box(XB, FX + .03, -6.45, -5.0, CT - .04, CT, stone, .005)
 box(XB, XB + .02, -6.45, -5.0, CT, 1.36, L.plain('splash', '#77746d', rough=.08), .001)
-slat = L.pbr('slat_alu', 'acg_metal_009', tile=.5, color='#c9cbcb', contrast=.3, rough=.34, metal=1.0, normal=.2)
+slat = L.pbr('slat_alu', 'acg_metal_009', tile=.5, color='#c9cbcb', contrast=.3, rough=.34, metal=1.0, normal=.2, size=512)
 for a, b in ((-6.24, -5.66), (-5.62, -5.04)):
     y = 1.16
     while y < 2.05:
-        box(XB + .24, XB + .262, a, b, y, y + .034, slat, .009, seg=2)
+        box(XB + .24, XB + .262, a, b, y, y + .034, slat, .009)
         y += .037
     box(XB + .225, XB + .24, a, b, 1.15, 2.07, carcass, .001)
     box(XB + .24, XB + .29, a, b, 1.135, 1.165, satin, .004)
@@ -704,7 +705,7 @@ for X, Z, rz in ((-5.30, -4.34, 4), (-5.75, -4.36, -3)):
         L.box(P(X - .03 + dx, Z - .04, CT + .008), (wdt, .085, .0025), silver, .001, group='probe')
 # knife block
 kx, kz = -5.27, -5.33
-lightwood = L.pbr('knife_wood', 'acg_wood_049', tile=.5, color='#d3c5a8', contrast=.6, rough=.35, rotate=90)
+lightwood = L.pbr('knife_wood', 'acg_wood_049', tile=.5, color='#d3c5a8', contrast=.6, rough=.35, rotate=90, size=512)
 L.box(P(kx, kz, CT + .115), (.09, .12, .215), lightwood, .008, rot=(16, 0, 0))
 L.box(P(kx, kz - .03, CT + .012), (.095, .15, .024), lightwood, .004)
 tilt = math.radians(16)
@@ -936,11 +937,11 @@ tumbler(CX + .36, CZ + .03)
 # ================================================================ shaggy round rug
 RX, RZ, RR = -1.55, -3.45, 1.15
 rc = P(RX, RZ)
-rugbase = L.pbr('rug_base', 'acg_carpet_012', tile=.6, color='#d2cfc9', sat=0.0, contrast=.35, rough=.97, normal=1.6)
+rugbase = L.pbr('rug_base', 'acg_carpet_012', tile=.6, color='#d2cfc9', sat=0.0, contrast=.35, rough=.97, normal=1.6, size=512)
 L.prism(L.ellipse(rc[0], rc[1], RR - .012, n=96), 0, .014, rugbase, bevel=.008)
 cols = [L.plain('tuft_a', '#d3d0ca', rough=.95), L.plain('tuft_b', '#cbc8c1', rough=.95), L.plain('tuft_c', '#d9d6d0', rough=.95)]
 TV_, TF_ = [[], [], []], [[], [], []]
-ntuft = 19000
+ntuft = 10500
 for i in range(ntuft):
     rr = RR * math.sqrt((i + .5) / ntuft) + nrng.uniform(-.012, .012)
     a = i * 2.39996 + nrng.uniform(-.15, .15)
@@ -949,7 +950,7 @@ for i in range(ntuft):
     la = nrng.uniform(0, 6.283)
     lean = nrng.uniform(.014, .030)
     wa = la + nrng.uniform(1.0, 2.1)
-    w = nrng.uniform(.0042, .0062)
+    w = nrng.uniform(.0062, .0088)
     k = 0 if nrng.rand() < .55 else (1 if nrng.rand() < .55 else 2)
     b = len(TV_[k])
     TV_[k] += [(x - w * math.cos(wa), y - w * math.sin(wa), .011), (x + w * math.cos(wa), y + w * math.sin(wa), .011), (x + lean * math.cos(la), y + lean * math.sin(la), hh)]
@@ -964,7 +965,7 @@ class Leaves:
     def __init__(self):
         self.V, self.F = [], []
 
-    def add(self, root, down, side, length, width, twist, bend, seg=3):
+    def add(self, root, down, side, length, width, twist, bend, seg=2):
         """faceted glass leaf from `root` along `down`; `side` = width direction"""
         down = Vector(down).normalized()
         side = Vector(side)
@@ -972,23 +973,19 @@ class Leaves:
         nrm = down.cross(side).normalized()
         base = len(self.V)
         root = Vector(root)
-        for i in range(seg + 1):
-            t = i / seg
-            w = width / 2 * (math.sin(math.pi * min(.96, .08 + t * .92)) ** .75)
-            if i == seg:
-                w = width * .02
+        for i, (t, k) in enumerate(((0, .45), (.55, 1.0), (1.0, .06))):
+            w = width / 2 * k
             ang = twist * t
             s = side * math.cos(ang) + nrm * math.sin(ang)
             m = nrm * math.cos(ang) - side * math.sin(ang)
             c = root + down * length * t + nrm * bend * math.sin(math.pi * t)
-            th = w * .34 * (1 if i % 2 else .55)
-            self.V += [c - s * w, c + m * th, c + s * w * (1 if i % 2 else .82), c - m * th]
+            self.V += [c - s * w, c + m * w * .5, c + s * w * .85]
         for i in range(seg):
-            for k in range(4):
-                a, b = base + i * 4 + k, base + i * 4 + (k + 1) % 4
-                self.F.append((a, b, b + 4, a + 4))
-        self.F.append((base + 3, base + 2, base + 1, base))
-        self.F.append(tuple(base + seg * 4 + k for k in range(4)))
+            for k in range(3):
+                a, b = base + i * 3 + k, base + i * 3 + (k + 1) % 3
+                self.F.append((a, b, b + 3, a + 3))
+        self.F.append((base + 2, base + 1, base))
+        self.F.append((base + 6, base + 7, base + 8))
 
     def make(self, mat, name):
         if self.F:
@@ -1008,7 +1005,8 @@ for R, num, ztop, stack in tiers:
         a = 2 * math.pi * i / num + nrng.uniform(-.06, .06) + R * 9
         rr = R + nrng.uniform(-.015, .015)
         x, y = ac[0] + rr * math.cos(a), ac[1] + rr * math.sin(a)
-        L.rod((x, y, ztop + .005), (x, y, H - .055), .0009, chrome, group='probe', seg=4)
+        if i % 3 == 0:
+            L.rod((x, y, ztop + .005), (x, y, H - .055), .0009, chrome, group='probe', seg=4)
         z = ztop + nrng.uniform(-.02, .02)
         for s in range(stack):
             ln = nrng.uniform(.062, .10)
@@ -1159,7 +1157,11 @@ if os.environ.get('TRIS'):
     from collections import Counter
     C = Counter()
     for o in L._objs:
-        C[o.name.rsplit('_', 1)[0]] += sum(len(p.vertices) - 2 for p in o.data.polygons)
-    print('[room] TRIS', C.most_common(25))
+        key = (o['bk'], o.name.rsplit('_', 1)[0])
+        me = o.data
+        nv = len({(l.vertex_index, tuple(round(x, 2) for x in me.corner_normals[l.index].vector)) for l in me.loops})   # ~glTF vertices
+        C[key] += nv
+    for k, v in C.most_common(45):
+        print('[room] VERTS', k, v)
     sys.exit()
 L.finish()

@@ -11,7 +11,7 @@ from mathutils import Vector, Matrix, noise
 
 XC, ZW = 1.725, 4.70                 # half width, window wall (scene z)
 W, D, H = 3.45, 6.34, 2.80
-L = Room('bedroom', W, D, H, exposure=1.04, night=(7.0, .8), curtain=.45, fov=64, wb='4050K')
+L = Room('bedroom', W, D, H, exposure=1.04, night=(7.0, .8), curtain=.35, fov=64, wb='4050K')
 rng = random.Random(11)
 
 
@@ -911,14 +911,14 @@ bx(.43, 3.17, .095, .12, ZW - .13, ZW + .01, stone, .004, group='shell')       #
 bx(0.001, W - .001, 2.60, H - .001, ZW - .42, ZW - .395, ceil, .002, group='shell')
 bx(0.001, W - .001, 2.60, 2.62, ZW - .394, ZW - .33, ceil, .002, group='shell')
 L.led(P(.05, 2.63, ZW - .37), P(W - .05, 2.63, ZW - .37), aim=(0, -.5, -1), power=2.5, col='3500K', width=.02, strength=6)
-L.curtain(-1.52, 1.52, sheer, y=.14, z0=.02, z1=2.77, static=True, amp=.035, folds=18, name='sheer')
-L.curtain(-1.70, .02, curt, y=.26, z0=.02, z1=2.77, amp=.055, open=.24, closed=1.0, folds=11)
-L.curtain(1.70, -.02, curt, y=.26, z0=.02, z1=2.77, amp=.055, open=.24, closed=1.0, folds=11)
+L.curtain(-1.52, 1.52, sheer, y=.19, z0=.02, z1=2.77, static=True, amp=.035, folds=18, name='sheer')
+L.curtain(-1.70, .02, curt, y=.31, z0=.02, z1=2.77, amp=.055, open=.24, closed=1.0, folds=11)
+L.curtain(1.70, -.02, curt, y=.31, z0=.02, z1=2.77, amp=.055, open=.24, closed=1.0, folds=11)
 L.hotspot('curtain', P(1.75, 1.35, ZW - .28), (2.6, .2, 2.3))
 
 # ---------------------------------------------------------------- reading corner by the window
 L.prop('bed-chair', P(2.72, .0, 3.98), yaw=218, group='vertex')
-L.soft_box(P(2.73, .50, 4.0), (.34, .12, .28), pil_g, radius=.055, puff=.02, rot=(8, 0, 218), res=.02, wrinkle=.003)
+cushion(.40, .26, .12, (2.80, .43, 4.085), 16, 128, pil_g, seed=41)
 # side table
 cyl(2.16, 0, 4.22, .16, .016, brass, group='furn', seg=40, bevel=.004)
 cyl(2.16, .016, 4.22, .018, .50, brass, group='furn', seg=16)

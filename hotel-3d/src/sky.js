@@ -6,7 +6,7 @@ vec3 skyBase(vec3 d){
   float y=max(d.y,0.);
   vec3 c=mix(vec3(.140,.190,.450),vec3(.062,.105,.335),smoothstep(0.,.30,y));
   c=mix(c,vec3(.018,.034,.140),smoothstep(.25,.95,y));
-  float az=.5+.5*dot(normalize(d.xz+1e-4),normalize(vec2(-.75,.5)));
+  float az=clamp(.5+.5*dot(normalize(d.xz+1e-4),normalize(vec2(-.75,.5))),0.,1.);
   c+=vec3(.62,.26,.16)*exp(-y*8.)*pow(az,3.)*.62;
   c+=vec3(.20,.10,.14)*exp(-y*5.)*pow(az,1.5)*.35;
   c+=vec3(.12,.09,.10)*exp(-y*20.);

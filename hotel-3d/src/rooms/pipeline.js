@@ -18,7 +18,11 @@ export function makePipeline(renderer, { msaa = 4, ext = null, int, camera, show
     }
   }
   const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: msaa }));
-  comp.addPass(new Scenes());
+  comp.renderTarget1.samples = 0; // sahna renderTarget2 ga chiziladi; grade natijasiga MSAA kerak emas
+  const scenes = new Scenes(); comp.addPass(scenes);
+  // bitta NaN/Inf piksel bloom orqali butun kadrni qoraytiradi (ayniqsa telefonlarda) — bloomdan oldin tozalanadi
+  comp.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null } }, vertexShader: VERT,
+    fragmentShader: `uniform sampler2D tDiffuse; varying vec2 v; void main(){ vec3 c=texture2D(tDiffuse,v).rgb; c=mix(c,vec3(0.),vec3(isnan(c))); gl_FragColor=vec4(clamp(c,0.,64.),1.); }` }));
   const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .42, .55, .92); comp.addPass(bloom);
   const grade = new ShaderPass({
     uniforms: { tDiffuse: { value: null }, uE: { value: 1 }, uT: { value: 0 }, uA: { value: 1.6 }, uIn: { value: 0 } }, vertexShader: VERT,
@@ -40,6 +44,7 @@ void main(){ vec3 c = texture2D(tDiffuse, v).rgb;
   comp.addPass(out);
   return {
     comp,
+    direct: false, // true bo'lsa effektlarsiz to'g'ridan-to'g'ri ekranga chiziladi (zaxira rejim)
     setSize(w, h, ratio) { comp.setPixelRatio(ratio); comp.setSize(w, h); grade.uniforms.uA.value = w / h; },
     /** inside: 0 = shahar, 1 = xona ichida; room: ochiq turgan xona (yoki null) */
     update(t, inside, room) {
@@ -48,6 +53,6 @@ void main(){ vec3 c = texture2D(tDiffuse, v).rgb;
       bloom.strength = THREE.MathUtils.lerp(.42, .06, inside);
       out.uniforms.uIn.value = inside; out.uniforms.uAgx.value = room?.tonemap === 'agx' ? 1 : 0;
     },
-    render(dt) { comp.render(dt); },
+    render(dt) { if (this.direct) return scenes.render(renderer, null, null); comp.readBuffer = comp.renderTarget2; comp.writeBuffer = comp.renderTarget1; comp.render(dt); },
   };
 }

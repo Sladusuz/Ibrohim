@@ -1,0 +1,72 @@
+[
+ {
+  "id": "kit-player",
+  "title": "VCR (Hanseatic VCR 200)",
+  "author": "AleixoAlonso",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/5b9c01beba1a41728872c2429edbda9d"
+ },
+ {
+  "id": "kit-tap",
+  "title": "kitchen tap",
+  "author": "Helindu",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/ad281b77c1164fa0b9bda84e6de9bf5a"
+ },
+ {
+  "id": "kit-bottle-red",
+  "title": "Wine Bottle",
+  "author": "sotocodes",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/651e6b77329043ecb89cf5e75f5fe209"
+ },
+ {
+  "id": "kit-bottle-green",
+  "title": "Classic wine bottle with label",
+  "author": "ilya.terekhin",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/7ce93c8c3db74d3eb6421b5579717938"
+ },
+ {
+  "id": "kit-shakers",
+  "title": "Salt And Pepper Shakers",
+  "author": "Yanez Designs",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/5f2adebdda754e40915d1330a61fa70c"
+ },
+ {
+  "id": "kit-coffee",
+  "title": "Coffee Maker",
+  "author": "Ryan_Nein",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/383923d4412f4b66937d9c1779a9a0a2"
+ },
+ {
+  "id": "kit-kettle",
+  "title": "Electrolux electric kettle",
+  "author": "gorzi",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/0445b3baee4b4a6fb40d7e03be4e8550"
+ },
+ {
+  "id": "kit-sofa",
+  "title": "Sofa",
+  "author": "Urpo",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/80edec2de8c04a4fb335a48b550a2336"
+ },
+ {
+  "id": "kit-plant",
+  "title": "Potted Monstera Deliciosa Mid-Century",
+  "author": "Pandurus",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/1ab9bf841df04c07b1819be596327629"
+ },
+ {
+  "id": "materials",
+  "title": "PBR materiallar: acg_carpet_012, acg_fabric_030, acg_fabric_036, acg_fabric_066, acg_leather_026, acg_marble_016, acg_marble_020, acg_metal_009, acg_plaster_003, acg_wood_049, cgbc_light_wooden_parquet_flooring_001",
+  "author": "MatSynth (Vecchio, Deschaintre)",
+  "license": "CC0",
+  "url": "https://huggingface.co/datasets/gvecchio/MatSynth"
+ }
+]

@@ -3,23 +3,23 @@
   "id": "kit-bottle-green",
   "uid": "7ce93c8c3db74d3eb6421b5579717938",
   "height": 0.31,
-  "tris": 3000,
-  "tex": 1024,
+  "tris": 2200,
+  "tex": 512,
   "notes": "AVVAL O'QING: tools/models/kitchen.notes.md (rasm inventari, o'lchamlar, kamera, materiallar, rekvizitlar)"
  },
  {
   "id": "kit-bottle-red",
   "uid": "651e6b77329043ecb89cf5e75f5fe209",
   "height": 0.32,
-  "tris": 3000,
+  "tris": 2200,
   "tex": 512
  },
  {
   "id": "kit-tap",
   "uid": "ad281b77c1164fa0b9bda84e6de9bf5a",
   "height": 0.58,
-  "tris": 13000,
-  "tex": 512,
+  "tris": 5500,
+  "tex": 256,
   "smooth": 40,
   "mats": [
    [
@@ -53,50 +53,50 @@
   "id": "kit-books",
   "uid": "39f022bceff044c486f2d15498ec441b",
   "width": 0.23,
-  "tris": 3000,
-  "tex": 1024
+  "tris": 1500,
+  "tex": 256
  },
  {
   "id": "kit-player",
   "uid": "5b9c01beba1a41728872c2429edbda9d",
   "width": 0.43,
-  "tris": 5000,
-  "tex": 1024
+  "tris": 2500,
+  "tex": 256
  },
  {
   "id": "kit-shakers",
   "uid": "5f2adebdda754e40915d1330a61fa70c",
   "rotate": 90,
   "height": 0.12,
-  "tris": 3000,
-  "tex": 512
+  "tris": 1500,
+  "tex": 256
  },
  {
   "id": "kit-kettle",
   "uid": "0445b3baee4b4a6fb40d7e03be4e8550",
   "height": 0.24,
-  "tris": 4000,
-  "tex": 512
+  "tris": 3000,
+  "tex": 256
  },
  {
   "id": "kit-coffee",
   "uid": "383923d4412f4b66937d9c1779a9a0a2",
   "height": 0.36,
-  "tris": 6000,
-  "tex": 1024
+  "tris": 3500,
+  "tex": 512
  },
  {
   "id": "kit-sofa",
   "uid": "80edec2de8c04a4fb335a48b550a2336",
   "width": 2.3,
   "tris": 4000,
-  "tex": 1024
+  "tex": 256
  },
  {
   "id": "kit-plant",
   "uid": "1ab9bf841df04c07b1819be596327629",
   "height": 1.15,
-  "tris": 7000,
-  "tex": 1024
+  "tris": 5000,
+  "tex": 512
  }
 ]

@@ -63,13 +63,13 @@ function glassExtra(uOpacity) {
   const f = (s) => {
     s.uniforms.uOp = uOpacity;
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uOp;')
-      .replace('vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;', 'float gF = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 4.0); diffuseColor.a = clamp(uOp + gF * .3, 0.0, 1.0); vec3 outgoingLight = totalDiffuse * diffuseColor.a + totalSpecular + totalEmissiveRadiance;');
+      .replace('vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;', 'float gF = pow(max(0.0, 1.0 - abs(dot(normal, normalize(vViewPosition)))), 4.0); diffuseColor.a = clamp(uOp + gF * .3, 0.0, 1.0); vec3 outgoingLight = totalDiffuse * diffuseColor.a + totalSpecular + totalEmissiveRadiance;');
   };
   f.key = 'glass';
   return f;
 }
 const sheerExtra = (() => {
-  const f = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'diffuseColor.a = mix(diffuseColor.a, 1.0, .75 * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 1.6));\n#include <opaque_fragment>'); };
+  const f = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'diffuseColor.a = mix(diffuseColor.a, 1.0, .75 * pow(max(0.0, 1.0 - abs(dot(normal, normalize(vViewPosition)))), 1.6));\n#include <opaque_fragment>'); };
   f.key = 'sheer';
   return f;
 })();
@@ -115,7 +115,9 @@ const mirrorShader = {
 
 // ---------------------------------------------------------------- menejer
 export function createRooms(renderer, { base = './rooms/', mirrorSize = 1024 } = {}) {
-  const pmrem = new THREE.PMREMGenerator(renderer), manifests = new Map(), loaded = new Map();
+  const manifests = new Map(), loaded = new Map(), pmrems = new Map();
+  // har bir env o'lchamiga alohida PMREM: bitta generator eski target bilan boshqa o'lchamni buzib chiqaradi
+  const pmremFor = (w) => pmrems.get(w) || pmrems.set(w, new THREE.PMREMGenerator(renderer)).get(w);
   // equirect aralashtirgich (lamp + tun + TV -> bitta env)
   const blitMat = new THREE.ShaderMaterial({ uniforms: { t0: { value: null }, t1: { value: null }, t2: { value: null }, w: { value: new THREE.Vector3(1, 0, 0) } }, depthTest: false, depthWrite: false,
     vertexShader: `varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
@@ -131,7 +133,7 @@ export function createRooms(renderer, { base = './rooms/', mirrorSize = 1024 } =
     if (!e) {
       const listeners = new Set();
       e = { listeners, p: build(id, (f) => listeners.forEach((l) => l(f))) };
-      e.p.catch((err) => { console.error(`Xona "${id}" yuklanmadi`, err); loaded.delete(id); });
+      e.p.catch((err) => { console.error(`Xona "${id}" yuklanmadi`, err); listeners.clear(); loaded.delete(id); }); // qolgan yuklamalar spinnerni qayta yoqmasin
       loaded.set(id, e);
     }
     if (onProgress) e.listeners.add(onProgress);
@@ -230,7 +232,7 @@ export function createRooms(renderer, { base = './rooms/', mirrorSize = 1024 } =
     const mirrors = []; let inMirror = false;
     for (const q of meta.mirrors || []) {
       const h = Math.round(mirrorSize * .62);
-      const mir = new Reflector(new THREE.PlaneGeometry(q.width, q.height), { textureWidth: mirrorSize, textureHeight: h, color: new THREE.Color(...q.tint), shader: mirrorShader, multisample: 4, clipBias: 0 });
+      const mir = new Reflector(new THREE.PlaneGeometry(q.width, q.height), { textureWidth: mirrorSize, textureHeight: h, color: new THREE.Color(...q.tint), shader: mirrorShader, multisample: mirrorSize > 768 ? 4 : 2, clipBias: 0 });
       mir.material.uniforms.opacity.value = q.strength;
       if (q.strength < 1) { mir.material.transparent = true; mir.material.depthWrite = false; mir.renderOrder = 1; }
       const n = new THREE.Vector3(...q.normal), up = new THREE.Vector3(...q.up);
@@ -257,25 +259,29 @@ export function createRooms(renderer, { base = './rooms/', mirrorSize = 1024 } =
     }
     // ---- bosiladigan hududlar
     const hot = [], hidden = new THREE.MeshBasicMaterial({ visible: false });
-    const hs = (name, size, pos, data) => { const m = new THREE.Mesh(new THREE.BoxGeometry(...size), hidden); m.position.set(...pos); m.name = name; Object.assign(m.userData, data); group.add(m); hot.push(m); };
+    const hs = (name, size, pos, data, rotY = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(...size), hidden); m.position.set(...pos); m.rotation.y = rotY; m.name = name; Object.assign(m.userData, data); group.add(m); hot.push(m); };
     for (const h of meta.hotspots || []) hs(h.type, h.size.map((v) => Math.max(v, .06)), h.pos);
-    for (const d of meta.doors || []) { const alongX = Math.abs(d.normal[2]) > .5; hs('door', alongX ? [d.width, d.height, .1] : [.1, d.height, d.width], [d.pos[0] + d.normal[0] * .04, d.height / 2, d.pos[2] + d.normal[2] * .04], { door: d }); }
+    for (const d of meta.doors || []) hs('door', [d.width, d.height, .1], [d.pos[0] + d.normal[0] * .04, d.height / 2, d.pos[2] + d.normal[2] * .04], { door: d }, Math.atan2(d.normal[0], d.normal[2])); // qiya devordagi eshik ham
+    const opaque = meshes.filter((o) => !o.material.transparent);
 
     // ---- holat
     const has = { tv: screens.length > 0, curtain: curtains.length > 0, lamp: true }; // har bir xonada chiroq bor
     const def = { tv: 0, lamp: 1, cur: meta.curtain ?? .5 };
     const st = { ...def, T: { ...def } };
     const nightK = meta.night || [2, .8];
-    let envKey = null;
+    let envKey = null, envAt = 0;
     function blend() {
       const night = U.uNight.value, key = `${st.lamp.toFixed(2)}|${night.toFixed(2)}|${st.tv.toFixed(2)}`;
-      if (key === envKey) return; envKey = key;
+      if (key === envKey) return;
+      // animatsiya davomida PMREM (qimmat) har ~120 ms da, oxirgi qiymatda esa darhol
+      const moving = st.tv !== st.T.tv || st.lamp !== st.T.lamp || Math.abs(st.cur - st.T.cur) > 1e-6, now = performance.now();
+      if (envKey !== null && moving && now - envAt < 120) return; envKey = key; envAt = now;
       const prev = renderer.getRenderTarget(), auto = renderer.autoClear; renderer.autoClear = true;
       probes.forEach((p, i) => {
         blitMat.uniforms.t0.value = p.tex[0]; blitMat.uniforms.t1.value = p.tex[1] || p.tex[0]; blitMat.uniforms.t2.value = p.tex[2] || p.tex[0];
         blitMat.uniforms.w.value.set(st.lamp, p.tex[1] ? night : 0, p.tex[2] ? st.tv : 0);
         renderer.setRenderTarget(p.rt); renderer.render(blit, blitCam);
-        const first = !p.pm; p.pm = pmrem.fromEquirectangular(p.rt.texture, p.pm);
+        const first = !p.pm; p.pm = pmremFor(p.rt.width).fromEquirectangular(p.rt.texture, p.pm);
         if (first) for (const m of envUsers[i]) { m.envMap = p.pm.texture; m.needsUpdate = true; }
       });
       renderer.setRenderTarget(prev); renderer.autoClear = auto;
@@ -295,7 +301,27 @@ export function createRooms(renderer, { base = './rooms/', mirrorSize = 1024 } =
       setCurtains(st.cur); blend();
     }
     const walk = meta.walk, solids = meta.solids || [];
+    function textures() {
+      const set = new Set(Object.values(atlases).flatMap((a) => [a.lamp, a.nt]));
+      group.traverse((o) => { if (o.isMesh) for (const v of Object.values(o.material)) if (v?.isTexture && !v.isRenderTargetTexture) set.add(v); });
+      return set;
+    }
+    /** GPU xotirasini bo'shatish (TV va shahar teksturalari umumiy: keyin o'zi qayta yuklanadi) */
+    function dispose() {
+      for (const t of textures()) { t.dispose(); t.image?.close?.(); }
+      group.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+      for (const p of probes) { for (const t of p.tex) t?.dispose(); p.rt.dispose(); p.pm?.dispose(); }
+      for (const m of mirrors) m.dispose();
+      group.removeFromParent();
+    }
     const room = {
+      textures, dispose,
+      /** nur bo'yicha bosiladigan hudud; devor/mebel ortidagisi hisoblanmaydi */
+      pick(ray) {
+        const h = ray.intersectObjects(hot, false)[0]; if (!h) return null;
+        ray.far = h.distance - .2; const behind = ray.far > 0 && ray.intersectObjects(opaque, false).length > 0; ray.far = Infinity;
+        return behind ? null : h;
+      },
       id, meta, group, hot, st, has, spots: meta.spots, doors: meta.doors || [], mirrors, exposure: meta.exposure ?? 1, tonemap: meta.tonemap || 'neutral', fov: meta.fov || 62,
       /** yurish mumkinmi (xona koordinatasi: x, z) */
       ok(x, z) {
@@ -324,5 +350,5 @@ export function createRooms(renderer, { base = './rooms/', mirrorSize = 1024 } =
     progress(1);
     return room;
   }
-  return { manifest, load };
+  return { manifest, load, drop: (id) => loaded.delete(id) };
 }

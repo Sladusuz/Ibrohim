@@ -83,6 +83,8 @@ export function buildLayout() {
 
   for (const p of paths) if (p.length > 1) line('cobble', p, 3.6);
   line('paving', lake, 9.5, true);
+  // binolar oldidagi trotuar
+  line('paving', arc(CX, CZ, PARK.r + 19.5, 0, TAU, 240), 15, true);
   // shahar halqasi va radial yo'llar
   line('paving', ring.p, 24, true);
   for (const t of [rad1, rad2]) line('paving', t.p, 14);
@@ -130,11 +132,13 @@ export function buildLayout() {
   for (let i = 0; i < 64; i++) { const [x, z] = lakePt(i / 64 * TAU, 1.3); lamps.push([x, .42, z, ...W2, .42, false]); pool(x, z, W2, 6, .5); }
   // mehmonxona va binolar atrofidagi nur
   { const q = e.createRadialGradient(0, 0, 40, 0, 0, 80); q.addColorStop(0, 'rgba(255,150,64,.55)'); q.addColorStop(1, 'rgba(255,150,64,0)'); e.fillStyle = q; e.fillRect(-90, -90, 180, 180); }
-  for (const [x, z, r, c] of [[MALL[0], MALL[1], 78, '110,70,255'], [NEST[0], NEST[1], 60, '255,150,80']]) { const q = e.createRadialGradient(x, z, 25, x, z, r); q.addColorStop(0, `rgba(${c},.55)`); q.addColorStop(1, `rgba(${c},0)`); e.fillStyle = q; e.fillRect(x - r, z - r, r * 2, r * 2); }
+  for (const [x, z, r, c] of [[MALL[0], MALL[1], 78, '255,170,96'], [NEST[0], NEST[1], 60, '255,150,80']]) { const q = e.createRadialGradient(x, z, 25, x, z, r); q.addColorStop(0, `rgba(${c},.55)`); q.addColorStop(1, `rgba(${c},0)`); e.fillStyle = q; e.fillRect(x - r, z - r, r * 2, r * 2); }
   // kirish soyaboni ostidagi iliq yorug'lik
   for (const x of [-9, 0, 9]) pool(x, 50, [1, .72, .42], 13, .5);
   pool(0, 45, [1, .7, .4], 10, .65);
   for (const [x, z] of PAV) pool(x, z, W1, 20, .5);
+  // do'kon vitrinalaridan trotuarga tushayotgan nur
+  for (let i = 0; i < 300; i++) { const t = i / 300 * TAU, r = PARK.r + 25; pool(CX + Math.cos(t) * r, CZ + Math.sin(t) * r, [1, .68, .36], 5.5, .42); }
   // o't bormi?
   const dA = a.getImageData(0, 0, N, N).data, dB = b.getImageData(0, 0, N, N).data;
   const cell = (x, z) => { const u = Math.floor(((x - CX) / S + .5) * N), v = Math.floor(((z - CZ) / S + .5) * N); return u < 0 || v < 0 || u >= N || v >= N ? -1 : (v * N + u) * 4; };

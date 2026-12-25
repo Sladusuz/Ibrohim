@@ -3,15 +3,15 @@
   "id": "liv-teddy",
   "uid": "304f877357de42a6a018b1d96fa571af",
   "height": 0.3,
-  "tris": 9000,
-  "tex": 1024,
+  "tris": 6000,
+  "tex": 512,
   "notes": "AVVAL O'QING: tools/models/living.notes.md (rasm inventari, o'lchamlar, kamera, materiallar, rekvizitlar)"
  },
  {
   "id": "liv-ac",
   "uid": "26b0f7c8472741f4b85b889cf3b1d870",
   "width": 0.95,
-  "tris": 20000,
+  "tris": 7000,
   "tex": 512,
   "smooth": 35,
   "mats": [
@@ -37,14 +37,14 @@
   "id": "liv-orange",
   "uid": "d86ab3f2c9934fb79bd82458fcd350a9",
   "height": 0.078,
-  "tris": 600,
-  "tex": 512
+  "tris": 360,
+  "tex": 256
  },
  {
   "id": "liv-plant",
   "uid": "1ab9bf841df04c07b1819be596327629",
   "height": 1.2,
-  "tris": 14000,
-  "tex": 1024
+  "tris": 9000,
+  "tex": 512
  }
 ]

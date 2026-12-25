@@ -50,6 +50,10 @@ def _normal(h, strength):
     return ((n * .5 + .5) * 255).astype('u1')
 
 
+def _half(a):
+    return np.asarray(Image.fromarray(a).resize((a.shape[1] // 2, a.shape[0] // 2), Image.LANCZOS))
+
+
 def _rgb(hexc):
     return np.array([int(hexc[i:i + 2], 16) for i in (1, 3, 5)], 'f')
 
@@ -77,7 +81,7 @@ def speckle(base, dark, light, n=1024, nd=5200, nl=3600, rd=(1.0, 3.4), seed=3):
     img = img * (1 - md) + _rgb(dark) * md
     img = img * (1 - ml) + _rgb(light) * ml
     h = _noise(n, 4, r) * .5 + _noise(n, 9, r) * .3 + md[..., 0] * .35 + ml[..., 0] * .45
-    return img.clip(0, 255).astype('u1'), _normal(h, 1.3)
+    return img.clip(0, 255).astype('u1'), _half(_normal(h, 1.3))
 
 
 def floral(n=1024, seed=5):
@@ -159,7 +163,7 @@ def floral(n=1024, seed=5):
     weave = (_noise(n, 2, rng) - .5) * 14 + (np.repeat(rng.rand(n // 2, 1), n, 1).repeat(2, 0)[:n] - .5) * 7 + (np.repeat(rng.rand(1, n // 2), n, 0).repeat(2, 1)[:, :n] - .5) * 7
     a += weave[..., None]
     h = _noise(n, 3, rng) * .7 + _noise(n, 7, rng) * .3
-    return a.clip(0, 255).astype('u1'), _normal(h, 1.6)
+    return a.clip(0, 255).astype('u1'), _half(_normal(h, 1.6))
 
 
 def striped(col, stripe, n=1024, seed=9, period=34):
@@ -176,7 +180,7 @@ def striped(col, stripe, n=1024, seed=9, period=34):
     weft = np.repeat(r.rand(n // 2, 1), n, 1).repeat(2, 0)[:n]
     img = img + ((weft - .5) * 9 + (_noise(n, 2, r) - .5) * 10)[..., None]
     h = weft * .5 + t[0, :, 0][None, :] * .4 + _noise(n, 3, r) * .3
-    return img.clip(0, 255).astype('u1'), _normal(h, 1.0)
+    return img.clip(0, 255).astype('u1'), _half(_normal(h, 1.0))
 
 
 def art_picture(n=768, hn=512, seed=44):
@@ -204,17 +208,17 @@ lp, lpn = speckle('#bcbdb9', '#989893', '#d6d6d1', nd=4200, nl=3400, seed=15)
 ledge = L.image('wall_ledge', lp, tile=.8, rough=.7, normal_img=lpn, normal=.8)
 ceil = L.plain('ceil_white', '#d9d8d5', rough=.88)
 stretch = L.plain('ceil_stretch', '#eceeec', rough=.22, spec=.5)
-sofa = L.pbr('sofa_grey', 'acg_fabric_030', tile=.42, color='#797e82', rough=.93, sheen=.25, normal=1.4)
-sofa_pipe = L.pbr('sofa_seam', 'acg_fabric_030', tile=.42, color='#686d70', rough=.93, normal=1.0)
+sofa = L.pbr('sofa_grey', 'acg_fabric_030', tile=.42, color='#797e82', rough=.93, sheen=.25, normal=1.4, size=512)
+sofa_pipe = L.plain('sofa_seam', '#666b6f', rough=.92)
 ci, cin = floral()
 cush = L.image('cushion_print', ci, tile=.62, rough=.9, normal_img=cin, normal=.8)
 di, din = striped('#676d69', '#939995', period=38)
 drape = L.image('drape_green', di, tile=.55, rough=.72, normal_img=din, normal=.8)
 pi_, pin = striped('#6b7270', '#9aa19e', seed=21, period=30)
 panel = L.image('panel_stripe', pi_, tile=.4, rough=.75, normal_img=pin, normal=.6)
-sheer = L.sheer('voile', '#fbfbf9', opacity=.76)
-wenge = L.pbr('wenge', 'acg_wood_067', tile=1.1, color='#36241b', rough=.22, normal=.25, rotate=90)
-wenge_h = L.pbr('wenge_h', 'acg_wood_067', tile=1.1, color='#36241b', rough=.16, normal=.2)
+sheer = L.sheer('voile', '#fbfbf9', opacity=.84)
+wenge = L.pbr('wenge', 'acg_wood_067', tile=1.1, color='#36241b', rough=.22, normal=0, rotate=90, size=512)
+wenge_h = L.pbr('wenge_h', 'acg_wood_067', tile=1.1, color='#36241b', rough=.16, normal=0, size=512)
 gloss_grey = L.plain('gloss_grey', '#a9ada8', rough=.09, spec=.55, coat=.4)
 matte_grey = L.plain('front_grey', '#a6a49f', rough=.2, spec=.5)
 black = L.plain('black_gloss', '#0c0c0d', rough=.1, spec=.5)
@@ -297,8 +301,8 @@ for z in (2.42, 1.62, 1.34):
 
 # ================================================================ pleated shade (chandelier + sconces)
 def shade_mats():
-    a = L.emit('shade_a', '3900K', .50, base='#8d7b76', web=.42)
-    b = L.emit('shade_b', '3700K', .22, base='#665652', web=.2)
+    a = L.emit('shade_a', '3900K', .62, base='#8d7b76', web=.55)
+    b = L.emit('shade_b', '3700K', .26, base='#665652', web=.25)
     a.cycles.emission_sampling = 'NONE'
     b.cycles.emission_sampling = 'NONE'
     return a, b
@@ -360,7 +364,8 @@ def sconce(y):
     for k in range(3):
         a = k * 2.1 + .5
         drop((xw - d + .03 * math.cos(a), y + .03 * math.sin(a), 1.742), .006, crystal)
-    L.point_light((xw - d, y, 1.845), 7.0, '3700K', radius=.022)
+    L.point_light((xw - d, y, 1.845), 9.0, '3800K', radius=.022)
+    L.point_light((xw - .10, y, 1.88), 1.6, '3800K', radius=.03)
     L.point_light((xw - d - .02, y, 1.74), 1.0, '4000K', radius=.02)
 
 
@@ -419,16 +424,24 @@ for i in range(5):
 
 # ================================================================ window wall
 L.window(*WIN, mullions=(-.45, .35), frame=L.plain('win_white', '#e6e4df', rough=.35))
+def face_room(ob):
+    """Vertex light is baked on the side the normals point to: make sure that is +y (into the room)."""
+    me = ob.data
+    if sum(p.normal.y for p in me.polygons) < 0:
+        me.flip_normals()
+
+
 L.box(((WIN[0] + WIN[1]) / 2, .05, WIN[2] - .02), (WIN[1] - WIN[0] + .1, .16, .035), white, .004, group='furn')
 for i in range(12):                                    # panel radiator hidden behind the voile
     L.box((-.62 + i * .1, .045, .47), (.085, .06, .5), white, .016, seg=2, group='furn')
 for x0, x1, folds, op in ((X(-.45), X(1.33), 9, .50), (X(3.14), X(1.33), 8, .31)):
     ob = L.curtain(x0, x1, drape, y=.175, z1=LOW - .004, folds=folds, amp=.062, open=op, closed=1.0)
+    face_room(ob)
     if L.args.preview:                       # the web starts fully open (curtain=0)
         k = op / ((op + 1.0) / 2)
         for v in ob.data.vertices:
             v.co.x = x0 + (v.co.x - x0) * k
-L.curtain(X(.20), X(2.80), sheer, y=.085, z1=LOW - .004, folds=25, amp=.026, static=True)
+face_room(L.curtain(X(.20), X(2.80), sheer, y=.085, z1=LOW - .004, folds=25, amp=.026, static=True))
 L.box((0, .13, LOW - .012), (W - .5, .19, .016), white, .002, group='furn')
 
 # ================================================================ sofa
@@ -439,7 +452,7 @@ def block(x0, x1, y0, y1, z0, z1, radius=.035, puff=.006, mat=None, puff_faces='
     """Upholstered block from its min/max corners, with a 4 mm gap to its neighbours."""
     g = .0025
     return L.soft_box(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), (x1 - x0 - 2 * g, y1 - y0 - 2 * g, z1 - z0), mat or sofa,
-                      radius=radius, puff=puff, res=.045, wrinkle=wr, puff_faces=puff_faces)
+                      radius=radius, puff=puff, res=.056, wrinkle=wr, puff_faces=puff_faces)
 
 
 def seam(x0, x1, y0, y1, z, r=.03):
@@ -508,7 +521,7 @@ L.solid(X(1.71), 0, XF, Yb(-4.215))
 def cushion(Xp, Zp, w, h, face, z=None, lean=17, roll=0, pressure=4.2):
     """face: 0 = front toward the room (+X of the picture, sofa long run), 90 = toward the viewer (far run)."""
     z = .43 + h * .5 * math.cos(math.radians(lean)) - .008 if z is None else z
-    L.pillow((w, h), (X(Xp), Yb(Zp), z), cush, rot=(90 - lean, roll, -90 - face), pressure=pressure, res=34, frames=24, stiffness=18)
+    L.pillow((w, h), (X(Xp), Yb(Zp), z), cush, rot=(90 - lean, roll, -90 - face), pressure=pressure, res=30, frames=24, stiffness=18)
 
 
 cushion(.33, -4.72, .66, .53, 90, lean=18, roll=1)
@@ -589,6 +602,7 @@ for Xp, Zp in ((3.13, -5.30), (-.20, -5.27)):
         L.torus((x, y + .072, z), rr, .007, black_m, rot=(90, 0, 0), seg=28, rseg=8, group='probe')
         L.sphere((x, y + .069, z), rr * .85, black_m, seg=20, scale=(1, .18, 1), group='probe')
 L.prop('liv-ac', (X(3.385), Yb(-4.70), 2.215), yaw=90, size=(.98, .34, .31), group='probe')
+L.box((X(3.36), Yb(-4.70) + .495, 2.37), (.21, .012, .24), alu, .004, group='probe')
 for dz in (-.038, .038):
     L.box((-HW + .008, Yb(-2.50) + dz, .87), (.012, .075, .082), alu, .004, group='probe')
     L.box((-HW + .0145, Yb(-2.50) + dz, .87), (.003, .046, .046), white, .012, seg=2, group='probe')
@@ -624,7 +638,7 @@ L.box((dx0 + .026, ya + .035, 1.02), (.002, .014, .12), black_m, 0, group='probe
 
 # hallway beyond
 HY0, HY1, HX = Yb(-2.55), Yb(-.20), X(6.85)
-hall = L.pbr('hall_plaster', 'acg_plaster_003', tile=1.1, color='#d9ceb4', contrast=.75, rough=.7, normal=.8)
+hall = L.pbr('hall_plaster', 'acg_plaster_003', tile=1.1, color='#d9ceb4', contrast=.75, rough=.7, normal=.8, size=512)
 L.rect('z', 0, HX, -HW, HY0, HY1, floor, 1, name='hall_floor')
 L.rect('z', LOW, HX, xr, HY0, HY1, ceil, -1, name='hall_ceil')
 L.rect('y', HY0, HX, xr, 0, LOW, hall, 1, name='hall_back')
@@ -633,7 +647,7 @@ L.rect('x', HX, HY0, HY1, 0, LOW, hall, 1, name='hall_end')
 L.rect('x', xr, HY0, DOOR[0], 0, LOW, hall, -1, name='hall_inner')
 L.rect('x', xr, DOOR[0], HY1, DOOR[3], LOW, hall, -1, name='hall_lintel')
 # stone veneer column: staggered thin stones
-stones = [L.pbr('stone%d' % i, 'acg_plaster_003', tile=.3 + .04 * i, color=c, contrast=1.4, rough=.85, normal=2.0)
+stones = [L.pbr('stone%d' % i, 'acg_plaster_003', tile=.3 + .04 * i, color=c, contrast=1.4, rough=.85, normal=2.0, size=512)
           for i, c in enumerate(('#cdb48c', '#a98a66', '#8f7254', '#dbc8a4'))]
 rs = random.Random(11)
 z, row = 0.075, 0
