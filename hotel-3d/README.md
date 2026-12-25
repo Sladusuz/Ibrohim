@@ -14,6 +14,15 @@ npm run build    # tayyor sayt: dist/
 - **Xonalar orasida:** yuqoridagi tablar, yoki eshikni bosish / eshikka yurib borish. Tab ostidagi tugmalar — xona ichidagi ko'rinishlar.
 - **Mualliflar:** ishlatilgan 3D modellar va materiallar ro'yxati (CC BY litsenziyasi talab qiladi).
 
+## Telefon
+- Sensorli qurilmada sayt o'zi yengil rejimga o'tadi: teksturalar 512 px, yorug'lik xaritalari 1024 px, xona faqat kirilganda yuklanadi.
+- Baribir yopilib qolsa yoki qora ekran chiqsa: manzilga `?lite=1` qo'shing (eng yengil rejim). `?debug=1` xato ma'lumotini ekranda ko'rsatadi.
+
+## Joylash
+Oddiy statik sayt: `npm run build`, keyin `dist/` istalgan hostingga qo'yiladi (Vercel: framework "Vite").
+
+"Samo" o'ylab topilgan nom, haqiqiy mehmonxona brendi emas.
+
 ## O'zgartirish
 - Nom va yozuvlar: `src/config.js` → `BRAND` (logotip, minora yozuvi va TV ekrani birga o'zgaradi).
 - Shahar kamera ko'rinishlari: `src/main.js` → `VIEWS`.
@@ -35,7 +44,7 @@ Mebel joyi yoki chiroqlar o'zgarsa, qayta hisoblash kerak (Python 3.13, `pip ins
 
 ```bash
 python tools/rooms/bath.py /tmp/bake 8 --preview      # tez ko'rib chiqish
-python tools/rooms/bath.py /tmp/bake 48               # yakuniy bake → public/rooms/bath/
+python tools/rooms/bath.py /tmp/bake 16               # yakuniy bake (16+ = to'liq o'lcham) → public/rooms/bath/
 node tools/preview/shot.mjs bath /tmp/shots           # brauzerdagi ko'rinishi
 ```
 

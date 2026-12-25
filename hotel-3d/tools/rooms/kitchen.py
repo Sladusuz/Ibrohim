@@ -1186,6 +1186,8 @@ def _is_metal(m):
     n = m.node_tree.nodes.get('Principled BSDF') if m and m.use_nodes else None
     if n is None:
         n = next((x for x in m.node_tree.nodes if x.type == 'BSDF_PRINCIPLED'), None) if m and m.use_nodes else None
+    if m in (steel, slat):          # textured metals: Metallic is linked to a map
+        return True
     return bool(n) and not n.inputs['Metallic'].is_linked and n.inputs['Metallic'].default_value >= .6
 
 

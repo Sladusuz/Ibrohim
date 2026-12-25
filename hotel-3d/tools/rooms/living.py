@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw, ImageFilter
 from lib import Room
 
 W, D, H = 4.22, 6.6, 2.72
-L = Room('living', W, D, H, exposure=1.02, night=(7.0, .8), curtain=0.0, fov=66, wb='5150K', seed=7)
+L = Room('living', W, D, H, exposure=1.12, night=(7.0, .8), curtain=0.0, fov=66, wb='5150K', seed=7)
 HW = W / 2
 LOW = 2.6          # osma shift pasti
 
@@ -208,19 +208,19 @@ lp, lpn = speckle('#bcbdb9', '#989893', '#d6d6d1', nd=4200, nl=3400, seed=15)
 ledge = L.image('wall_ledge', lp, tile=.8, rough=.7, normal_img=lpn, normal=.8)
 ceil = L.plain('ceil_white', '#d9d8d5', rough=.88)
 stretch = L.plain('ceil_stretch', '#eceeec', rough=.22, spec=.5)
-sofa = L.pbr('sofa_grey', 'acg_fabric_030', tile=.42, color='#676c70', rough=.93, sheen=.25, normal=1.4, size=512)
-sofa_pipe = L.plain('sofa_seam', '#5b6064', rough=.92)
+sofa = L.pbr('sofa_grey', 'acg_fabric_030', tile=.42, color='#555b5f', rough=.93, sheen=.25, normal=1.4, size=512)
+sofa_pipe = L.plain('sofa_seam', '#474d51', rough=.92)
 ci, cin = floral()
 cush = L.image('cushion_print', ci, tile=.62, rough=.9, normal_img=cin, normal=.8)
-di, din = striped('#676d69', '#939995', period=38)
+di, din = striped('#4a504e', '#69706d', period=38)
 drape = L.image('drape_green', di, tile=.55, rough=.72, normal_img=din, normal=.8)
 pi_, pin = striped('#6b7270', '#9aa19e', seed=21, period=30)
 panel = L.image('panel_stripe', pi_, tile=.4, rough=.75, normal_img=pin, normal=.6)
-sheer = L.sheer('voile', '#fbfbf9', opacity=.89)
+sheer = L.sheer('voile', '#fbfbf9', opacity=.93)
 wenge = L.pbr('wenge', 'acg_wood_067', tile=1.1, color='#36241b', rough=.22, normal=0, rotate=90, size=512)
 wenge_h = L.pbr('wenge_h', 'acg_wood_067', tile=1.1, color='#36241b', rough=.16, normal=0, size=512)
-gloss_grey = L.plain('gloss_grey', '#bcc0bb', rough=.09, spec=.55, coat=.4)
-matte_grey = L.plain('front_grey', '#b9b7b2', rough=.2, spec=.5)
+gloss_grey = L.plain('gloss_grey', '#9fa4a1', rough=.09, spec=.55, coat=.4)
+matte_grey = L.plain('front_grey', '#a09e99', rough=.2, spec=.5)
 black = L.plain('black_gloss', '#0c0c0d', rough=.1, spec=.5)
 black_m = L.plain('black_matte', '#111112', rough=.55)
 chrome = L.metal('chrome', 'chrome', .12)
@@ -645,7 +645,7 @@ L.box((dx0 + .026, ya + .035, 1.02), (.002, .014, .12), black_m, 0, group='probe
 
 # hallway beyond
 HY0, HY1, HX = Yb(-2.55), Yb(-.20), X(6.85)
-hall = L.pbr('hall_plaster', 'acg_plaster_003', tile=1.1, color='#d9ceb4', contrast=.75, rough=.7, normal=.8, size=512)
+hall = L.pbr('hall_plaster', 'acg_plaster_003', tile=1.1, color='#d8c394', contrast=.75, rough=.7, normal=.8, size=512)
 L.rect('z', 0, HX, -HW, HY0, HY1, floor, 1, name='hall_floor')
 L.rect('z', LOW, HX, xr, HY0, HY1, ceil, -1, name='hall_ceil')
 L.rect('y', HY0, HX, xr, 0, LOW, hall, 1, name='hall_back')
@@ -654,8 +654,8 @@ L.rect('x', HX, HY0, HY1, 0, LOW, hall, 1, name='hall_end')
 L.rect('x', xr, HY0, DOOR[0], 0, LOW, hall, -1, name='hall_inner')
 L.rect('x', xr, DOOR[0], HY1, DOOR[3], LOW, hall, -1, name='hall_lintel')
 # stone veneer column: staggered thin stones
-stones = [L.pbr('stone%d' % i, 'acg_plaster_003', tile=.3 + .04 * i, color=c, contrast=1.4, rough=.85, normal=2.0, size=512)
-          for i, c in enumerate(('#cdb48c', '#a98a66', '#8f7254', '#dbc8a4'))]
+stones = [L.pbr('stone%d' % i, 'acg_plaster_003', tile=.3 + .04 * i, color=c, contrast=.9, rough=.85, normal=2.0, size=512)
+          for i, c in enumerate(('#d6ab78', '#c89a66', '#b9875a', '#deb888'))]
 rs = random.Random(11)
 z, row = 0.075, 0
 sx_c = X(4.55)
@@ -667,7 +667,7 @@ while z < 2.17:
     while x < end - .02:
         wd = min(rs.uniform(.07, .19), end - x)
         dp_ = rs.uniform(.014, .034)
-        L.box((x + wd / 2, HY0 + dp_ / 2, z + hh / 2), (wd - .004, dp_, hh - .003), stones[rs.randrange(4)], .005, seg=1, group='furn')
+        L.box((x + wd / 2, HY0 + dp_ / 2, z + hh / 2), (wd - .004, dp_, hh - .003), stones[rs.randrange(4)], .005, seg=1, group='probe')
         x += wd
     z += hh
     row += 1

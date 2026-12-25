@@ -176,11 +176,11 @@ silver = L.plain('silver', (.78, .78, .76), rough=.25, metal=1)
 stone = L.pbr('black_stone', 'st_marble_038', tile=(1.2, 2.2), rough=.14, normal=.2)
 leather = L.pbr('leather', 'acg_leather_037', tile=.55, color='#ccc9bd', rough=.42, normal=.55, size=512)
 leather_seam = L.plain('leather_seam', '#aaa293', rough=.5)
-cover = L.image('cover', melange_image('#66686c', 1, .8), tile=.55, rough=.93, normal_img=normal_of('acg_fabric_030'), normal=1.3)
+cover = L.image('cover', melange_image('#515357', 1, .8), tile=.55, rough=.93, normal_img=normal_of('acg_fabric_030'), normal=1.3)
 cover_seam = L.plain('cover_seam', '#57595d', rough=.95)
-pil_g = L.image('pillow_grey', melange_image('#555559', 2, .9), tile=.45, rough=.93, normal_img=normal_of('acg_fabric_030'), normal=1.2)
+pil_g = L.image('pillow_grey', melange_image('#47484c', 2, .9), tile=.45, rough=.93, normal_img=normal_of('acg_fabric_030'), normal=1.2)
 pil_w = L.pbr('pillow_linen', 'acg_fabric_036', tile=.42, color='#d4d2cc', rough=.92, normal=1.3, size=512)
-rug = L.pbr('rug', 'acg_carpet_012', tile=.7, color='#e8e2d6', contrast=.3, rough=.97, normal=1.6, size=512)
+rug = L.pbr('rug', 'acg_carpet_012', tile=.7, color='#d6cebc', contrast=.3, rough=.97, normal=1.6, size=512)
 curt = L.pbr('curtain', 'acg_fabric_036', tile=.5, color='#6e5a54', rough=.9, normal=1.0, size=512)
 sheer = L.sheer('sheer', '#f3f0ea', .5)
 opal = L.emit('opal', '3900K', 1.5, base='#eeeae2', web=.55)
@@ -819,7 +819,7 @@ storage_box(1.55, .058, -.32, .42, .3, .4, L.plain('box_dk', '#2c2520', rough=.5
 towel_stack((1.55, .425, -.31), (.38, .36, .065), folded[0], n=2)
 
 # sliding doors: smoked glass in thin black frames
-smoke = L.glass('ward_glass', '#b9aca2', opacity=.05, rough=.015)
+smoke = L.glass('ward_glass', '#8c7c6e', opacity=.16, rough=.015)
 for i, (x0, x1, z) in enumerate(((.06, .668, -.012), (.652, 1.268, -.038), (1.252, 1.87, -.012))):
     y0, y1 = .056, 2.71
     for a, b in ((x0, x0 + .022), (x1 - .022, x1)):
@@ -987,8 +987,7 @@ o = L.lathe(P(lx, 1.30, lz), [(.17, 0), (.172, .004), (.135, .24), (.132, .244),
 o.visible_shadow = False
 L.point_light(P(lx, 1.43, lz), 16, '2900K', radius=.06)
 # plant in the other corner
-L.lathe(P(.36, 0, 4.30), [(0, 0), (.13, 0), (.19, .36), (.195, .38), (.175, .385), (.165, .36), (0, .34)], L.plain('planter', '#2b2a28', rough=.45), seg=40, group='vertex')
-L.prop('bed-plant', P(.36, .34, 4.30), yaw=30, group='vertex')
+L.prop('bed-plant', P(.36, 0, 4.30), yaw=30, group='vertex')
 
 # ---------------------------------------------------------------- lights
 for x, z, pw in ((2.75, 3.35, 48), (1.2, 3.75, 48), (2.85, 1.15, 34), (2.85, 2.35, 34), (1.0, 4.05, 30)):
