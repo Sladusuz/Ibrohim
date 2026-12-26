@@ -18,6 +18,8 @@ import { buildGrass } from './exterior/grass.js';
 import { buildBuildings, BUILD_TEX } from './exterior/buildings.js';
 import { buildPeople, PEOPLE_IDS } from './exterior/people.js';
 import { buildExtras } from './exterior/extras.js';
+import { buildLandmarks } from './exterior/landmarks.js';
+import { MALLGATE } from './exterior/buildings.js';
 const TAU = Math.PI * 2;
 
 export async function buildCity({ noise, waterN, renderer }) {
@@ -139,6 +141,7 @@ export async function buildCity({ noise, waterN, renderer }) {
   const houses = [], malls = [];
   const list = L.buildings.map((b) => ({ ...b, pts: wind(b.pts, true), holes: b.holes.map((h) => wind(h, false)), c: centroid(b.pts) }));
   let mallGate = false;
+  const marks = [];
   for (const b of list) {
     const d = Math.hypot(...b.c), area = Math.abs(signedArea(b.pts)), y0 = b.y || 0, h = b.h, s = b.s, pts = b.pts;
     const tall = h >= 45;
@@ -150,6 +153,7 @@ export async function buildCity({ noise, waterN, renderer }) {
       houses.push({ b, pts, floors, style, front: k === 'com' || s % 3 === 0, d });
       continue;
     }
+    if (['Orifjonboy Masjidi', 'Tashkent Planetarium', 'Hilton Tashkent City', 'Оперный театр', 'Tashkent City Mall'].includes(b.n)) marks.push({ name: b.n, pts, h, c: b.c });
     if (k === 'mall' && !y0 && d < 520) { malls.push({ pts, h, gate: b.n === 'Tashkent City Mall' || (!mallGate && !data.buildings.some((q) => q.n === 'Tashkent City Mall') && area > 8000) }); mallGate ||= area > 8000; fx.prism(pts, h - .1, h, o(13, [.25, .26, .3])); skylights(pts, h); parapet(pts, h, [.42, .39, .34], .9); continue; }
     switch (k) {
       case 'mall': solid(pts, b.holes, y0, h, o(9, [.05, .07, .11], { cell: [1.6, 3.6], win: [.95, .9], glow: [.2, .36, .9] })); if (area > 700) skylights(pts, h); roofKit(pts, h, 3); parapet(pts, h, [.3, .31, .36], .8); break;
@@ -174,8 +178,8 @@ export async function buildCity({ noise, waterN, renderer }) {
         if (area > 900 && !y0) { columns(pts, h - 1.6, 5.2, 2.2, .9, stone); fx.prism(offset(pts, 3.3), h - 1.6, h + .2, { ...dark, wall: stone.map((v) => v * .6) }); glow.ledge(offset(pts, 3.3), h - 1.55, .18, .05, [1.2, .82, .42], true); }
         break;
       }
-      case 'planetarium': solid(pts, b.holes, y0, h, o(4, [.5, .5, .55], { win: [0, 0] })); dome(b.c, Math.sqrt(area / Math.PI) * .82, h, [.12, .2, .34]); glow.ledge(pts, h + .1, .2, .12, [.4, .7, 1.2], true); break;
-      case 'mosque': solid(pts, b.holes, y0, h, o(4, [.62, .48, .32], { win: [0, 0] })); if (area > 120) dome(b.c, Math.sqrt(area / Math.PI) * .55, h, [.05, .2, .26]); break;
+      case 'planetarium': solid(pts, b.holes, y0, h, o(4, [.5, .5, .55], { win: [0, 0] })); glow.ledge(pts, h + .1, .2, .12, [.4, .7, 1.2], true); break;
+      case 'mosque': solid(pts, b.holes, y0, h, o(4, [.62, .48, .32], { win: [0, 0] })); if (area > 120 && b.n !== 'Orifjonboy Masjidi') dome(b.c, Math.sqrt(area / Math.PI) * .55, h, [.05, .2, .26]); break;
       case 'roof': if (pts.some((p) => L.roadNear(p[0] * .8 + b.c[0] * .2, p[1] * .8 + b.c[1] * .2).d < 1) || L.roadNear(...b.c).d < 1) break; fx.prism(pts, Math.max(2.6, h - .35), h, { ...dark, wall: [.26, .27, .3] }); if (d < 420) for (let i = 0; i < pts.length; i += Math.max(1, pts.length >> 2)) fx.box(pts[i][0] * .96 + b.c[0] * .04, pts[i][1] * .96 + b.c[1] * .04, .24, .24, 0, h - .3, 0, { ...dark, wall: [.2, .2, .22] }); break;
       case 'small': solid(pts, b.holes, y0, h, o(0, pick(WARM, s), { lit: .3, cell: [2.6, h], win: [s % 3 ? .5 : 0, .5] })); if (!(h < 9 && !b.holes.length && pitched(pts, h, s)) && d < 300) parapet(pts, h, [.2, .2, .23], .25); break;
       case 'civic': solid(pts, b.holes, y0, h, o(0, pick([[.58, .5, .38], [.5, .5, .52], [.55, .42, .28]], s), { lit: .14, cell: [3.3, 3.9], win: [.46, .68] })); if (d < 700) { parapet(pts, h, [.32, .29, .25], .9); roofKit(pts, h, 5); } break;
@@ -197,6 +201,7 @@ export async function buildCity({ noise, waterN, renderer }) {
   houses.sort((a, b) => a.d - b.d);
   const built = part('binolar', () => buildBuildings({ houses, malls, maxTris: PHONE ? 120000 : 210000 }));
   if (built) { g.add(built.group); for (const p of built.lamps) if (lamps.length < 9000) lamps.push([...p, 1, .66, .30, .16, false]); }
+  const land = part('mashhur binolar', () => buildLandmarks({ list: marks, gate: MALLGATE })); if (land) g.add(land.group);
   // geometriyali binolarning tomi; byudjetga sig'may qolganlari oddiy fasad bilan
   const mirror = new Facades();
   houses.forEach((q, i) => {
