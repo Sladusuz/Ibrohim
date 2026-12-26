@@ -20,7 +20,7 @@ export const OBJECTIVES = {
 };
 const AREAS = {
   street: () => import('./street.js'), drive: () => import('./car.js'), lobby: () => import('./reception.js'),
-  lift: () => import('./lift.js'), room: () => import('./rooms.js'), mall: () => import('./mall.js'), mosque: () => import('./mosque.js'),
+  lift: () => import('./lift.js'), room: () => import('./rooms.js'), mall: () => import('./mall.js'), mosque: () => import('./mosque.js'), nest: () => import('./nest.js'),
 };
 const realCharacter = import.meta.glob('./character.js'); // boshqa fayl yo'q bo'lsa ham yig'iladi
 /** role: 'player' | 'receptionist' | 'guest' */

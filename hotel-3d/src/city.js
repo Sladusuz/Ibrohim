@@ -20,6 +20,7 @@ import { buildPeople, PEOPLE_IDS } from './exterior/people.js';
 import { buildExtras } from './exterior/extras.js';
 import { buildLandmarks } from './exterior/landmarks.js';
 import { MALLGATE } from './exterior/buildings.js';
+import { buildNestOne } from './exterior/nestone.js';
 const TAU = Math.PI * 2;
 
 export async function buildCity({ noise, waterN, renderer }) {
@@ -147,6 +148,7 @@ export async function buildCity({ noise, waterN, renderer }) {
     const tall = h >= 45;
     const o = (style, wall, extra = {}) => ({ style, seed: s % 97 * .37, lit: .18 + (s % 13) * .015, cell: [3.1, 3.2], win: [.55, .6], wall, glow: [.8, .5, .25], h: h - y0, ...extra });
     let k = b.k;
+    if (b.n === 'Nest One office') continue;
     // oddiy (nomsiz) yaqin binolar: haqiqiy geometriyali fasad
     if ((k === 'apt' || k === 'com') && !y0 && !b.holes.length && h >= 6 && h <= 36 && area > 110 && d < (PHONE ? 330 : 450)) {
       const floors = Math.max(1, Math.round((h - 5.3) / 3.15)), style = k === 'apt' ? pick([4, 2, 3, 4, 5, 0], s) : pick([3, 2, 4, 3, 1], s);
@@ -157,13 +159,7 @@ export async function buildCity({ noise, waterN, renderer }) {
     if (k === 'mall' && !y0 && d < 520) { malls.push({ pts, h, gate: b.n === 'Tashkent City Mall' || (!mallGate && !data.buildings.some((q) => q.n === 'Tashkent City Mall') && area > 8000) }); mallGate ||= area > 8000; fx.prism(pts, h - .1, h, o(13, [.25, .26, .3])); skylights(pts, h); parapet(pts, h, [.42, .39, .34], .9); continue; }
     switch (k) {
       case 'mall': solid(pts, b.holes, y0, h, o(9, [.05, .07, .11], { cell: [1.6, 3.6], win: [.95, .9], glow: [.2, .36, .9] })); if (area > 700) skylights(pts, h); roofKit(pts, h, 3); parapet(pts, h, [.3, .31, .36], .8); break;
-      case 'nestone': {
-        solid(pts, b.holes, y0, h, o(10, [.3, .36, .46], { lit: .13, glow: [.35, .5, .8] }));
-        if (h > 200) { glow.ledge(pts, h - .2, .5, .15, [.85, .95, 1.35], true); parapet(pts, h, [.34, .4, .52], 2.2); }
-        if (h > 262) { const [cx, cz] = b.c; glow.tube([[cx, h, cz], [cx, h + 14, cz]], .35, [.35, .4, .55]); lamps.push([cx, h + 14.5, cz, 1.8, .1, .08, 2.4, false]); }
-        break;
-      }
-      case 'nestbase': solid(pts, b.holes, y0, h, o(y0 ? 9 : 6, [.1, .1, .12], { lit: .5, cell: [3.4, 4], win: [.93, .9] })); break;
+      case 'nestone': case 'nestbase': break; // Nest One: exterior/nestone.js
       case 'res115': solid(pts, b.holes, y0, h, o(2, [.46, .48, .55], { lit: .24, cell: [3.0, 3.4], win: [.8, .78], glow: [1, .7, .4] })); parapet(pts, h, [.5, .52, .6], 2); roofKit(pts, h, 7); glow.ledge(pts, h + 1.6, .25, .35, [.8, .85, 1.1], true); break;
       case 'office119': solid(pts, b.holes, y0, h, o(9, [.06, .09, .14], { cell: [1.6, 3.6], win: [.95, .9], glow: [.22, .46, 1.0] })); parapet(pts, h, [.3, .34, .44], 2.5); roofKit(pts, h, 6); glow.ledge(pts, h + 2.2, .3, .35, [.45, .65, 1.2], true); break;
       case 'hilton': solid(pts, b.holes, y0, h, o(9, [.05, .12, .24], { lit: .24, cell: [1.7, 3.5], win: [.95, .88], glow: [.55, .72, 1.0] })); parapet(pts, h, [.5, .55, .66], 3); roofKit(pts, h, 8); glow.ledge(pts, h + 2.6, .25, .35, [1.0, .9, .7], true); break;
@@ -201,6 +197,7 @@ export async function buildCity({ noise, waterN, renderer }) {
   houses.sort((a, b) => a.d - b.d);
   const built = part('binolar', () => buildBuildings({ houses, malls, maxTris: PHONE ? 120000 : 210000 }));
   if (built) { g.add(built.group); for (const p of built.lamps) if (lamps.length < 9000) lamps.push([...p, 1, .66, .30, .16, false]); }
+  const tower = part('Nest One', () => buildNestOne(data.buildings.filter((q) => q.k === 'nestone' || q.k === 'nestbase' || q.n === 'Nest One office'))); if (tower) g.add(tower);
   const land = part('mashhur binolar', () => buildLandmarks({ list: marks, gate: MALLGATE })); if (land) g.add(land.group);
   // geometriyali binolarning tomi; byudjetga sig'may qolganlari oddiy fasad bilan
   const mirror = new Facades();

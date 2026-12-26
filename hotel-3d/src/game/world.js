@@ -2,6 +2,7 @@
 import { World } from './physics.js';
 import { podiumPath } from '../hotel.js';
 import { plantWorld } from '../exterior/vegetation.js';
+import { NEST_PLAZA, NESTGATE } from '../exterior/nestone.js';
 
 /** kirish: platforma y=.3, aylanma eshik markazi (0, 43.75), shisha fasad z=43.45, yon eshiklar x=±5.4 */
 export const ENTRANCE = { x: 0, z: 43.75, r: 1.75, facadeZ: 43.45, sideX: 5.4, platformY: .3 };
@@ -65,6 +66,11 @@ export function buildStreetWorld(city) {
   for (const bld of L.buildings) if (!bld.y && bld.k !== 'roof') W.poly(bld.pts, { h: bld.h });
   W.solid((x, z) => L.inWater(x, z) || x < -1045 || x > 560 || z < -810 || z > 740); // xarita chegarasi
   for (const o of city.parts.extras?.solids || []) W.circle(o.x, o.z, o.r, { h: 4 });
+  // Nest One maydoni: kirish eshigi, soyabon ustunlari, hovuzlar va obelisk
+  W.box(NESTGATE.x - 4.4, NESTGATE.z - .5, NESTGATE.x + 4.4, NESTGATE.z, { h: 4.6 });
+  for (const s of [-1, 1]) for (let k = 0; k < 3; k++) W.circle(NESTGATE.x + s * (4.4 + k * .9), NESTGATE.z - 4, .14, { h: 5, cam: false });
+  for (const [x, z, r] of NEST_PLAZA.pools) W.circle(x, z, r + .2, low);
+  W.box(NEST_PLAZA.obelisk[0] - 1.7, NEST_PLAZA.obelisk[1] - .7, NEST_PLAZA.obelisk[0] + 1.7, NEST_PLAZA.obelisk[1] + .7, { h: 9 });
   // mashinalar
   W.named = { hero: {}, parked: new Map() };
   for (const [id, c] of Object.entries(HERO_CARS)) W.named.hero[id] = W.obox(c.x, c.z, c.w, c.d, c.ry, { h: 1.6 });
