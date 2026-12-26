@@ -9,14 +9,16 @@ import { buildPeople } from '../exterior/people.js';
 import { rng } from '../config.js';
 import PLANS from './nest-plans.json';
 import { APTS, floorTypes } from './nest-apts.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { createPlay, JOBS } from './nest-play.js';
 
 const PI = Math.PI, S = 'Arial, Helvetica, sans-serif', SERIF = 'Georgia, "Times New Roman", serif';
-const FLOOR_NAMES = { 1: 'Lobbi', 2: 'Nest Club: kino, o‘yinlar, karaoke', 3: 'SPA: hovuz, hammom, massaj', 4: 'Fitnes, pilates, yoga, lounge' };
+const FLOOR_NAMES = { 0: 'Ofis markazi', 1: 'Lobbi', 2: 'Nest Club: kino, o‘yinlar, karaoke', 3: 'SPA: hovuz, hammom, massaj', 4: 'Fitnes, pilates, yoga, lounge' };
 const DIR = { n: PI, s: 0, e: PI / 2, w: -PI / 2 }; // yaw: 0 = +z (janub)
 
 export default function createNest(game) {
   const P = game.player.position;
-  let scene = null, env = null, view = null, level = 1, arriving = false;
+  let scene = null, env = null, view = null, level = 1, arriving = false, play = null;
 
   /** bir ko'rinish (qavat/xonadon) uchun quruvchi */
   function builder() {
@@ -36,6 +38,14 @@ export default function createNest(game) {
     const mapped = (key, map, o = {}) => cached(`m${key}`, () => new THREE.MeshStandardMaterial({ map, roughness: .6, ...o }));
     const put = (mat, geo) => { if (!bins.has(mat)) bins.set(mat, []); bins.get(mat).push(geo.index ? geo.toNonIndexed() : geo); };
     const box = (mat, w, h, d, x, y, z, ry = 0) => { if (w <= 0 || h <= 0 || d <= 0) return; const g = new THREE.BoxGeometry(w, h, d); if (ry) g.rotateY(ry); g.translate(x, y, z); put(mat, g); };
+    /** yumaloq qirrali quti (yumshoq mebel) */
+    const soft = (mat, w, h, d, x, y, z, ry = 0, r = .06) => { if (w <= .02 || h <= .02 || d <= .02) return box(mat, w, h, d, x, y, z, ry); const g = new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2 - .005, h / 2 - .005, d / 2 - .005)); if (ry) g.rotateY(ry); g.translate(x, y, z); put(mat, g); };
+    /** mebel ostidagi yumshoq soya */
+    const contact = (x0, z0, x1, z1, y = .022) => {
+      const map = canvas('contact', 128, 128, (c) => { c.shadowColor = 'rgba(0,0,0,.75)'; c.shadowBlur = 20; c.shadowOffsetX = 400; c.fillStyle = '#000'; c.fillRect(-400 + 24, 24, 80, 80); });
+      const mat = cached('contact', () => new THREE.MeshBasicMaterial({ map, transparent: true, opacity: .68, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+      const g = new THREE.PlaneGeometry((x1 - x0) * 1.6 + .34, (z1 - z0) * 1.6 + .34); g.rotateX(-PI / 2); g.translate((x0 + x1) / 2, y, (z0 + z1) / 2); put(mat, g);
+    };
     const cyl = (mat, r0, r1, h, x, y, z, n = 18) => { const g = new THREE.CylinderGeometry(r0, r1, h, n); g.translate(x, y, z); put(mat, g); };
     const ball = (mat, r, x, y, z, sx = 1, sy = 1, sz = 1) => { const g = new THREE.SphereGeometry(r, 12, 9); g.scale(sx, sy, sz); g.translate(x, y, z); put(mat, g); };
     /** tik tekislik; yaw - yuzi qaragan tomon */
@@ -85,7 +95,7 @@ export default function createNest(game) {
     const fabric = (hex) => col(hex, .95);
     const velvet = () => fabric(0x1c2f66), greenV = () => fabric(0x6f9a70), creamF = () => fabric(0xd9c8bc), greyF = () => fabric(0x8d8a89), leather = () => col(0x232228, .38, .2, 0x0b0b0e), white = () => col(0xf1efec, .5), black = () => col(0x101012, .35, .3), steel = () => col(0xc4c8ce, .25, .9), gold = () => col(0xc9a25c, .3, .9);
 
-    const b = { group, own, world, actions, anim, R, keep, canvas, cached, col, glow, glassM, mapped, basic, put, box, cyl, ball, plate, flat, solid, text, herring, tileM, walnut, travertine, marbleFloor, darkStone, stripeMarble, concrete, fabric, velvet, greenV, creamF, greyF, leather, white, black, steel, gold, stoneTex };
+    const b = { group, own, world, actions, anim, R, keep, canvas, cached, col, glow, glassM, mapped, basic, put, box, soft, contact, cyl, ball, plate, flat, solid, text, herring, tileM, walnut, travertine, marbleFloor, darkStone, stripeMarble, concrete, fabric, velvet, greenV, creamF, greyF, leather, white, black, steel, gold, stoneTex };
 
     b.finish = () => {
       for (const [mat, list] of bins) {
@@ -103,16 +113,16 @@ export default function createNest(game) {
   function sofa(b, x0, z0, x1, z1, back, mat) {
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0, horiz = back === 'n' || back === 's', len = horiz ? w : d, dep = horiz ? d : w, yaw = DIR[back];
     const at = (u, v) => (horiz ? [cx + u, cz + v * (back === 'n' ? -1 : 1)] : [cx + v * (back === 'w' ? -1 : 1), cz + u]); // v: orqaga musbat
-    const part = (m, lu, h, lv, u, v, y) => { const [x, z] = at(u, v); b.box(m, horiz ? lu : lv, h, horiz ? lv : lu, x, y, z); };
+    const part = (m, lu, h, lv, u, v, y) => { const [x, z] = at(u, v); b.soft(m, horiz ? lu : lv, h, horiz ? lv : lu, x, y, z, 0, .08); };
     part(mat, len, .3, dep, 0, 0, .23); const n = Math.max(1, Math.round(len / .8));
     for (let i = 0; i < n; i++) { const u = -len / 2 + (i + .5) * len / n; part(mat, len / n - .06, .14, dep - .26, u, -.1, .45); part(mat, len / n - .1, .38, .18, u, dep / 2 - .24, .68); }
     part(mat, len, .46, .18, 0, dep / 2 - .09, .6); for (const s of [-1, 1]) part(mat, .14, .28, dep, s * (len / 2 - .07), 0, .5);
     for (const s of [-1, 1]) for (const t of [-1, 1]) part(b.black(), .05, .08, .05, s * (len / 2 - .1), t * (dep / 2 - .1), .04);
-    b.solid(x0, z0, x1, z1, .9); return yaw;
+    b.solid(x0, z0, x1, z1, .9); b.contact(x0, z0, x1, z1); return yaw;
   }
   function chair(b, cx, cz, back, mat, leg) {
     const [dx, dz] = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }[back];
-    b.box(mat, .46, .09, .46, cx, .46, cz); b.box(mat, dz ? .46 : .08, .42, dz ? .08 : .46, cx + dx * .22, .71, cz + dz * .22);
+    b.soft(mat, .46, .09, .46, cx, .46, cz, 0, .035); b.soft(mat, dz ? .46 : .08, .42, dz ? .08 : .46, cx + dx * .22, .71, cz + dz * .22, 0, .035); b.contact(cx - .24, cz - .24, cx + .24, cz + .24);
     for (const s of [-1, 1]) for (const t of [-1, 1]) b.box(leg, .035, .42, .035, cx + s * .19, .21, cz + t * .19);
   }
   function armchair(b, cx, cz, r, back, mat) {
@@ -122,28 +132,28 @@ export default function createNest(game) {
   }
   function bed(b, x0, z0, x1, z1, head) {
     const horiz = head === 'e' || head === 'w', cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, len = horiz ? x1 - x0 : z1 - z0, wid = horiz ? z1 - z0 : x1 - x0, s = head === 'e' || head === 's' ? 1 : -1;
-    const part = (m, l, h, w, u, v, y) => b.box(m, horiz ? l : w, h, horiz ? w : l, cx + (horiz ? u * s : v), y, cz + (horiz ? v : u * s));
+    const part = (m, l, h, w, u, v, y) => b.soft(m, horiz ? l : w, h, horiz ? w : l, cx + (horiz ? u * s : v), y, cz + (horiz ? v : u * s), 0, .07);
     part(b.walnut(), len, .24, wid, 0, 0, .18); part(b.white(), len - .06, .22, wid - .08, -.02, 0, .41);
     part(b.fabric(0x8a6a3a), len * .34, .05, wid - .04, -len * .2, 0, .54); part(b.fabric(0xd8c3b0), len * .2, .05, wid - .04, -len * .39, 0, .55);
     const n = wid > 1.3 ? 2 : 1; for (let i = 0; i < n; i++) part(b.white(), .42, .14, wid / n - .14, len / 2 - .36, (i - (n - 1) / 2) * wid / n, .59);
     part(b.fabric(0xb7a393), .12, 1.05, wid + .12, len / 2 - .02, 0, .6);
-    b.solid(x0, z0, x1, z1, .7);
+    b.solid(x0, z0, x1, z1, .7); b.contact(x0, z0, x1, z1);
   }
   function table(b, x0, z0, x1, z1, mat, h = .76) {
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0;
     b.box(mat, w, .05, d, cx, h, cz); for (const s of [-1, 1]) for (const t of [-1, 1]) b.box(b.gold(), .05, h - .02, .05, cx + s * (w / 2 - .08), h / 2 - .01, cz + t * (d / 2 - .08));
-    b.solid(x0, z0, x1, z1, h);
+    b.solid(x0, z0, x1, z1, h); b.contact(x0, z0, x1, z1);
   }
   function roundTable(b, x0, z0, x1, z1, mat, h) {
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, rx = (x1 - x0) / 2, rz = (z1 - z0) / 2, r = Math.max(rx, rz);
     const g = new THREE.CylinderGeometry(r, r, .045, 28); g.scale(rx / r, 1, rz / r); g.translate(cx, h, cz); b.put(mat, g);
-    b.cyl(b.gold(), .03, .03, h, cx, h / 2, cz, 8); b.cyl(b.gold(), r * .5, r * .55, .03, cx, .02, cz, 20);
+    b.cyl(b.gold(), .03, .03, h, cx, h / 2, cz, 8); b.cyl(b.gold(), r * .5, r * .55, .03, cx, .02, cz, 20); b.contact(x0, z0, x1, z1);
   }
   function plant(b, x, z, h = 1.2, olive = false) {
     b.cyl(b.col(olive ? 0x2a2a2e : 0xe9e4da, .5), .28, .2, .5, x, .25, z);
     if (olive) for (let k = -1; k <= 1; k++) b.box(b.col(0x6d5844, .9), .06, h * .7, .06, x + k * .07, .5 + h * .33, z, k);
     for (let i = 0; i < (olive ? 150 : 90); i++) { const a = b.R() * PI * 2, r = Math.sqrt(b.R()) * (olive ? .55 : .32); b.box(b.col(olive ? (i % 3 ? 0x8a9a78 : 0x6d7d5c) : (i % 3 ? 0x2f6b2a : 0x4c8c34), .9), .13, .018, .06, x + Math.cos(a) * r, (olive ? .6 + h * .6 : .55) + (b.R() - .3) * (olive ? .7 : h * .7), z + Math.sin(a) * r, a); }
-    b.solid(x - .28, z - .28, x + .28, z + .28, h);
+    b.solid(x - .28, z - .28, x + .28, z + .28, h); b.contact(x - .3, z - .3, x + .3, z + .3);
   }
   /** devor (to'qnashuv bilan). Old/orqa yuzlariga material */
   function wall(b, x0, z0, x1, z1, h, mat) {
@@ -162,7 +172,7 @@ export default function createNest(game) {
   function liftDoors(b, x, z, yaw) {
     const rx = Math.cos(yaw), rz = -Math.sin(yaw), fx = Math.sin(yaw), fz = Math.cos(yaw);
     for (const k of [-1, 1]) { b.box(b.steel(), 1.1, 2.4, .06, x + rx * k * .58, 1.2, z + rz * k * .58, yaw); b.box(b.black(), .02, 2.4, .08, x + rx * k * .58, 1.2, z + rz * k * .58, yaw); }
-    b.box(b.black(), 2.6, .3, .1, x, 2.56, z, yaw); b.text(`▲▼  ${level}`, 1.1, x + fx * .08, 2.56, z + fz * .08, yaw, { color: '#ffd76a' });
+    b.box(b.black(), 2.6, .3, .1, x, 2.56, z, yaw); b.text(`▲▼  ${level || 'Ofis'}`, 1.1, x + fx * .08, 2.56, z + fz * .08, yaw, { color: '#ffd76a' });
     b.box(b.gold(), .14, .34, .05, x + rx * 1.45 + fx * .03, 1.2, z + rz * 1.45 + fz * .03, yaw);
   }
   /** kechki shahar: deraza ortidagi manzara (qavat balandligiga qarab) */
@@ -185,8 +195,9 @@ export default function createNest(game) {
     b.group.add(crowd.group); b.crowd = crowd;
   }
   /** to'rtburchak zal: pol, ship (ko'rinishga qarab), tashqi devorlar; shimolda derazali devor ixtiyoriy */
-  function hall(b, x0, z0, x1, z1, H, { floorM, wallM, ceilM = null, windows = '' }) {
-    b.flat(floorM, x1 - x0, z1 - z0, (x0 + x1) / 2, 0, (z0 + z1) / 2, 0, 2.4);
+  function hall(b, x0, z0, x1, z1, H, { floorM, wallM, ceilM = null, windows = '', hole = null }) {
+    const parts = hole ? [[x0, z0, x1, hole[1]], [x0, hole[3], x1, z1], [x0, hole[1], hole[0], hole[3]], [hole[2], hole[1], x1, hole[3]]] : [[x0, z0, x1, z1]];
+    for (const [a, c, d, e] of parts) b.flat(floorM, d - a, e - c, (a + d) / 2, 0, (c + e) / 2, 0, 2.4);
     const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0); g.rotateX(PI / 2); g.translate((x0 + x1) / 2, H, (z0 + z1) / 2); b.put(ceilM || b.col(0x17161a, .9), g);
     for (const [side, a, c, d, e] of [['n', x0, z0, x1, z0], ['s', x0, z1, x1, z1], ['w', x0, z0, x0, z1], ['e', x1, z0, x1, z1]]) {
       if (!windows.includes(side)) { wall(b, a, c, d, e, H, wallM); continue; }
@@ -283,15 +294,23 @@ export default function createNest(game) {
     for (const [x, z] of [[10.6, -6.6], [10.6, -4.6], [8.4, -7.2], [8.4, -4]]) { sofa(b, x - .55, z - .55, x + .55, z + .55, 'w', b.leather()); }
     // ---- uchta kinozal
     const quilt = b.mapped('quilt', b.canvas('quilt', 256, 256, (c) => { c.fillStyle = '#e3c3c8'; c.fillRect(0, 0, 256, 256); for (let i = -1; i <= 8; i++) for (let j = -1; j <= 8; j++) { const x = i * 32 + (j % 2) * 16, y = j * 32; const g = c.createRadialGradient(x, y, 2, x, y, 20); g.addColorStop(0, 'rgba(255,240,242,.9)'); g.addColorStop(1, 'rgba(150,100,110,.35)'); c.fillStyle = g; c.beginPath(); c.arc(x, y, 18, 0, 7); c.fill(); c.fillStyle = '#8d6670'; c.beginPath(); c.arc(x + 16, y, 2.5, 0, 7); c.fill(); } }), { roughness: .8 });
-    [['Sinema 1', -15, -5, 'Avatar: Olov va kul', 20], ['Sinema 2', -5, 4.5, 'Zootopia 2', 200], ['Sinema 3', 4.5, 15, 'Elf qishlog‘i', 120]].forEach(([, a, c, film, hue]) => {
+    [['Sinema 1', -15, -5], ['Sinema 2', -5, 4.5], ['Sinema 3', 4.5, 15]].forEach(([, a, c], hallNo) => {
       const mid = (a + c) / 2, w = c - a;
       for (const [x, yaw] of [[a + .12, PI / 2], [c - .12, -PI / 2]]) { const g = new THREE.PlaneGeometry(7.8, H); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 5, uv.getY(i) * 2.3); g.rotateY(yaw); g.translate(x, H / 2, 6); b.put(quilt, g); }
-      b.box(b.black(), w - 3, 2.1, .06, mid, 1.85, 9.82); b.plate(screenM(b, film, hue), w - 3.2, 1.95, mid, 1.85, 9.76, PI);
+      b.box(b.black(), w - 3, 2.1, .06, mid, 1.85, 9.82); b.plate(screenM(b, 'Uyda yolg‘iz ▶', 350 - hallNo * 8), w - 3.2, 1.95, mid, 1.85, 9.76, PI);
       b.box(b.black(), w - 1.2, .18, 1.8, mid, .09, 3.9);
-      for (const [z, y] of [[5.9, 0], [3.9, .18]]) for (const dx of [-1.5, 0, 1.5]) { const x = mid + dx; b.box(b.leather(), .95, .42, .85, x, y + .25, z); b.box(b.leather(), .85, .62, .24, x, y + .72, z - .38); for (const s of [-1, 1]) b.box(b.leather(), .2, .3, .85, x + s * .52, y + .5, z); if (!y) b.solid(x - .62, z - .5, x + .62, z + .42, 1.1); }
+      for (const [z, y] of [[5.9, 0], [3.9, .18]]) for (const dx of [-1.5, 0, 1.5]) {
+        const x = mid + dx;
+        b.soft(b.leather(), .72, .3, .62, x, y + .31, z + .05, 0, .1); b.soft(b.leather(), .74, .66, .24, x, y + .74, z - .36, 0, .11); b.soft(b.leather(), .5, .22, .2, x, y + 1.12, z - .38, 0, .09);
+        for (const s of [-1, 1]) b.soft(b.leather(), .22, .34, .8, x + s * .48, y + .46, z - .02, 0, .1); b.cyl(b.steel(), .045, .045, .02, x + .48, y + .64, z + .22, 12); b.box(b.black(), .9, .16, .7, x, y + .08, z - .02);
+        if (!y) b.solid(x - .6, z - .48, x + .6, z + .4, 1.1);
+        b.actions.push({ id: `seat${hallNo}${z}${dx}`, label: 'O‘tirib kino ko‘rish', x, z: y ? z : z + .75, radius: y ? .7 : .9, run: () => play.watch([x, z + .04, 0, y ? 1 : 0], [x, z + .9, 0]) });
+      }
       b.box(b.white(), .42, .2, .5, mid, H - .2, 5); b.cyl(b.black(), .08, .08, .06, mid, H - .2, 5.28, 12);
       stars(b, a + .2, 2.2, c - .2, 9.8, H, 90);
     });
+    let watched = false; // kinozalga birinchi kirishda film o'zi ochiladi
+    b.anim.push(() => { if (!watched && P.z > 3 && !play.busy) { watched = true; play.film(); } });
     crowdOf(b, [['man-casual', -10.6, -4.6, 2.4], ['girl', -7.4, -7.3, -.8], ['woman-stand', 1.2, -7.6, 0], ['man-suit', -13, .8, 1.5]]);
     b.actions.push({ id: 'lift', label: 'Lift: qavat tanlash', x: -14.2, z: 0, radius: 2.2, run: lift });
     return { spawn: [-12.8, 0, PI / 2], lift: [-13.6, 0, PI / 2], H, box: [-14.7, -9.7, 14.7, 9.7] };
@@ -300,14 +319,19 @@ export default function createNest(game) {
   // ==================== 3-qavat: SPA ====================
   function spa(b) {
     const H = 4, wallM = b.concrete();
-    hall(b, -15, -10, 15, 10, H, { floorM: b.darkStone(), wallM, windows: 'n' });
+    hall(b, -15, -10, 15, 10, H, { floorM: b.darkStone(), wallM, windows: 'n', hole: [-10, -4, 0, 7] });
     cityOutside(b, 3, 45);
     stars(b, -14.8, -9.8, 6.8, 9.8, H, 1500);
     // basseyn: oq hoshiya, harakatlanuvchi suv, zinapoya tutqichlari
     const water = b.canvas('water', 256, 256, (c) => { c.fillStyle = '#2f9fb6'; c.fillRect(0, 0, 256, 256); c.strokeStyle = 'rgba(220,255,255,.4)'; for (let i = 0; i < 140; i++) { c.lineWidth = 1 + b.R() * 2; c.beginPath(); c.ellipse(b.R() * 256, b.R() * 256, 6 + b.R() * 22, 3 + b.R() * 7, b.R() * 3, 0, b.R() * 4 + 1); c.stroke(); } }, [3, 4]);
-    b.flat(b.cached('water', () => new THREE.MeshStandardMaterial({ map: water, emissive: 0x0b4652, roughness: .04, metalness: .35 })), 10, 11, -5, .1, 1.5);
+    b.flat(b.cached('water', () => new THREE.MeshStandardMaterial({ map: water, emissive: 0x0b4652, roughness: .04, metalness: .35, transparent: true, opacity: .62, depthWrite: false, side: THREE.DoubleSide })), 10, 11, -5, -.14, 1.5);
+    const tile = b.mapped('pooltile', b.canvas('pooltile', 256, 256, (c) => { c.fillStyle = '#d8f2f4'; c.fillRect(0, 0, 256, 256); for (let i = 0; i < 16; i++) for (let j = 0; j < 16; j++) { c.fillStyle = `hsl(187,${45 + b.R() * 25}%,${52 + b.R() * 20}%)`; c.fillRect(i * 16 + 1, j * 16 + 1, 14, 14); } }, [5, 5]), { roughness: .25, emissive: new THREE.Color(0x0a3038) });
+    b.flat(tile, 10, 11, -5, -1.6, 1.5);
+    for (const [x, z, w, yaw] of [[-10, 1.5, 11, PI / 2], [0, 1.5, 11, -PI / 2], [-5, -4, 10, 0], [-5, 7, 10, PI]]) b.plate(tile, w, 1.6, x, -.8, z, yaw);
+    for (const z of [-1.5, 1.5, 4.5]) b.box(b.col(0x14365a, .4), 8.6, .01, .18, -5, -1.59, z);
     for (const [w, d, x, z] of [[11, .5, -5, -4.25], [11, .5, -5, 7.25], [.5, 11, -10.25, 1.5], [.5, 11, .25, 1.5]]) { b.box(b.stripeMarble(), w, .16, d, x, .08, z); b.box(b.glow(0x9ff3ff, 1.2), w > d ? w - .6 : .03, .02, w > d ? .03 : d - .6, x + (w > d ? 0 : (x < -5 ? .27 : -.27)), .12, z + (w > d ? (z < 1 ? .27 : -.27) : 0)); }
-    b.solid(-10.3, -4.3, .3, 7.3, .3);
+    b.poolSolid = b.world.box(-10.3, -4.3, .3, 7.3, { h: .3, cam: false });
+    b.actions.push({ id: 'swim', label: 'Hovuzga tushib suzish', x: 1, z: 4, radius: 2.4, run: () => play.swim([1.2, 4, -PI / 2], [-10, -4, 0, 7]) }, { id: 'swim2', label: 'Hovuzga tushib suzish', x: -5, z: -5, radius: 2.2, run: () => play.swim([-5, -5.1, 0], [-10, -4, 0, 7]) });
     for (const x of [-9.4, -8.8]) b.cyl(b.steel(), .03, .03, 1, x, .5, 7.2, 8);
     b.anim.push((t) => { water.offset.set(Math.sin(t * .23) * .06 + t * .008, t * .014); });
     // shezlonglar - qora yog'och supada
@@ -354,6 +378,11 @@ export default function createNest(game) {
       for (const s of [-1, 1]) { const g = new THREE.CylinderGeometry(.28, .28, .09, 18); g.rotateX(PI / 2); g.translate(x + s * 1, 1.5, -.3); b.put(b.black(), g); } b.box(b.leather(), .4, .12, 1.3, x, .46, .5); b.box(b.steel(), .08, .4, 1, x, .2, .5); b.solid(x - 1.1, -.45, x + 1.1, 1.25, 1.6); }
     for (let k = 0; k < 8; k++) { const x = -14 + k * .55; b.box(b.black(), .4, .1, .5, x, .75, 6.4); for (const s of [-1, 1]) { const g = new THREE.CylinderGeometry(.09 + k * .007, .09 + k * .007, .12, 14); g.rotateZ(PI / 2); g.translate(x + s * .17, .9, 6.4); b.put(b.black(), g); } } b.box(b.steel(), 4.6, .06, .5, -12, .68, 6.4); b.solid(-14.4, 6.1, -9.6, 6.7, 1);
     for (const [x, z] of [[-6.4, 5], [-5.4, 5.6], [-3.6, -2.4], [-2.8, 6]]) { b.cyl(b.col(0xb98a55, .6), .25, .25, .5, x, .25, z); b.solid(x - .25, z - .25, x + .25, z + .25); }
+    for (const k of [0, 2, 3, 4, 5]) { const x = -14 + k * 2.1; b.actions.push({ id: `tread${k}`, label: 'Yugurish yo‘lakchasi', x, z: -6.9, radius: 1.1, run: () => play.treadmill([x, -8.05, PI], [x, -6.7, PI]) }); }
+    for (let k = 0; k < 5; k++) { const x = -13.6 + k * 1.7; b.actions.push({ id: `bike${k}`, label: 'Velotrenajyor', x, z: -3.5, radius: .9, run: () => play.cycle([x, -4.18, PI], [x, -3.3, PI]) }); }
+    for (const x of [-12.5, -8.5, -4.5]) b.actions.push({ id: `bench${x}`, label: 'Shtanga ko‘tarish', x, z: 2, radius: 1.3, run: () => play.bench([x, .85, 0], [x, 2.1, PI]) });
+    b.actions.push({ id: 'curl', label: 'Gantel mashqi', x: -11.8, z: 5.3, radius: 1.8, run: () => play.curl([-11.8, 5.3, 0], [-11.8, 5.3, 0]) });
+    for (const x of [9.4, 13.4]) b.actions.push({ id: `yoga${x}`, label: 'Yoga qilish', x, z: -4.6, radius: 1.5, run: () => play.yoga([x, -4.6, 0], [x, -3.2, 0]) });
     // bo'lmalar
     wall(b, 0, -10, 0, -6, H, wallM); wall(b, 0, -4, 0, 2, H, wallM); wall(b, 0, 4, 0, 10, H, wallM);
     wall(b, 8, -10, 8, -5.6, H, wallM); wall(b, 8, -3.6, 8, .6, H, wallM); wall(b, 0, .6, 2.6, .6, H, wallM); wall(b, 4.6, .6, 11, .6, H, wallM); wall(b, 13, .6, 16, .6, H, wallM);
@@ -382,6 +411,51 @@ export default function createNest(game) {
     crowdOf(b, [['man-casual', -11.9, -7.9, PI], ['girl', 11.4, -4.6, PI], ['woman-stand', 2.4, -3.4, 1], ['man-suit', 5.5, 6.9, PI, 'sit'], ['woman-text', 13, 3, -.6], ['man-casual', -5, -1.8, -1.2]]);
     b.actions.push({ id: 'lift', label: 'Lift: qavat tanlash', x: -14.8, z: 8.6, radius: 2.2, run: lift });
     return { spawn: [-13.2, 8.8, PI / 2], lift: [-14.4, 8.6, PI / 2], H, box: [-15.7, -9.7, 15.7, 9.7], exposure: 1 };
+  }
+
+  // ==================== Ofis markazi (o'yin uchun) ====================
+  function office(b) {
+    const H = 3.4, oak = b.herring();
+    hall(b, -13, -9, 13, 9, H, { floorM: oak, wallM: b.concrete(), ceilM: b.col(0x2a2a30, .9), windows: 'n' });
+    cityOutside(b, 6, 42);
+    for (let x = -10; x <= 10; x += 4) for (const z of [-5, 0, 5]) b.box(b.glow(0xfff1dc, 1.3), 1.6, .03, .22, x, H - .02, z);
+    liftDoors(b, -12.88, 0, PI / 2);
+    const screen = (kind) => b.basic(`mon-${kind}`, b.canvas(`mon-${kind}`, 512, 288, (c) => {
+      c.fillStyle = { dev: '#10131c', acc: '#f4f7f4', design: '#23232b', sales: '#f3f5fa', boss: '#f7f4ee', admin: '#0f2038' }[kind]; c.fillRect(0, 0, 512, 288);
+      if (kind === 'dev') for (let i = 0; i < 13; i++) { let x = 24 + (i % 4) * 18; for (let k = 0; k < 1 + (i * 7) % 4; k++) { const w = 30 + ((i * 31 + k * 17) % 90); c.fillStyle = ['#7fd1ff', '#ffcf6b', '#9be28a', '#d8a0ff'][(i + k) % 4]; c.fillRect(x, 20 + i * 20, w, 8); x += w + 10; } }
+      else if (kind === 'acc') { c.fillStyle = '#1f7a45'; c.fillRect(0, 0, 512, 34); c.strokeStyle = '#c8d4c8'; for (let y = 34; y < 288; y += 25) { c.beginPath(); c.moveTo(0, y); c.lineTo(512, y); c.stroke(); } for (let x = 0; x < 512; x += 102) { c.beginPath(); c.moveTo(x, 34); c.lineTo(x, 288); c.stroke(); } c.fillStyle = '#223'; c.font = '15px monospace'; for (let i = 0; i < 9; i++) for (let k = 0; k < 5; k++) c.fillText(String((i * 913 + k * 377) % 9000 + 100), 14 + k * 102, 52 + i * 25); }
+      else if (kind === 'design') { ['#ff6b6b', '#ffd43b', '#69db7c', '#4dabf7', '#da77f2'].forEach((col2, i) => { c.fillStyle = col2; c.beginPath(); c.arc(120 + i * 68, 100 + (i % 2) * 60, 46, 0, 7); c.fill(); }); c.fillStyle = '#fff'; c.fillRect(100, 220, 320, 40); }
+      else { c.fillStyle = kind === 'admin' ? '#fff' : '#1d2b4a'; c.font = `600 34px ${S}`; c.fillText({ sales: 'CRM · Mijozlar', boss: 'Hisobotlar', admin: 'Nest One · Qabulxona' }[kind], 28, 52); for (let i = 0; i < 6; i++) { c.fillStyle = i % 2 ? '#8aa3d1' : '#c9a25c'; c.fillRect(40 + i * 72, 250 - 40 - ((i * 53) % 130), 46, 40 + ((i * 53) % 130)); } }
+    }));
+    /** ish stoli: o'tiruvchi -z ga qaraydi */
+    const desk = (kind, x, z) => {
+      table(b, x - .8, z - .4, x + .8, z + .4, b.walnut(), .74);
+      b.soft(b.black(), .72, .44, .035, x, 1.14, z - .2, 0, .015); b.plate(screen(kind), .68, .4, x, 1.14, z - .18, 0); b.box(b.steel(), .05, .2, .05, x, .86, z - .22); b.box(b.steel(), .24, .015, .16, x, .775, z - .22);
+      b.soft(b.col(0x2a2a30, .5), .44, .022, .15, x, .776, z + .16, 0, .008); b.soft(b.black(), .07, .03, .11, x + .36, .78, z + .16, 0, .014); b.cyl(b.white(), .045, .038, .1, x - .55, .815, z + .05, 14);
+      chair(b, x, z + .66, 's', b.leather(), b.steel());
+      const chairZ = z + .64;
+      b.actions.push({ id: `job-${kind}`, label: `Ishlash: ${JOBS[kind].label}`, x, z: z + 1.15, radius: .95, run: () => play.work(kind, [x, chairZ, PI], [x, z + 1.35, PI]) });
+    };
+    desk('dev', -5, -4.6); desk('design', -1.8, -4.6); desk('acc', 1.4, -4.6); desk('sales', 4.6, -4.6);
+    desk('boss', 9.8, -4.2); desk('admin', -7.6, 2.6);
+    b.text('Direktor xonasi', 1.8, 9.8, 2.6, -1.4, 0);
+    for (const [x0, x1] of [[7.2, 8.8], [10.8, 13]]) { b.box(b.glassM(), x1 - x0, H, .06, (x0 + x1) / 2, H / 2, -1.5); b.solid(x0, -1.55, x1, -1.45, H, true); }
+    b.box(b.glassM(), .06, H, 7.4, 7.2, H / 2, -5.3); b.solid(7.15, -9, 7.25, -1.5, H, true);
+    // qabulxona peshtaxtasi va majlislar stoli
+    b.text('Ofis markazi', 2.6, -8.82 + .1, 2.7, 4.6, PI / 2);
+    b.soft(b.walnut(), 2.4, 1.05, .34, -7.6, .53, 1.55, 0, .05); b.box(b.glow(0xffc070), 2.3, .03, .02, -7.6, .08, 1.37); b.solid(-8.8, 1.38, -6.4, 1.72, 1.1);
+    table(b, 1, 2.6, 6.6, 4.4, b.white());
+    for (let x = 1.7; x <= 6; x += 1.4) { chair(b, x, 2.2, 'n', b.velvet(), b.steel()); chair(b, x, 4.8, 's', b.velvet(), b.steel()); }
+    b.box(b.black(), .08, 1.3, 2.4, 12.9, 1.7, 3.5); b.plate(screen('sales'), 2.3, 1.2, 12.84, 1.7, 3.5, -PI / 2);
+    for (const [x, z] of [[-12.3, -8.3], [12.3, -8.3], [-12.3, 8.3], [12.3, 8.3], [6.4, -.4]]) plant(b, x, z, 1.5);
+    painting(b, -3, 1.8, 8.86, PI, 1.6, 2, 21); painting(b, 3, 1.8, 8.86, PI, 1.6, 2, 22);
+    crowdOf(b, [['man-suit', 3.1, 4.75, PI, 'sit'], ['woman-sit', 4.5, 2.25, 0, 'sit'], ['woman-stand', -9.4, 4.6, 1.9], ['man-casual', 2.6, -1.6, -2.4]]);
+    const pickJob = async () => {
+      const v = await game.ui.choose('Qaysi lavozimda ishlaysiz?', Object.entries(JOBS).map(([value, j]) => ({ value, label: `${j.label} · ${j.pay.toLocaleString('ru-RU')} so‘m` })));
+      if (v) b.actions.find((a) => a.id === `job-${v}`).run();
+    };
+    b.actions.push({ id: 'jobs', label: 'Ishga joylashish', x: -9.6, z: .6, radius: 2.4, run: pickJob }, { id: 'lift', label: 'Lift: qavat tanlash', x: -12.2, z: 0, radius: 2, run: lift });
+    return { spawn: [-11, 0, PI / 2], lift: [-11.6, 0, PI / 2], H, box: [-12.7, -8.7, 12.7, 8.7] };
   }
 
   // ==================== 5-51: turar joy yo'lagi ====================
@@ -435,7 +509,7 @@ export default function createNest(game) {
     }
     for (const [type, px0, pz0, px1, pz1, opt] of apt.items) {
       const [x0, z0, x1, z1] = rect([px0, pz0, px1, pz1]), w = x1 - x0, d = z1 - z0, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, side = opt || 'n';
-      const block = (h) => b.solid(x0, z0, x1, z1, h);
+      const block = (h) => { b.solid(x0, z0, x1, z1, h); b.contact(x0, z0, x1, z1); };
       if (type === 'bed') bed(b, x0, z0, x1, z1, side);
       else if (type === 'sofa') sofa(b, x0, z0, x1, z1, side, b.creamF());
       else if (type === 'arm') { armchair(b, mx, mz, Math.min(w, d) / 2, side, b.greenV()); b.solid(mx - w * .35, mz - d * .35, mx + w * .35, mz + d * .35); }
@@ -491,7 +565,7 @@ export default function createNest(game) {
     return { rooms: apt.rooms.map(([px, pz, name]) => [X(px), Z(pz), name]), spawn, stair: apt.stair ? [X(apt.stair[0]), Z(apt.stair[1]), spawn[2]] : spawn, H, dollhouse: true, exposure: .9, title: `${level}-qavat · ${apt.name}` };
   }
 
-  const BUILDERS = { 1: lobby, 2: club, 3: spa, 4: fit };
+  const BUILDERS = { 0: office, 1: lobby, 2: club, 3: spa, 4: fit };
   function make(dest) {
     const b = builder();
     const info = dest.kind === 'apt' ? apartment(b, dest.id) : (BUILDERS[level] || corridor)(b);
@@ -499,6 +573,7 @@ export default function createNest(game) {
     return b;
   }
   function show(dest) {
+    play?.stop(false);
     if (dest.kind === 'floor') level = dest.level;
     if (view) { scene.remove(view.group); view.dispose(); }
     view = make(dest); scene.add(view.group);
@@ -509,7 +584,7 @@ export default function createNest(game) {
     else Object.assign(cam, { dist: 3.4, pivot: 1.55, pitch: .16, ceiling: i.H - .2, box: i.box && { minX: i.box[0], minZ: i.box[1], maxX: i.box[2], maxZ: i.box[3] }, hideBelow: .55 });
     const at = dest.at === 'stair' ? i.stair : dest.at === 'lift' ? i.lift : i.spawn;
     game.player.place(at[0], 0, at[1], at[2]); game.rig.pitch = cam.pitch;
-    game.host.toast(i.title || `${level}-qavat · ${FLOOR_NAMES[level] || 'turar joy'}`);
+    game.host.toast(i.title || (level ? `${level}-qavat · ${FLOOR_NAMES[level] || 'turar joy'}` : FLOOR_NAMES[0]));
   }
   async function travel(dest) {
     if (arriving) return;
@@ -517,9 +592,9 @@ export default function createNest(game) {
     show(dest); game.sound.play('ding'); game.ui.fade(false); arriving = false;
   }
   async function lift() {
-    const options = Array.from({ length: 51 }, (_, i) => ({ label: FLOOR_NAMES[i + 1] ? `${i + 1} · ${FLOOR_NAMES[i + 1].split(/[:,]/)[0]}` : `${i + 1}`, value: i + 1, disabled: i + 1 === level }));
+    const options = [{ label: 'Ofis', value: 'ofis', disabled: level === 0 }, ...Array.from({ length: 51 }, (_, i) => ({ label: FLOOR_NAMES[i + 1] ? `${i + 1} · ${FLOOR_NAMES[i + 1].split(/[:,]/)[0]}` : `${i + 1}`, value: i + 1, disabled: i + 1 === level }))];
     const l = await game.ui.choose('Nest One lifti: qaysi qavat?', options, { grid: true });
-    if (l) await travel({ kind: 'floor', level: l, at: 'lift' });
+    if (l) await travel({ kind: 'floor', level: l === 'ofis' ? 0 : l, at: 'lift' });
   }
 
   const area = {
@@ -545,16 +620,19 @@ export default function createNest(game) {
         scene.add(new THREE.HemisphereLight(0xfff4e8, 0x6e645c, .85));
         const sun = new THREE.DirectionalLight(0xffe6c8, .55); sun.position.set(6, 14, 8); scene.add(sun);
       }
-      this.scene = scene; level = 1; show({ kind: 'floor', level: 1 });
+      this.scene = scene; level = 1; area.ownsPlayer = false; play = createPlay({ game, area, view: () => view }); show({ kind: 'floor', level: 1 });
     },
-    exit() { arriving = false; },
-    dispose() { view?.dispose(); view = null; env?.dispose(); env = null; scene?.clear(); scene = null; this.scene = null; },
+    exit() { arriving = false; play?.dispose(); play = null; },
+    dispose() { play?.dispose(); play = null; view?.dispose(); view = null; env?.dispose(); env = null; scene?.clear(); scene = null; this.scene = null; },
     update(dt, t) {
       if (!view) return;
       for (const f of view.anim) f(t);
+      play?.update(dt);
       view.crowd?.update(dt, game.host.camera);
     },
-    actions: () => view?.actions || [],
+    get activity() { return play?.busy ? play.kind || 'faol' : null; },
+    ownsPlayer: false,
+    actions: () => play?.actions() || view?.actions || [],
   };
   return area;
 }
