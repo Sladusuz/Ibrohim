@@ -2,6 +2,9 @@
 export const PHONE = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('lite');
 const MAX = new URLSearchParams(location.search).has('lite') ? 256 : 512;
 
+/** shahar sirtlari (asfalt, plitka, devor) o'lchami: yaqindan ko'rinadi, shuning uchun modellarnikidan katta */
+export const SURFACE_MAX = MAX === 256 ? 256 : 1024;
+
 // GLB teksturalari ImageBitmap orqali ochiladi: telefonda ular MAX pikselgacha kichraytiriladi
 if (PHONE && window.createImageBitmap) {
   const native = window.createImageBitmap.bind(window);

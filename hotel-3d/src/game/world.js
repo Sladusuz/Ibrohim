@@ -81,7 +81,8 @@ export function buildStreetWorld(city) {
   };
   W.movers.push(W.carMover, (p, r) => {
     let hit = false;
-    for (const q of people?.list || []) if (q.tr && !q.hidden && Math.abs(q.x - p.x) < 1 && Math.abs(q.z - p.z) < 1 && bump(p, q.x, q.z, r + .25)) hit = true;
+    if (W.ramming) return false; // tez kelayotgan mashinani odam to'xtata olmaydi
+    for (const q of people?.list || []) if (q.tr && !q.hidden && !q.down && Math.abs(q.x - p.x) < 1 && Math.abs(q.z - p.z) < 1 && bump(p, q.x, q.z, r + .25)) hit = true;
     return hit;
   });
   return W;

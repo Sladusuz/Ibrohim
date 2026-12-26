@@ -3,7 +3,7 @@ import './car.css';
 
 export function createCarHud(game, { onLights, onView, onRepair }) {
   const { el, root } = game.ui;
-  const state = { left: false, right: false, gas: false, brake: false, horn: false, wheel: null }; // wheel: rul ushlanganda -1..1
+  const state = { left: false, right: false, gas: false, brake: false, horn: false };
   const wrap = el('div', 'car-hud');
   const speed = el('div', 'car-speed', wrap), num = el('b', '', speed, '0'); el('span', '', speed, 'km/soat'); const gear = el('i', '', speed, 'P');
   const holds = [];
@@ -19,16 +19,11 @@ export function createCarHud(game, { onLights, onView, onRepair }) {
   }
   const single = (b, key) => hold(b, { at: () => key, apply(set) { state[key] = set.has(key); b.classList.toggle('on', state[key]); } });
 
-  // rul: barmoq bilan ushlab chapga-o'ngga suriladi
-  const wheel = el('div', 'car-wheel', wrap), rim = el('div', 'car-rim', wheel);
-  wheel.setAttribute('aria-label', 'Rul');
-  let grip = null, shownTurn = 0;
-  const let_ = () => { grip = null; state.wheel = null; wheel.classList.remove('on'); };
-  wheel.addEventListener('pointerdown', (e) => { e.preventDefault(); try { wheel.setPointerCapture(e.pointerId); } catch { /* sintetik hodisa */ } grip = { id: e.pointerId, x: e.clientX, s: shownTurn }; state.wheel = shownTurn; wheel.classList.add('on'); });
-  wheel.addEventListener('pointermove', (e) => { if (grip?.id === e.pointerId) state.wheel = Math.max(-1, Math.min(1, grip.s + (e.clientX - grip.x) / 70)); });
-  for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) wheel.addEventListener(n, (e) => { if (grip?.id === e.pointerId) let_(); });
-  wheel.addEventListener('contextmenu', (e) => e.preventDefault());
-  holds.push(let_);
+  const steer = el('div', 'car-steer', wrap), L = button('', steer, '◀', 'Chapga burish'), R = button('', steer, '▶', "O'ngga burish");
+  hold(steer, {
+    at(e) { const a = L.getBoundingClientRect(), b = R.getBoundingClientRect(); return e.clientX < (a.right + b.left) / 2 ? 'left' : 'right'; },
+    apply(set) { for (const [k, b] of [['left', L], ['right', R]]) { state[k] = set.has(k); b.classList.toggle('on', state[k]); } },
+  });
   const pedals = el('div', 'car-pedals', wrap);
   single(button('car-brake', pedals, 'Tormoz', 'Tormoz va orqaga yurish'), 'brake');
   single(button('car-gas', pedals, 'Gaz', 'Gaz'), 'gas');
@@ -55,7 +50,6 @@ export function createCarHud(game, { onLights, onView, onRepair }) {
     hide() { removeEventListener('blur', clear); clear(); wrap.remove(); },
     /** pedallar faqat haydash paytida (o'tirish/tushish animatsiyasida yashirin) */
     active(v) { wrap.classList.toggle('wait', !v); if (!v) clear(); },
-    turn(v) { if (Math.abs(v - shownTurn) < .005) return; shownTurn = v; rim.style.transform = `rotate(${(v * 130).toFixed(1)}deg)`; },
     damaged(v) { if (fix.hidden === v) fix.hidden = !v; },
     lights(v) { light.classList.toggle('on', v); light.setAttribute('aria-pressed', v); },
     speed(kmh, g) { const k = `${kmh}${g}`; if (k === shown) return; shown = k; num.textContent = kmh; gear.textContent = g; },

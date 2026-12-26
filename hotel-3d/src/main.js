@@ -30,7 +30,8 @@ async function start() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1; renderer.info.autoReset = false;
   const q = new URLSearchParams(location.search), LITE = q.has('lite');
   if ('serviceWorker' in navigator && import.meta.env.PROD && !q.has('test')) navigator.serviceWorker.register(import.meta.env.BASE_URL + 'sw.js').catch((e) => console.warn('ilova keshi yoqilmadi', e));
-  const DPR = Math.min(devicePixelRatio, LITE ? 1 : 2); let ratio = +(q.get('dpr') || Math.min(DPR, LITE ? 1 : 1.5));
+  const DPR = Math.min(devicePixelRatio, LITE ? 1 : 2); let ratio = +(q.get('dpr') || Math.min(DPR, LITE ? 1 : PHONE ? 2 : 1.5));
+  const FLOOR = Math.min(DPR, PHONE && !LITE ? 1.35 : .65); // telefonda aniqlik bundan pastga tushmaydi: xira rasm sekinlikdan yomonroq
   const guard = createGuard(renderer, canvas, { lite: LITE, debug: q.has('debug') });
   const toast = (msg) => { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 4000); };
   // kontekst yo'qolsa render targetlar (env, impostorlar) bo'sh qoladi: tiklanganda sahifa qaytadan yuklanadi
@@ -50,7 +51,7 @@ async function start() {
   // ---------- render zanjiri ----------
   let game = null; // o'yin menejeri (src/game/core.js), birinchi "O'ynash" da yuklanadi
   const gameView = () => (S.mode === 'game' && game ? game.view() : null);
-  const pipe = makePipeline(renderer, { msaa: +(q.get('msaa') || (PHONE || LITE ? 0 : COARSE ? 2 : 4)), ext, int, camera, showInt: () => showRoom, view: gameView });
+  const pipe = makePipeline(renderer, { msaa: +(q.get('msaa') || (LITE ? 0 : PHONE || COARSE ? 2 : 4)), ext, int, camera, showInt: () => showRoom, view: gameView });
   const resize = () => { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); pipe.setSize(w, h, ratio); camera.aspect = w / h; uH.value = h * ratio; fount.u.uH.value = h * ratio; if (S.mode !== 'fly') camera.fov = S.mode === 'game' ? game.fov(camera.aspect) : S.mode === 'room' ? fovR() : fovC(); camera.updateProjectionMatrix(); };
   const fovC = () => camera.aspect < 1 ? 58 : 38, fovR = () => (R ? R.fov : 62) + (camera.aspect < 1 ? 16 : 0); addEventListener('resize', resize);
 
@@ -296,14 +297,14 @@ async function start() {
     const v = gameView(); if (showRoom && R) R.update(dt); if (!v?.scene) city.update(t, dt, camera); fount.u.uT.value = t; sky.material.uniforms.uT.value = t;
     const inside = v ? v.inside : showRoom && R ? THREE.MathUtils.smoothstep(R.group.position.z + 6 - camera.position.z, 0, 6) : 0; pipe.update(t, inside, v ? v.room : R);
   }
-  let trial = null, minRatio = .65, scene = '', slow = 0;
+  let trial = null, minRatio = FLOOR, scene = '', slow = 0;
   const frame = () => { timer.update(); const dt = Math.min(timer.getDelta(), .05); step(dt, timer.getElapsed() + 20); renderer.info.reset(); pipe.render(dt); if (S.mode === 'city') guard.check(pipe);
     adapt(timer.getDelta()); };
   // moslashuvchan aniqlik: pasaytirish kadr vaqtini yaxshilamasa (30 fps cheklovi, CPU), qaytariladi
   function adapt(d) {
     if (q.has('dpr') || S.mode === 'load') return;
     if (d <= .25) slow = 0; else if (++slow < 3) return; else d = .25; // yakka qotishlar hisoblanmaydi, doimiy sekinlik hisoblanadi
-    const now = S.mode + (R?.id || '') + (game?.mode || ''); if (now !== scene) { scene = now; acc = cnt = 0; trial = null; minRatio = .65; }
+    const now = S.mode + (R?.id || '') + (game?.mode || ''); if (now !== scene) { scene = now; acc = cnt = 0; trial = null; minRatio = FLOOR; }
     acc += d; if (++cnt < 50) return; const m = acc / cnt; acc = cnt = 0;
     let n = ratio;
     if (trial && m > trial.m * .92) n = minRatio = trial.r; else if (m > .027) n = Math.max(minRatio, ratio * .85); else if (m < .0172) n = Math.min(DPR, ratio * 1.08);

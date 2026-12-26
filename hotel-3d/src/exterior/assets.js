@@ -1,4 +1,4 @@
-import { PHONE, shrink } from '../mobile.js';
+import { PHONE, SURFACE_MAX, shrink } from '../mobile.js';
 // GLB va teksturalarni yuklash (progress bilan); bitta model yuklanmasa sahna baribir ishlaydi.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -22,7 +22,7 @@ export async function loadAll(ids, tex, onProgress) {
     ...Object.entries(tex).map(([name, o]) => async () => {
       try {
         const t = await texl.loadAsync(`${BASE}tex/ext/${name}.webp`);
-        t.image = shrink(t.image); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (o.srgb) t.colorSpace = THREE.SRGBColorSpace; textures.set(name, t);
+        t.image = shrink(t.image, SURFACE_MAX); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; if (o.srgb) t.colorSpace = THREE.SRGBColorSpace; textures.set(name, t);
       } catch (e) {
         console.warn('tekstura yuklanmadi:', name, e); failed.push(name);
         const d = new THREE.DataTexture(new Uint8Array(o.srgb ? [110, 105, 100, 255] : name.endsWith('_n') ? [128, 128, 255, 255] : [200, 200, 200, 255]), 1, 1); d.needsUpdate = true; if (o.srgb) d.colorSpace = THREE.SRGBColorSpace; textures.set(name, d);

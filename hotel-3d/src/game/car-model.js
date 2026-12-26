@@ -8,11 +8,11 @@ import { uniforms } from '../exterior/shared.js';
 /** o'lchovlar metrda, mashina o'qlarida: +z old, +x chap (haydovchi tomoni). door: eshik chizig'i (z, y), qavariq ko'pburchak */
 export const CARS = {
   'sedan-a-hi': { label: 'Sedanga', w: .93, len: 4.86, vmax: 25, acc: 5.6, seat: { x: .4, y: .5, z: -.2 }, eye: { x: .39, y: 1.23, z: -.17 }, sill: .98, roof: 1.36, cowl: .93,
-    door: [[-.17, .27], [.965, .27], [.965, .99], [.62, 1.2], [.24, 1.385], [-.27, 1.4], [-.27, 1]], xMin: [.56, .72], mirror: [.95, .86, 1.22, .45, 1.08], lamp: [.64, .84], head: [.66, .68] },
+    door: [[-.17, .27], [.965, .27], [.965, .99], [.62, 1.2], [.24, 1.385], [-.27, 1.4], [-.27, 1]], xMin: [.56, .72], mirror: [.95, .86, 1.22, .45, 1.08], lamp: [.64, .84], head: [.66, .68], plate: [.84, .44] },
   'suv-a-hi': { label: 'Jipga', w: .98, len: 4.98, vmax: 22, acc: 4.8, seat: { x: .43, y: .74, z: -.16 }, eye: { x: .42, y: 1.49, z: -.13 }, sill: 1.2, roof: 1.62, cowl: 1.02,
-    door: [[-.11, .36], [1, .36], [1, 1.2], [.56, 1.48], [.16, 1.625], [-.26, 1.65], [-.22, 1.2]], xMin: [.58, .76], mirror: [.99, 1.05, 1.4, .5, 1.1], lamp: [.68, 1.08], head: [.7, .9] },
+    door: [[-.11, .36], [1, .36], [1, 1.2], [.56, 1.48], [.16, 1.625], [-.26, 1.65], [-.22, 1.2]], xMin: [.58, .76], mirror: [.99, 1.05, 1.4, .5, 1.1], lamp: [.68, 1.08], head: [.7, .9], plate: [1.02, .56] },
   'sport-hi': { label: 'Sport mashinaga', w: .93, len: 4.52, vmax: 32, acc: 8, seat: { x: .37, y: .36, z: -.36 }, eye: { x: .36, y: 1.08, z: -.36 }, sill: .92, roof: 1.19, cowl: .72,
-    door: [[-.56, .3], [.7, .3], [.72, .96], [.32, 1.16], [.02, 1.235], [-.4, 1.235], [-.65, 1.17], [-.65, .94]], xMin: [.48, .68], mirror: [.9, .8, 1.14, .35, .8], lamp: [.6, .8], head: [.66, .66] },
+    door: [[-.56, .3], [.7, .3], [.72, .96], [.32, 1.16], [.02, 1.235], [-.4, 1.235], [-.65, 1.17], [-.65, .94]], xMin: [.48, .68], mirror: [.9, .8, 1.14, .35, .8], lamp: [.6, .8], head: [.66, .66], plate: [.66, .36] },
 };
 export const DOOR_OPEN = 1.05;
 
@@ -158,6 +158,31 @@ function lights(root, cfg, own) {
   set.smash = (x, z, r) => { for (const s of [...heads, ...tails]) if (Math.hypot(s.position.x - x, s.position.z - z) < r) broken.add(s); apply(); };
   set.fix = () => { broken.clear(); apply(); };
   return set;
+}
+
+/** o'zbekcha davlat raqami: orqa va old tomonda, sirt qayerdaligi nur bilan topiladi */
+function plates(group, body, cfg, own) {
+  const tex = canvasTex(520, 114, (x, w, h) => {
+    x.fillStyle = '#f4f5f7'; x.fillRect(0, 0, w, h); x.strokeStyle = '#111'; x.lineWidth = 8; x.strokeRect(5, 5, w - 10, h - 10);
+    x.fillStyle = '#111'; x.fillRect(104, 9, 5, h - 18); x.textBaseline = 'middle'; x.textAlign = 'center';
+    x.font = 'bold 66px Arial, sans-serif'; x.fillText('01', 57, 60); x.fillText('A 777 AA', 290, 60);
+    x.fillStyle = '#1e90d6'; x.fillRect(466, 22, 34, 12); x.fillStyle = '#fff'; x.fillRect(466, 36, 34, 12); x.fillStyle = '#1c9c4a'; x.fillRect(466, 50, 34, 12);
+    x.fillStyle = '#1b3a8c'; x.font = 'bold 26px Arial, sans-serif'; x.fillText('UZ', 483, 86);
+  });
+  tex.anisotropy = 8;
+  const geo = new THREE.PlaneGeometry(.52, .114), mat = new THREE.MeshStandardMaterial({ map: tex, roughness: .45, envMap: uniforms.uEnv.value, envMapIntensity: .8, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: .22 });
+  own.push(tex, geo, mat);
+  group.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster(), from = new THREE.Vector3(), dir = new THREE.Vector3();
+  for (const [end, y] of [[-1, cfg.plate[0]], [1, cfg.plate[1]]]) {
+    let out = -1;
+    for (const dx of [-.22, 0, .22]) for (const dy of [-.045, .045]) {
+      ray.set(from.set(dx, y + dy, end * 4), dir.set(0, 0, -end));
+      const hit = ray.intersectObject(body, true)[0]; if (hit) out = Math.max(out, hit.point.z * end);
+    }
+    if (out < 0) continue;
+    const m = new THREE.Mesh(geo, mat); m.position.set(0, y, end * (out + .008)); m.rotation.y = end > 0 ? 0 : Math.PI; group.add(m);
+  }
 }
 
 // ---------- kabina ----------
@@ -340,7 +365,10 @@ export function buildCar(traffic, id, color) {
     a.position.set(cfg.w - .095 - parts.hinge.x, (y0 + y1) / 2, (z0 + z1) / 2 - parts.hinge.z); b.position.set(cfg.w - .12 - parts.hinge.x, y1 - .22, (z0 + z1) / 2 - .05 - parts.hinge.z);
     parts.door.add(a, b); extra.push(m, arm, panel, rest);
   }
-  let cockpit = null, door = 0;
+  plates(group, car.group, cfg, extra);
+  let cockpit = null, door = 0, within = false;
+  // o'zimiz qo'shgan salon faqat salon ko'rinishida yoki eshik ochiqda: tashqaridan kuzovni teshib chiqmaydi
+  const peek = () => { if (cockpit) cockpit.group.visible = within || door > .02; };
   return {
     id, cfg, group, radius: car.radius,
     /** (x, z) mashina koordinatasida, (nx, nz) ichkariga */
@@ -349,16 +377,16 @@ export function buildCar(traffic, id, color) {
     get damage() { return dents.damage; },
     setRoll: car.setRoll,
     /** 0 = yopiq, 1 = to'liq ochiq */
-    setDoor(k) { door = k; parts.door.rotation.y = -DOOR_OPEN * k; },
+    setDoor(k) { door = k; peek(); parts.door.rotation.y = -DOOR_OPEN * k; },
     get door() { return door; },
     /** old g'ildiraklar burchagi (rad, chapga +) */
     setSteer(a) { for (const w of parts.wheel) if (w) w.rotation.y = a; },
     lights(o) { if (setLights(o) && o.on !== undefined) car.setOn(o.on); },
     /** kabina (haydovchi o'tirganda) */
-    cockpit() { if (!cockpit) { cockpit = buildCockpit(cfg, parts.mbox); group.add(cockpit.group); } return cockpit; },
+    cockpit() { if (!cockpit) { cockpit = buildCockpit(cfg, parts.mbox); group.add(cockpit.group); peek(); } return cockpit; },
     dropCockpit() { cockpit?.dispose(); cockpit = null; this.inside(false); },
     /** kabina ko'rinishi: modelning o'z saloni yashiriladi, qo'llar ko'rinadi */
-    inside(v) { for (const m of parts.inner) m.visible = !v; if (cockpit) cockpit.hands.visible = v; },
+    inside(v) { within = v; peek(); for (const m of parts.inner) m.visible = !v; if (cockpit) cockpit.hands.visible = v; },
     dispose() { cockpit?.dispose(); cockpit = null; group.removeFromParent(); for (const g of parts.own) g.dispose(); for (const x of extra) x.dispose(); car.dispose(); },
   };
 }

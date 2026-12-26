@@ -29,7 +29,7 @@ export function makePipeline(renderer, { msaa = 4, ext = null, int, camera, show
   const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .42, .55, .92); comp.addPass(bloom);
   const grade = new ShaderPass({
     uniforms: { tDiffuse: { value: null }, uE: { value: 1 }, uT: { value: 0 }, uA: { value: 1.6 }, uIn: { value: 0 } }, vertexShader: VERT,
-    fragmentShader: `uniform sampler2D tDiffuse; uniform float uE,uT,uA,uIn; varying vec2 v; void main(){ vec3 c=texture2D(tDiffuse,v).rgb*uE; float l=dot(c,vec3(.2126,.7152,.0722)); c=max(vec3(0.),mix(vec3(l),c,mix(1.10,1.0,uIn))); vec2 p=(v-.5)*vec2(min(uA,1.8)/1.6,1.); c*=1.-mix(.62,.16,uIn)*smoothstep(.28,1.05,dot(p,p)*2.1); float n=fract(sin(dot(gl_FragCoord.xy+fract(uT)*61.,vec2(12.9898,78.233)))*43758.5453); c*=1.+(n-.5)*mix(.035,.018,uIn); gl_FragColor=vec4(c,1.); }`,
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float uE,uT,uA,uIn; varying vec2 v; void main(){ vec3 c=texture2D(tDiffuse,v).rgb*uE; float l=dot(c,vec3(.2126,.7152,.0722)); c=max(vec3(0.),mix(vec3(l),c,mix(1.10,1.0,uIn))); vec2 p=(v-.5)*vec2(min(uA,1.8)/1.6,1.); c*=1.-mix(.4,.16,uIn)*smoothstep(.28,1.05,dot(p,p)*2.1); float n=fract(sin(dot(gl_FragCoord.xy+fract(uT)*61.,vec2(12.9898,78.233)))*43758.5453); c*=1.+(n-.5)*mix(.01,.012,uIn); gl_FragColor=vec4(c,1.); }`,
   });
   comp.addPass(grade);
   const out = new ShaderPass(new THREE.RawShaderMaterial({
