@@ -382,5 +382,7 @@ export function buildTraffic(L) {
       dispose() { g.removeFromParent(); for (const x of own) x.dispose(); for (const m of texm) m.dispose(); sh.geometry.dispose(); sh.material.map.dispose(); sh.material.dispose(); },
     };
   }
-  return { group, update, info, uH, cars, hero, makeCar };
+  /** yo'ldagi mashinaning alohida nusxasi (avariyada pachoqlash uchun) */
+  const copy = (c) => makeCar(types[c.k].t, { color: ['taxi', 'bus'].includes(types[c.k].t) ? null : c.col.slice(0, 3) });
+  return { group, update, info, uH, cars, hero, makeCar, copy };
 }

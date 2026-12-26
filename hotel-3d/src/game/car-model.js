@@ -1,6 +1,7 @@
 // Haydaladigan mashina modeli: tashqi sahnadagi to'liq (hi) modeldan haydovchi eshigi va old g'ildiraklar ajratiladi
 // (ochiladi / buriladi), chiroqlar, to'xtash chiroqlari va haydovchi kabinasi (panel, rul, qo'llar) qo'shiladi.
 import * as THREE from 'three';
+import { createDents } from './car-dents.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { uniforms } from '../exterior/shared.js';
 
@@ -138,18 +139,25 @@ function lights(root, cfg, own) {
   const rev = [-lx + .2, lx - .2].map((x) => glow(0xffffff, x, ly - .08, -L - .04, .26));
   const ahead = flat(road, 0xffffff, 8, 15, L + 7.2, .5), behind = flat(spot, 0xff1a10, 3.2, 2.6, -L - .6, .2);
   let on = false, brake = 0, reverse = false;
+  const broken = new Set();
   const apply = () => {
     for (const s of heads) s.visible = on; ahead.visible = on;
     for (const s of tails) { s.visible = on || brake > 0; s.scale.setScalar(brake ? .72 : .3); s.material.opacity = brake ? 1 : .6; }
     behind.visible = on || brake > 0; behind.material.opacity = brake ? .55 : .14;
     for (const s of rev) s.visible = reverse;
+    for (const s of broken) s.visible = false;
+    ahead.visible = on && heads.some((s) => !broken.has(s));
   };
   apply();
-  return (o = {}) => {
+  const set = (o = {}) => {
     const a = o.on ?? on, b = o.brake ?? brake, c = o.reverse ?? reverse;
     if (a === on && b === brake && c === reverse) return false;
     on = a; brake = b; reverse = c; apply(); return true;
   };
+  /** zarba nuqtasiga yaqin chiroqlar sinadi */
+  set.smash = (x, z, r) => { for (const s of [...heads, ...tails]) if (Math.hypot(s.position.x - x, s.position.z - z) < r) broken.add(s); apply(); };
+  set.fix = () => { broken.clear(); apply(); };
+  return set;
 }
 
 // ---------- kabina ----------
@@ -319,6 +327,9 @@ export function buildCar(traffic, id, color) {
   const group = new THREE.Group(); group.add(car.group); group.rotation.order = 'YXZ';
   const parts = split(car.group, cfg), extra = [];
   const setLights = lights(group, cfg, extra);
+  // pachoqlanadigan qismlar: kuzov va eshik (g'ildirak guruhlari va soya emas)
+  const solid = (o) => o.isMesh && o.scale.x === 1;
+  const dents = createDents([...car.group.children.filter((o) => solid(o) && o !== parts.door).map((mesh) => ({ mesh })), ...parts.door.children.filter(solid).map((mesh) => ({ mesh, x: parts.hinge.x, z: parts.hinge.z }))]);
   // eshikning ichki qoplamasi (ochilganda orqasi bo'sh ko'rinmaydi): eshik chizig'ining derazadan pastki qismi
   {
     const zs = cfg.door.map((p) => p[0]), y0 = Math.min(...cfg.door.map((p) => p[1])) + .04, z0 = Math.min(...zs) + .05, z1 = Math.max(...zs) - .05, y1 = cfg.sill;
@@ -332,6 +343,10 @@ export function buildCar(traffic, id, color) {
   let cockpit = null, door = 0;
   return {
     id, cfg, group, radius: car.radius,
+    /** (x, z) mashina koordinatasida, (nx, nz) ichkariga */
+    crash(x, z, nx, nz, speed) { const d = dents.hit(x, z, nx, nz, speed); if (speed > 4.5) setLights.smash(x, z, speed > 8 ? .95 : .55); return d; }, // kuchli zarbada ikkala fara sinadi
+    repair() { dents.repair(); setLights.fix(); },
+    get damage() { return dents.damage; },
     setRoll: car.setRoll,
     /** 0 = yopiq, 1 = to'liq ochiq */
     setDoor(k) { door = k; parts.door.rotation.y = -DOOR_OPEN * k; },

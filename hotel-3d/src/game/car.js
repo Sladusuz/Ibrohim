@@ -1,6 +1,8 @@
 // 'drive' rejimi va ko'chadagi mashinalar. Egasi: mashina quruvchisi.
 // street.js shu yerdagi streetHooks ni chaqiradi - mashinaga tegishli hamma narsa car*.js da qoladi.
 // Kirishdagi 3 ta mashina haydaladi. Haydaladigan nusxa (car-model.js) faqat birinchi o'tirishda quriladi.
+import { createDents } from './car-dents.js';
+import { createCarFx } from './car-fx.js';
 import * as THREE from 'three';
 import { HERO_CARS, streetGround, streetCeiling } from './world.js';
 import { CARS, buildCar } from './car-model.js';
@@ -18,6 +20,49 @@ let fleet = null; // { list, last } - o'yin davomida saqlanadi (mashina qoldiril
 const toWorld = (c, lx, lz) => ({ x: c.x + lx * Math.cos(c.ry) + lz * Math.sin(c.ry), z: c.z - lx * Math.sin(c.ry) + lz * Math.cos(c.ry) });
 const toLocal = (c, x, z) => ({ x: (x - c.x) * Math.cos(c.ry) - (z - c.z) * Math.sin(c.ry), z: (x - c.x) * Math.sin(c.ry) + (z - c.z) * Math.cos(c.ry) });
 const box = (world, c) => world.obox(c.x, c.z, CARS[c.id].w * 2, CARS[c.id].len, c.ry, { h: 1.6 });
+
+// ---------- urilgan begona mashinalar: alohida nusxaga almashtirilib pachoqlanadi, keyinroq yo'lga qaytadi ----------
+const wrecks = [];
+function makeWreck(game, o) {
+  const traffic = game.host.city.parts.cars, world = game.streetWorld(), m = traffic.copy(o);
+  if (!m) return null;
+  const solid = m.group.children.filter((q) => q.isMesh && q.scale.x === 1), size = m.size;
+  m.group.position.set(o.x, streetGround(o.x, o.z), o.z); m.group.rotation.y = o.ry; game.host.ext.add(m.group); m.setOn(!!o.tr);
+  const w = { car: o, m, dents: createDents(solid.map((mesh) => ({ mesh }))), w: size.x / 2, len: size.z, x: o.x, z: o.z, ry: o.ry, vx: 0, vz: 0, vr: 0, age: 0, shape: null, parked: world.named.parked.get(o) || null };
+  if (w.parked) { world.remove(w.parked); world.named.parked.delete(o); }
+  o.hidden = true; o.dirty = true; wrecks.push(w);
+  return w;
+}
+function dropWreck(game, w) {
+  const world = game.streetWorld(), o = w.car;
+  world.remove(w.shape); w.m.dispose(); o.hidden = false; o.dirty = true;
+  if (w.parked) world.named.parked.set(o, world.obox(o.x, o.z, 1.9, 4.5, o.ry, { h: 1.6 }));
+  wrecks.splice(wrecks.indexOf(w), 1);
+}
+function updateWrecks(game, dt) {
+  if (!wrecks.length) return;
+  const world = game.streetWorld(), eye = game.host.camera.position;
+  for (const w of [...wrecks]) {
+    w.age += dt;
+    if (w.vx || w.vz) { // zarbadan surilib, aylanib to'xtaydi
+      w.x += w.vx * dt; w.z += w.vz * dt; w.ry += w.vr * dt;
+      const k = Math.exp(-dt * 3.2); w.vx *= k; w.vz *= k; w.vr *= k;
+      if (Math.hypot(w.vx, w.vz) < .15) w.vx = w.vz = w.vr = 0;
+      w.m.group.position.set(w.x, streetGround(w.x, w.z), w.z); w.m.group.rotation.y = w.ry;
+      world.remove(w.shape); w.shape = null;
+    }
+    if (!w.shape && !w.vx && !w.vz) w.shape = world.obox(w.x, w.z, w.w * 2, w.len, w.ry, { h: 1.6 });
+    // o'yinchi uzoqlashganda (ko'rmayotganda) yo'ldagi asl mashina qaytadi
+    if (w.age > 40 && Math.hypot(w.x - eye.x, w.z - eye.z) > 45 && Math.hypot(w.car.x - eye.x, w.car.z - eye.z) > 45) dropWreck(game, w);
+  }
+}
+/** zarbani mashina korpusiga proyeksiyalab, mashina koordinatasida beradi */
+function hull(c, half, len, contact, nx, nz) {
+  const p = toLocal(c, contact.x, contact.z), cos = Math.cos(c.ry), sin = Math.sin(c.ry), lx = nx * cos - nz * sin, lz = nx * sin + nz * cos;
+  let x = Math.max(-half, Math.min(half, p.x)), z = Math.max(-len / 2, Math.min(len / 2, p.z));
+  if (Math.abs(lz) > Math.abs(lx)) z = -Math.sign(lz) * len / 2; else x = -Math.sign(lx) * half;
+  return { x, z, nx: lx, nz: lz };
+}
 
 function ensureFleet(game) {
   if (fleet) return fleet;
@@ -46,6 +91,7 @@ function use(game, c) {
 function disposeFleet(game) {
   if (!fleet) return;
   const traffic = game.host.city.parts.cars, world = game.streetWorld();
+  while (wrecks.length) dropWreck(game, wrecks[0]);
   for (const c of fleet.list) {
     const h = HERO_CARS[c.id], hero = traffic.hero[c.id];
     world.remove(c.shape); c.model?.dispose(); c.model = null;
@@ -74,9 +120,12 @@ export const streetHooks = {
   enter(game) { ensureFleet(game); },
   dispose(game) { disposeFleet(game); },
   exit() {},
-  update(game, dt, t) { yieldTraffic(game, t, game.player.position); },
+  update(game, dt, t) { yieldTraffic(game, t, game.player.position); updateWrecks(game, dt); },
   actions(game) {
-    return (fleet?.list || []).map((c) => ({ id: `car-${c.id}`, label: `${CARS[c.id].label} o'tirish`, x: c.x, z: c.z, radius: 3.2, run: () => game.go('drive', { seamless: true, car: c.id }) }));
+    return (fleet?.list || []).flatMap((c) => [
+      { id: `car-${c.id}`, label: `${CARS[c.id].label} o'tirish`, x: c.x, z: c.z, radius: 3.2, run: () => game.go('drive', { seamless: true, car: c.id }) },
+      ...(c.model?.damage ? [{ id: `fix-${c.id}`, label: "Ta'mirlash", x: c.x, z: c.z, radius: 3.2, run: () => { c.model.repair(); game.sound.play('repair'); game.host.toast("Mashina ta'mirlandi"); } }] : []),
+    ]);
   },
 };
 
@@ -86,6 +135,7 @@ export default function createDrive(game) {
   let phase = 'drive', pt = 0, path = [], from = null, stepAt = 0;
   let steer = 0, throttle = 0, accel = 0, braking = false, hold = 0, horn = 0, bumped = 0, lightsOn = true;
   let lastYaw = 0, lastPitch = 0, lastRy = 0, looked = 9, cockpit = false, keys = {}, gear = 0, rpm = .14, shift = 0, turning = 0, tick = 0, mapped = 0;
+  let gasP = 0, brakeP = 0, yawNow = 0, slide = 0, pitch = 0, pv = 0, lean = 0, rv = 0, shake = 0, contact = null, fx = null;
   const camPos = new THREE.Vector3(), camAt = new THREE.Vector3(), wantPos = new THREE.Vector3(), wantAt = new THREE.Vector3(), target = new THREE.Vector3(), prevAt = new THREE.Vector3();
   const player = game.player, P = player.position, probe = { x: 0, z: 0 };
   const ch = () => player.character;
@@ -97,6 +147,7 @@ export default function createDrive(game) {
   const begin = (name) => { phase = name; pt = 0; };
   const toggleLights = () => { lightsOn = !lightsOn; car?.model.lights({ on: lightsOn }); hud.lights(lightsOn); game.sound.play('click'); };
 
+  function repair() { if (!car?.model.damage) return; car.model.repair(); hud.damaged(false); game.sound.play('repair'); game.host.toast("Mashina ta'mirlandi"); }
   const toggleView = () => { game.state.flags.carOut = !game.state.flags.carOut; game.save(); game.rig.snap = true; game.sound.play('click'); };
 
   /** eshik tomonga aylanib o'tish yo'li (mashina ichidan o'tmaydi) */
@@ -204,7 +255,8 @@ export default function createDrive(game) {
   /** bitta kichik qadam: harakat + 3 ta aylana bilan to'qnashuv */
   function integrate(h, yaw) {
     const c = car, px = c.x, pz = c.z, pry = c.ry;
-    c.ry -= yaw * h; c.x += Math.sin(c.ry) * c.v * h; c.z += Math.cos(c.ry) * c.v * h;
+    c.ry -= yaw * h; c.x += (Math.sin(c.ry) * c.v + Math.cos(c.ry) * slide) * h; c.z += (Math.cos(c.ry) * c.v - Math.sin(c.ry) * slide) * h;
+    let best = 0;
     const r = cfg.w + .02, f = cfg.len / 2 - r + .04;
     let sx = 0, sz = 0, hit = false;
     for (let it = 0; it < 3; it++) {
@@ -216,6 +268,7 @@ export default function createDrive(game) {
         if (!world.push(probe, r)) continue;
         let dx = probe.x - bx, dz = probe.z - bz; const d = Math.hypot(dx, dz);
         if (d < 1e-4) continue;
+        if (d > best) { best = d; contact = { x: bx - dx / d * r, z: bz - dz / d * r, nx: dx / d, nz: dz / d }; }
         if (d > .35) { dx *= .35 / d; dz *= .35 / d; } // harakatdagi mashina urilsa bir zumda uloqtirib yubormaydi
         c.x += dx; c.z += dz; sx += dx; sz += dz; hit = again = true;
         if (k) c.ry += clamp((dx * Math.cos(c.ry) - dz * Math.sin(c.ry)) / k * .4, -.04, .04);
@@ -223,7 +276,10 @@ export default function createDrive(game) {
       if (!again) break;
     }
     const fx = Math.sin(c.ry), fz = Math.cos(c.ry);
-    if (world.blocked(c.x + fx * f, c.z + fz * f) || world.blocked(c.x - fx * f, c.z - fz * f)) { c.x = px; c.z = pz; c.ry = pry; const impact = Math.abs(c.v); c.v = 0; return impact; }
+    if (world.blocked(c.x + fx * f, c.z + fz * f) || world.blocked(c.x - fx * f, c.z - fz * f)) {
+      const s = Math.sign(c.v) || 1; contact = { x: c.x + fx * f * s, z: c.z + fz * f * s, nx: -fx * s, nz: -fz * s };
+      c.x = px; c.z = pz; c.ry = pry; const impact = Math.abs(c.v); c.v = 0; slide = 0; return impact;
+    }
     if (!hit) return 0;
     const n = Math.hypot(sx, sz) || 1, into = -(sx * fx + sz * fz) / n * Math.sign(c.v);
     if (into <= 0) return 0;
@@ -232,43 +288,97 @@ export default function createDrive(game) {
     return impact;
   }
 
+  /** urilgan boshqa mashina: nuqtaga eng yaqini */
+  function other(at) {
+    const traffic = game.host.city.parts.cars;
+    let found = null, near = 3.8;
+    const look = (x, z, v) => { const d = Math.hypot(x - at.x, z - at.z); if (d < near) { near = d; found = v; } };
+    for (const w of wrecks) look(w.x, w.z, { wreck: w });
+    for (const o of fleet.list) if (o !== car) look(o.x, o.z, { own: o });
+    for (const o of traffic.cars) if (!o.hidden && Math.abs(o.x - at.x) < 6 && Math.abs(o.z - at.z) < 6) look(o.x, o.z, { npc: o });
+    return found;
+  }
+  function crash(impact) {
+    const at = contact; if (!at) return;
+    const y = streetGround(at.x, at.z) + .75;
+    // piyodaga tegilganda shunchaki to'xtaydi
+    if ((game.host.city.parts.people?.list || []).some((q) => q.tr && !q.hidden && Math.hypot(q.x - at.x, q.z - at.z) < 1.4)) { game.sound.play('crashSoft'); return; }
+    const mine = hull(car, cfg.w, cfg.len, at, at.nx, at.nz);
+    car.model.crash(mine.x, mine.z, mine.nx, mine.nz, impact);
+    const hit = other(at);
+    if (hit?.own) {
+      const o = hit.own;
+      if (use(game, o)) {
+        const p = hull(o, CARS[o.id].w, CARS[o.id].len, at, -at.nx, -at.nz);
+        o.model.crash(p.x, p.z, p.nx, p.nz, impact);
+        o.x -= at.nx * Math.min(.5, impact * .035); o.z -= at.nz * Math.min(.5, impact * .035); world.remove(o.shape); o.shape = box(world, o); sync(o);
+      }
+    } else if (hit) {
+      const w = hit.wreck || makeWreck(game, hit.npc);
+      if (w) {
+        const p = hull(w, w.w, w.len, at, -at.nx, -at.nz);
+        w.dents.hit(p.x, p.z, p.nx, p.nz, impact);
+        const push = impact * (w.len > 7 ? .1 : .45);
+        w.vx = -at.nx * push; w.vz = -at.nz * push; w.vr = (Math.random() - .5) * impact * .12; w.age = 0;
+      }
+    }
+    game.sound.play(impact > 5 ? 'crash' : 'crashSoft');
+    fx.crash(at.x, y, at.z, at.nx, at.nz, impact);
+    shake = Math.min(.16, impact * .014);
+    pv += mine.nz * impact * .02; rv += mine.nx * impact * .03;
+  }
+
   function drive(dt, frozen) {
     const c = car, s = hud.state, a = frozen ? { x: 0, y: 0 } : game.input.axis(), held = (k) => !frozen && game.input.held(k);
     const gas = frozen ? 0 : Math.max(s.gas ? 1 : 0, a.y > .15 ? a.y : 0), brake = !frozen && (s.brake || a.y < -.15), hand = held('Space');
-    const turn = frozen ? 0 : clamp((s.right ? 1 : 0) - (s.left ? 1 : 0) || a.x, -1, 1);
+    const keysTurn = frozen ? 0 : clamp((s.right ? 1 : 0) - (s.left ? 1 : 0) || a.x, -1, 1);
+    const grabbed = !frozen && s.wheel !== null, turn = grabbed ? s.wheel : keysTurn;
     for (const [code, fn] of [['KeyL', toggleLights], ['KeyC', toggleView]]) { const d = held(code); if (d && !keys[code]) fn(); keys[code] = d; }
+    const hurt = 1 - Math.min(.45, c.model.damage * .3); // shikastlangan motor sekinroq tortadi
     if (!frozen) {
       const v0 = c.v;
       braking = false;
-      if (hand) { c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 14 * dt); braking = true; }
+      // pedallar birdan emas, bosilgan sari kuchayadi
+      gasP += clamp(gas - gasP, -dt * 7, dt * 3); brakeP += clamp((brake ? 1 : 0) - brakeP, -dt * 8, dt * 4);
+      if (hand) { c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 8 * dt); braking = true; }
       else if (brake) {
-        if (c.v > .05) { c.v = Math.max(0, c.v - 12 * dt); braking = true; hold = .3; }
+        if (c.v > .05) { c.v = Math.max(0, c.v - (4 + 9 * brakeP) * dt); braking = true; hold = .3; }
         else if (hold > 0) { hold -= dt; braking = true; } // to'xtagach biroz turadi, keyin orqaga yuradi
-        else c.v = Math.max(-6, c.v - 3.6 * dt);
+        else c.v = Math.max(-6 * hurt, c.v - 3.6 * brakeP * dt);
       } else if (gas) {
         if (c.v < -.05) { c.v = Math.min(0, c.v + 11 * dt); braking = true; }
-        else c.v += cfg.acc * gas * Math.max(0, 1 - (c.v / cfg.vmax) ** 2) * (shift > 0 ? .25 : 1) * (gear < 2 ? 1.12 : 1) * dt;
+        else c.v += cfg.acc * gasP * hurt * Math.max(0, 1 - (c.v / (cfg.vmax * hurt)) ** 2) * (shift > 0 ? .25 : 1) * (gear < 2 ? 1.12 : 1) * dt;
       } else { hold = 0; c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), ((c.v < 0 ? 2.2 : .8) + Math.abs(c.v) * .045) * dt); }
       accel += ((dt > 0 ? (c.v - v0) / dt : 0) - accel) * Math.min(1, dt * 8);
-      throttle = gas || (brake && c.v < -.1 ? .5 : 0);
+      throttle = gas ? gasP : brake && c.v < -.1 ? .5 : 0;
     }
-    const rate = (turn === 0 || turn * steer < 0 ? 4.5 : 2.4) * dt;
+    const sp0 = Math.abs(c.v);
+    // rul: qo'yib yuborilsa tezlikka qarab o'zi to'g'rilanadi
+    const rate = (grabbed ? 5 : turn === 0 ? .7 + Math.min(3.2, sp0 * .25) : turn * steer < 0 ? 4 : 2.2) * dt;
     steer += clamp(turn - steer, -rate, rate);
-    // tezlik oshgani sari rul burchagi kichrayadi; yon tezlanish cheklangan
-    const delta = steer * .6 / (1 + Math.abs(c.v) / 11);
-    let yaw = c.v * Math.tan(delta) / 2.9; const max = 8.5 / Math.max(1, Math.abs(c.v)); yaw = clamp(yaw, -max, max);
+    const delta = steer * .6 / (1 + sp0 / 11);
+    const skid = hand && sp0 > 4 ? 1 : braking && sp0 > 11 ? .35 : 0;
+    const max = 8.5 / Math.max(1, sp0), aim = clamp(c.v * Math.tan(delta) / 2.9, -max, max) * (1 + skid * .55);
+    yawNow += (aim - yawNow) * Math.min(1, dt / (.07 + sp0 * .007)); // kuzov inersiyasi: tez yurganda og'irroq buriladi
+    slide = clamp(slide + (yawNow * c.v * (.12 + skid * .8) - slide * (skid ? 1.6 : 6)) * dt, -7, 7); // markazdan qochma sirpanish
+    if (sp0 < .5) { slide *= .7; if (!c.v) yawNow = 0; }
+    const yaw = yawNow;
     bumped -= dt;
     if (!frozen) {
       const n = Math.max(1, Math.ceil(Math.abs(c.v) * dt / .3));
-      let impact = 0;
+      let impact = 0; contact = null;
       for (let i = 0; i < n; i++) impact = Math.max(impact, integrate(dt / n, yaw));
-      if (impact > 2.2 && bumped <= 0) { bumped = .5; game.sound.play('bump'); if (impact > 6) c.v = -c.v * .2; }
+      if (impact > 2.2 && bumped <= 0) { bumped = .6; crash(impact); if (impact > 6) c.v = -c.v * .2; yawNow *= .4; }
     }
     c.roll = (c.roll + c.v * dt / c.model.radius) % (Math.PI * 2);
     // kuzov qiyaligi: burilishda tashqariga, tormozda oldinga
     const m = c.model;
     m.group.position.set(c.x, streetGround(c.x, c.z), c.z);
-    m.group.rotation.set(clamp(-accel * .0016, -.018, .022), c.ry, clamp(-yaw * c.v * .0026, -.028, .028));
+    // osma prujinasi: kuzov tezlanish va burilishda og'ib, yengil tebranib tiklanadi
+    pv += ((clamp(-accel * .0028, -.03, .036) - pitch) * 90 - pv * 11) * dt; pitch = clamp(pitch + pv * dt, -.06, .06);
+    rv += ((clamp(-yaw * c.v * .0045, -.045, .045) - lean) * 90 - rv * 11) * dt; lean = clamp(lean + rv * dt, -.08, .08);
+    m.group.rotation.set(pitch, c.ry, lean);
+    hud.turn(steer); hud.damaged(m.damage > 0);
     m.setRoll(c.roll); m.setSteer(-delta);
     const stopped = Math.abs(c.v) < .05;
     m.lights({ on: lightsOn, brake: braking && (!stopped || brake || hand) ? 1 : 0, reverse: c.v < -.1 });
@@ -284,7 +394,7 @@ export default function createDrive(game) {
     const want = frozen ? .14 : clamp(Math.max(.14 + throttle * (sp < 1 ? .22 : .06), sp / tops[gear]) - (shift > 0 ? .12 : 0), .12, 1);
     rpm += (want - rpm) * Math.min(1, dt * 10);
     game.sound.engine(rpm, frozen ? 0 : throttle, sp);
-    const lat = Math.abs(yaw * c.v);
+    const lat = Math.abs(yaw * c.v) + Math.abs(slide) * 1.6;
     game.sound.tyres(frozen ? 0 : clamp(Math.max((lat - 6.2) / 2, (brake || hand) && sp > 10 ? .75 : 0), 0, 1));
     turning = yaw;
     const letter = c.v < -.1 ? 'R' : stopped && !throttle ? 'P' : `D${gear + 1}`, kmh = Math.round(sp * 3.6);
@@ -365,8 +475,9 @@ export default function createDrive(game) {
       // zina va kirish maydonchasiga mashina chiqmaydi
       curb = world.box(-17.2, 40, 17.2, 47.95, { cam: false, h: .4 });
       car.model.cockpit();
-      hud ||= createCarHud(game, { onLights: toggleLights, onView: toggleView }); hud.show(); hud.active(false); hud.speed(0, 'P'); hud.lights(lightsOn);
+      hud ||= createCarHud(game, { onLights: toggleLights, onView: toggleView, onRepair: repair }); hud.show(); hud.active(false); hud.speed(0, 'P'); hud.lights(lightsOn);
       steer = throttle = accel = 0; hold = 0; braking = false; keys = {}; cockpit = false;
+      gasP = brakeP = yawNow = slide = pitch = pv = lean = rv = shake = 0; contact = null; fx ||= createCarFx(game.host.ext);
       if (!ch()) throw new Error('qahramon yo\'q');
       ch().group.visible = true;
       // piyoda kelgan bo'lsa eshikka yurib boradi; aks holda eshik oldidan boshlaydi
@@ -382,12 +493,15 @@ export default function createDrive(game) {
       if (frozen) hud.clear(); // menyu ochilganda bosib turilgan tugmalar qo'yib yuboriladi
       if (phase !== 'drive') { if (!frozen && phase !== 'done') animate(dt); else cinematic(dt); }
       else driverView(dt, drive(dt, frozen || game.busy));
+      updateWrecks(game, dt);
+      if (fx) { const h = toWorld(car, 0, cfg.len / 2 - .7); fx.update(dt, car.model.damage > .3 ? Math.min(1, car.model.damage - .3) : 0, h.x, streetGround(car.x, car.z) + cfg.cowl, h.z); }
+      if (shake > .002) { camera.position.x += (Math.random() - .5) * shake; camera.position.y += (Math.random() - .5) * shake; camera.position.z += (Math.random() - .5) * shake; shake *= Math.exp(-dt * 7); }
       const fov = area.fov(camera.aspect);
       if (Math.abs(camera.fov - fov) > .1) { camera.fov = fov; camera.updateProjectionMatrix(); }
     },
     exit() {
       if (!car) return;
-      game.sound.engine(null); game.sound.tyres(0); hud?.hide();
+      game.sound.engine(null); game.sound.tyres(0); hud?.hide(); fx?.dispose(); fx = null;
       world.remove(curb); curb = null;
       car.v = 0; car.model.setDoor(0); car.model.setSteer(0); car.model.lights({ on: false, brake: 0, reverse: false }); car.model.dropCockpit(); sync(car);
       car.shape = box(world, car); // to'xtab turgan mashina piyoda uchun to'siq
@@ -397,6 +511,9 @@ export default function createDrive(game) {
     dispose() { disposeFleet(game); },
     actions() { return car && phase === 'drive' && Math.abs(car.v) < 1 ? [{ id: 'out', label: 'Mashinadan tushish', run: getOut }] : []; },
     /** sinov va diagnostika uchun */
+    get debug() { return { damage: car && +car.model.damage.toFixed(3), wrecks: wrecks.length }; },
+    /** sinov: mashinani berilgan joy va tezlikka qo'yadi */
+    place(x, z, ry, v = 0) { if (car) Object.assign(car, { x, z, ry, v }); },
     get car() { return car && { id: car.id, x: car.x, z: car.z, ry: car.ry, v: car.v, phase }; },
   };
   return area;

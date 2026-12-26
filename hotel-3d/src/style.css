@@ -48,3 +48,8 @@ dialog#credits::backdrop{background:rgba(6,8,20,.6);backdrop-filter:blur(3px)}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important}}
 @media (hover:hover) and (pointer:fine){.room.stick{display:none}}
 @media (hover:none),(pointer:coarse){.keys{display:none}}
+/* o'yinda ikki marta bosish ekranni kattalashtirmasin */
+:where(html,body,body *){touch-action:manipulation}
+html{-webkit-text-size-adjust:100%;overscroll-behavior:none}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+input,textarea{-webkit-user-select:text;user-select:text}

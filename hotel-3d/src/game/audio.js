@@ -2,7 +2,7 @@
 export function createSound({ muted = false } = {}) {
   let ctx = null, out = null, noise = null, eng = null, squeal = null, amb = null, ambWant = 0;
   const buf = {};
-  const NAMES = { 'engine-low': 'wav', 'engine-high': 'wav', horn: 'mp3', 'car-open': 'mp3', 'car-close': 'mp3', 'car-start': 'mp3', step1: 'mp3', step2: 'mp3', step3: 'mp3', step4: 'mp3', street: 'mp3' };
+  const NAMES = { 'engine-low': 'wav', 'engine-high': 'wav', horn: 'mp3', 'car-open': 'mp3', 'car-close': 'mp3', 'car-start': 'mp3', step1: 'mp3', step2: 'mp3', step3: 'mp3', step4: 'mp3', street: 'mp3', 'crash-hard': 'mp3', 'crash-soft': 'mp3' };
   const unlock = () => {
     try {
       if (!ctx) {
@@ -54,6 +54,9 @@ export function createSound({ muted = false } = {}) {
     amb.g.gain.setTargetAtTime(v, ctx.currentTime, .4);
   }
   const FX = {
+    crash: () => sample('crash-hard', { gain: 1 }) || (hiss(.5, 900, { peak: .5, type: 'lowpass' }), tone(60, .35, { peak: .4 })),
+    crashSoft: () => sample('crash-soft', { gain: .9 }) || hiss(.18, 180, { peak: .35, type: 'lowpass' }),
+    repair: () => { for (let i = 0; i < 3; i++) hiss(.08, 2600 + i * 500, { peak: .22, q: 6, delay: i * .16 }); tone(880, .35, { type: 'triangle', peak: .14, delay: .52 }); },
     carOpen: () => sample('car-open', { gain: .8 }) || tone(120, .2, { peak: .2 }),
     carClose: () => sample('car-close', { gain: .9 }) || hiss(.18, 180, { peak: .35, type: 'lowpass' }),
     carStart: () => sample('car-start', { gain: .7 }),

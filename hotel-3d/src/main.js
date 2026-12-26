@@ -17,6 +17,15 @@ const COARSE = matchMedia('(pointer:coarse)').matches; // telefon/planshet: xoti
 start().catch((e) => { console.error(e); $('#loadmsg').textContent = "Sahna ochilmadi. Brauzeringizda WebGL yoqilganini tekshiring va sahifani yangilang."; });
 
 async function start() {
+  // iOS Safari user-scalable=no ni hisobga olmaydi: ikki marta bosish va ikki barmoq bilan kattalashtirish shu yerda to'xtatiladi
+  for (const n of ['gesturestart', 'gesturechange', 'dblclick']) document.addEventListener(n, (e) => e.preventDefault(), { passive: false });
+  let tapped = 0;
+  document.addEventListener('touchend', (e) => {
+    const now = e.timeStamp, fast = now - tapped < 350; tapped = now;
+    if (!fast || !e.cancelable || e.target.closest?.('input,textarea,select,a')) return;
+    e.preventDefault();
+    const b = e.target.closest?.('button'); if (b && !b.closest('.car-hud')) b.click(); // bekor qilingan bosish tugmaga yetkaziladi
+  }, { passive: false });
   const canvas = $('#c'), renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1; renderer.info.autoReset = false;
   const q = new URLSearchParams(location.search), LITE = q.has('lite');
