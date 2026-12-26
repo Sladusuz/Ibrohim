@@ -172,6 +172,7 @@ export function createGame(host) {
   async function enter(name, next, params) {
     await next.enter(params);
     area = next; mode = name; document.body.dataset.area = name;
+    sound.ambience({ street: .3, drive: .14 }[name] || 0);
     player.anim = null; player._name = ''; player.velocity.set(0, 0, 0); player.speed = 0;
     player.mount(area.scene); light(); player.sync();
     rig.yaw = params.yaw ?? player.yaw; rig.pitch = area.camera?.pitch ?? .2; rig.snap = true; idle = 9;
@@ -221,7 +222,7 @@ export function createGame(host) {
     leave('city');
     for (const a of areas.values()) try { a.dispose?.(); } catch (e) { console.error(e); }
     areas.clear(); detachHeld(); player.character?.group.removeFromParent();
-    input.enabled = false; ui.show(false); sound.engine(null); host.rooms.release(); delete document.body.dataset.area;
+    input.enabled = false; ui.show(false); sound.engine(null); sound.ambience(0); host.rooms.release(); delete document.body.dataset.area;
     mode = 'city'; save();
   }
 

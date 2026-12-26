@@ -131,7 +131,7 @@ export default function createDrive(game) {
     if (!spot) { game.host.toast("Bu yerda eshik ochilmaydi - biroz oldinga yoki orqaga yuring"); game.sound.play('error'); return; }
     hud.active(false); game.sound.engine(null); game.sound.tyres(0); car.model.lights({ on: false, brake: 0, reverse: false }); sync(car);
     if (!spot.driver) { game.go('street', { at: { x: spot.x, z: spot.z, yaw: car.ry } }); return; }
-    enterCinematic(); begin('openOut'); game.sound.play('click');
+    enterCinematic(); begin('openOut'); game.sound.play('carOpen');
   }
 
   /** kamera bilan eshik orasida ustun yo'qmi (ingichka ustunlar kamera nurida hisoblanmaydi) */
@@ -167,7 +167,7 @@ export default function createDrive(game) {
     const face = () => Math.atan2(-Math.cos(car.ry), Math.sin(car.ry)); // eshikdan mashinaga qarab
     if (phase === 'walk') {
       const q = path[0];
-      if (!q) { begin('open'); game.sound.play('click'); return; }
+      if (!q) { begin('open'); game.sound.play('carOpen'); return; }
       const dx = q.x - P.x, dz = q.z - P.z, d = Math.hypot(dx, dz), s = 4.2 * dt;
       if (d <= s) { P.x = q.x; P.z = q.z; path.shift(); }
       else { P.x += dx / d * s; P.z += dz / d * s; player.yaw = Math.atan2(dx, dz); }
@@ -193,8 +193,8 @@ export default function createDrive(game) {
       car.model.setDoor(1 - smooth(Math.min(1, pt / .4)));
       if (phase === 'close') { const s = seatPos(); P.set(s.x, s.y, s.z); player.yaw = car.ry; }
       if (pt >= .4) {
-        game.sound.play('bump');
-        if (phase === 'close') { startDriving(); game.sound.engine(.25); }
+        game.sound.play('carClose');
+        if (phase === 'close') { startDriving(); game.sound.play('carStart'); game.sound.engine(.25); }
         else { begin('done'); game.go('street', { seamless: true, at: { x: P.x, z: P.z, yaw: car.ry } }); }
       }
     }
