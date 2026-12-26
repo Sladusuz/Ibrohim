@@ -20,7 +20,7 @@ async function start() {
   const canvas = $('#c'), renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1; renderer.info.autoReset = false;
   const q = new URLSearchParams(location.search), LITE = q.has('lite');
-  const DPR = Math.min(devicePixelRatio, LITE ? 1 : PHONE ? 1.5 : 2); let ratio = +(q.get('dpr') || Math.min(DPR, LITE ? 1 : PHONE ? 1.25 : 1.5));
+  const DPR = Math.min(devicePixelRatio, LITE ? 1 : 2); let ratio = +(q.get('dpr') || Math.min(DPR, LITE ? 1 : 1.5));
   const guard = createGuard(renderer, canvas, { lite: LITE, debug: q.has('debug') });
   const toast = (msg) => { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 4000); };
   // kontekst yo'qolsa render targetlar (env, impostorlar) bo'sh qoladi: tiklanganda sahifa qaytadan yuklanadi
@@ -48,7 +48,8 @@ async function start() {
   let R = null; // hozirgi xona
   const P = V(0, 1.6, -2), look = { y: 0, p: 0, ty: 0, tp: 0 }, vel = V(0, 0, 0); let bob = 0; // xona ichidagi mahalliy koordinata
   const placeRoom = () => R?.setOrigin(V(ROOM_X, roomY(S.floor), FZ));
-  const loader = (f) => { const l = $('#roomload'); if (f === null) { l.classList.remove('on'); return; } l.classList.add('on'); l.querySelector('span').textContent = `Xona yuklanmoqda… ${Math.round(f * 100)}%`; };
+  let loadTimer = 0; // tez ochiladigan (keshdagi) xonada yuklanish oynasi ko'rsatilmaydi
+  const loader = (f) => { const l = $('#roomload'); if (f === null) { clearTimeout(loadTimer); loadTimer = 0; l.classList.remove('on'); return; } l.querySelector('span').textContent = `Xona yuklanmoqda… ${Math.round(f * 100)}%`; if (!loadTimer && !l.classList.contains('on')) loadTimer = setTimeout(() => l.classList.add('on'), 700); };
   const ready = new Map(), warming = new WeakMap(), failed = new Map(); // id -> tayyor xona
   // shader kaliti render targetga bog'liq: sahna composer buferiga chizilgani uchun kompilyatsiya ham shu buferda
   const compile = (obj, scene) => { const prev = renderer.getRenderTarget(); renderer.setRenderTarget(pipe.direct ? null : pipe.comp.readBuffer); const p = renderer.compileAsync(obj, camera, scene); renderer.setRenderTarget(prev); return p; };
@@ -58,6 +59,16 @@ async function start() {
     // teksturalar GPU'ga oldindan, bo'lib-bo'lib yuklanadi: parvoz paytida bitta kadrda qotib qolmaydi
     let n = 0; for (const t of room.textures()) { renderer.initTexture(t); if (++n % 3 === 0) await new Promise((r) => setTimeout(r, 16)); }
     ready.set(room.id, room);
+  }
+  // xonalar fonda oldindan yuklab olinadi (brauzer keshiga): kirganda kutish bo'lmaydi
+  let prefetched = false;
+  async function prefetchRooms() {
+    if (prefetched || navigator.connection?.saveData) return; prefetched = true;
+    for (const { id } of avail) {
+      const m = await rooms.manifest(id); if (!m) continue;
+      const files = [m.glb, ...Object.values(m.atlases || {}).flatMap((a) => [a.lamp, a.nt]), ...(m.probes || []).flatMap((p) => [p.lamp, p.night, p.tv])].filter(Boolean);
+      for (const f of files) await fetch(`${import.meta.env.BASE_URL}rooms/${id}/${f}?v=${m.stamp || 0}`, { priority: 'low' }).then((r) => r.blob()).catch(() => {});
+    }
   }
   async function ensure(id, show = true) {
     if (ready.has(id)) return ready.get(id);
@@ -193,6 +204,7 @@ async function start() {
   };
   async function play() {
     if (S.mode !== 'city' || S.busy) return;
+    prefetchRooms();
     S.busy = true;
     try {
       if (!game) { const { createGame } = await import('./game/core.js'); game = createGame(host); if (q.has('debug') || q.has('test')) window.__game = game; }

@@ -401,7 +401,7 @@ export default function createRoom(game) {
     world: null,
     ground: () => (O?.y ?? 0) + (sit ? sit.hipY * smooth(sit.t) : 0),
     step: () => (room?.id === 'bath' || room?.id === 'kitchen' ? 'tile' : 'wood'),
-    speed: { walk: 1.4, run: 2.4 },
+    speed: { walk: 1.8, run: 3 },
     camera: { dist: 1.9, pivot: 1.72, shoulder: .32, pitch: .34, hideBelow: .62, eye: 1.62 },
     env: () => room?.envMap,
     view: () => ({ near: 1, inside: 1, room }),

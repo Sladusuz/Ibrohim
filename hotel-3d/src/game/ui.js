@@ -91,10 +91,10 @@ export function createUI({ sound, toast }) {
       if (key === shown) return; shown = key;
       actBtn.classList.toggle('ready', !!list.length); actBtn.disabled = !list.length;
       chips.textContent = '';
-      list.slice(0, 4).forEach((a, i) => press(btn(i ? '' : 'main', chips, a.label), () => api.run(i)));
+      list.slice(0, 3).forEach((a, i) => press(btn(i ? '' : 'main', chips, a.label), () => api.run(i)));
     },
     run(i) { const a = acts[i]; if (a && !overlay) { sound.play('click'); a.run(); } },
-    fade(on) { return new Promise((res) => { fade.classList.toggle('on', on); setTimeout(res, REDUCED ? 0 : 320); }); },
+    fade(on) { return new Promise((res) => { fade.classList.toggle('on', on); setTimeout(res, REDUCED ? 0 : 130); }); },
   };
   api.actions([{ label: '' }]); api.actions([]);
   return api;

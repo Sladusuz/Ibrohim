@@ -161,12 +161,12 @@ export default function createDrive(game) {
   }
 
   function animate(dt) {
-    pt += dt; player.speed = 0;
+    pt += dt * 2.4; player.speed = 0; // eshik va o'tirish animatsiyasi tezlashtirilgan
     const face = () => Math.atan2(-Math.cos(car.ry), Math.sin(car.ry)); // eshikdan mashinaga qarab
     if (phase === 'walk') {
       const q = path[0];
       if (!q) { begin('open'); game.sound.play('click'); return; }
-      const dx = q.x - P.x, dz = q.z - P.z, d = Math.hypot(dx, dz), s = 2.4 * dt;
+      const dx = q.x - P.x, dz = q.z - P.z, d = Math.hypot(dx, dz), s = 4.2 * dt;
       if (d <= s) { P.x = q.x; P.z = q.z; path.shift(); }
       else { P.x += dx / d * s; P.z += dz / d * s; player.yaw = Math.atan2(dx, dz); }
       P.y = streetGround(P.x, P.z); player.speed = 2.4; anim('walk');

@@ -32,7 +32,7 @@
 .g-choices button:hover,.g-panel button:hover{background:rgba(255,217,160,.2)}
 .g-panel div{display:grid;gap:8px}.g-panel.g-grid div{grid-template-columns:repeat(4,1fr)}.g-panel.g-grid div button{text-align:center;padding:6px}
 .g-panel .g-cancel{display:block;width:100%;text-align:center;margin-top:10px;background:none;color:var(--dim)}
-.g-fade{position:fixed;inset:0;z-index:6;background:#070a1c;opacity:0;pointer-events:none;transition:opacity .3s}.g-fade.on{opacity:1;pointer-events:auto}
+.g-fade{position:fixed;inset:0;z-index:6;background:#070a1c;opacity:0;pointer-events:none;transition:opacity .12s}.g-fade.on{opacity:1;pointer-events:auto}
 .g-fade::after{content:"Yuklanmoqda…";position:absolute;left:0;right:0;bottom:22%;text-align:center;color:var(--dim);font-size:14px;opacity:0}
 .g-fade.on::after{animation:g-wait .4s 1.2s forwards}@keyframes g-wait{to{opacity:1}}
 [data-mode=game] #roomload{z-index:7}
@@ -40,3 +40,10 @@
 @media (hover:hover) and (pointer:fine){.g-stick{opacity:.55}}
 .g-round.g-emote{width:56px;height:56px;font-size:26px;pointer-events:auto}
 .g-row .g-emote{order:-1}
+/* foydalanuvchi so'rovi: tepada yozuv yo'q (vazifa matni va qo'ldagi narsa nomi); "Qo'yish" joystik ustida */
+.g-objective,.g-held span{display:none}
+.g-held{top:auto;bottom:calc(158px + env(safe-area-inset-bottom));padding:4px}
+@media (orientation:landscape){.g-held{top:auto;bottom:calc(140px + env(safe-area-inset-bottom))}}
+/* kamroq tugma: tovush va ko'rinish menyuda, yugurish - joystikni uzoqroq surish, E o'rniga amal tugmalarining o'zi */
+.g-tools,.g-run,.g-act{display:none!important}
+body:not([data-area=lift]) .g-chips>:nth-child(n+3){display:none}

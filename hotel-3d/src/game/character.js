@@ -22,6 +22,14 @@ async function loadKit(role) {
     o.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .9, 0), 1.35);
     o.geometry.boundingBox = new THREE.Box3(new THREE.Vector3(-1, -.1, -1), new THREE.Vector3(1, 1.95, 1));
   });
+  // telefonda GLB rasmlari 512 ga kichrayadi: o'yinchining yuzi xira bo'lmasligi uchun atlasi to'liq o'lchamda alohida olinadi
+  if (PHONE && role === 'player') {
+    try {
+      const map = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}models/char-player-atlas.webp`);
+      map.flipY = false; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+      g.scene.traverse((o) => { if (!o.isMesh || !o.material.map) return; map.wrapS = o.material.map.wrapS; map.wrapT = o.material.map.wrapT; o.material.map.source.data?.close?.(); o.material.map.dispose(); o.material.map = map; });
+    } catch (e) { console.warn('yuz teksturasi yuklanmadi', e); }
+  }
   // GLB parser va xom bufer endi kerak emas
   return { scene: g.scene, clips: g.animations };
 }

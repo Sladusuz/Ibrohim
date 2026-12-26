@@ -145,8 +145,10 @@ export function createGame(host) {
   }
   ui.button('g-round g-emote', ui.root.querySelector('.g-row'), '☺', 'Harakatlar', emoteMenu);
   async function menu() {
-    const v = await ui.choose('Menyu', [{ label: 'Davom etish', value: 'go' }, { label: "Shahar ko'rinishi", value: 'city' }, { label: 'Ko\'chaga qaytish', value: 'street' }, { label: 'Mualliflar', value: 'credits' }, { label: 'Boshidan boshlash', value: 'reset' }]);
-    if (v === 'city') host.quit();
+    const v = await ui.choose('Menyu', [{ label: 'Davom etish', value: 'go' }, { label: state.muted ? 'Tovushni yoqish' : "Tovushni o'chirish", value: 'mute' }, { label: state.firstPerson ? "3-shaxs ko'rinishi" : "1-shaxs ko'rinishi", value: 'view' }, { label: "Shahar ko'rinishi", value: 'city' }, { label: 'Ko\'chaga qaytish', value: 'street' }, { label: 'Mualliflar', value: 'credits' }, { label: 'Boshidan boshlash', value: 'reset' }]);
+    if (v === 'mute') toggleMute();
+    else if (v === 'view') toggleView();
+    else if (v === 'city') host.quit();
     else if (v === 'street') go('street');
     else if (v === 'credits') host.showCredits();
     else if (v === 'reset') { release(); setState({ ...fresh(), muted: state.muted, firstPerson: state.firstPerson, floor: host.floor() }); go('street'); }
@@ -211,6 +213,7 @@ export function createGame(host) {
     if (run !== epoch) return;
     player.character.group.visible = true; attachHeld();
     await go('street');
+    for (const load of Object.values(AREAS)) load().catch(() => {}); // keyingi joylarning kodi oldindan olinadi
   }
   function stop() {
     if (!running) return;
@@ -235,7 +238,7 @@ export function createGame(host) {
     else if (state.firstPerson) player.yaw = rig.yaw;
     const gy = area.ground ? area.ground(P.x, P.z) : 0; P.y += (gy - P.y) * Math.min(1, dt * 14);
     // oldinga yurganda, barmoq tegmayotgan bo'lsa, kamera asta orqaga o'tadi
-    if (idle > 1.2 && mag > .3 && a.y > .5 && !state.firstPerson) rig.yaw = lerpAngle(rig.yaw, player.yaw, 1 - Math.exp(-dt * 1.1));
+    if (idle > .9 && mag > .3 && a.y > -.2 && !state.firstPerson) rig.yaw = lerpAngle(rig.yaw, player.yaw, 1 - Math.exp(-dt * (a.y > .5 ? 1.4 : .7)));
     if (player.speed > .35) { stride += real * dt; if (stride > (input.run ? 1.05 : .72)) { stride = 0; sound.step(typeof area.step === 'function' ? area.step(P.x, P.z) : area.step, input.run ? 1.3 : 1); } }
   }
   function nearby() {

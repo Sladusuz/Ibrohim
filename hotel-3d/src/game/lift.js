@@ -29,7 +29,7 @@ function onTap(game, fn) {
 
 /** personajni nuqtalar bo'ylab yurgizish; yetib borganda true */
 function follow(game, path, dt, st) {
-  const P = game.player.position, speed = 1.35; let left = speed * dt;
+  const P = game.player.position, speed = 2.6; let left = speed * dt;
   while (path.length && left > 0) {
     const [x, z] = path[0], dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz);
     if (d <= left) { P.x = x; P.z = z; left -= d; path.shift(); continue; }
@@ -48,7 +48,7 @@ function callLobby(game) {
   if (!lobby || lobby.state !== 'closed') return;
   if (!game.state.hasKey) { game.sound.play('error'); game.host.toast('Lift kalit bilan ishlaydi: avval qabulxonaga murojaat qiling'); return; }
   const from = cabFloor > 1 ? cabFloor : clamp(game.state.floor, 3, 9);
-  lobby.state = 'called'; lobby.from = from; lobby.t = 0; lobby.d = clamp(from * .2, 1.1, 2.6);
+  lobby.state = 'called'; lobby.from = from; lobby.t = 0; lobby.d = clamp(from * .06, .4, .8);
   lobby.p.lit(true); game.sound.play('click');
 }
 function boardLobby() { if (lobby?.state === 'open') { lobby.state = 'board'; lobby.path = [[LX, DOOR_Z + .8], [LX, DOOR_Z + .31]]; } }
@@ -89,7 +89,7 @@ export const lobbyHooks = {
       if (follow(game, L.path, dt, L)) { L.state = 'gone'; game.go('lift', { at: 'cabin' }); }
     }
     const want = L.state === 'open' || L.state === 'board' || L.state === 'gone' ? 1 : 0;
-    if (L.k !== want) { L.k = clamp(L.k + (want ? dt : -dt) / .9, 0, 1); L.p.doors.set(smooth(L.k)); }
+    if (L.k !== want) { L.k = clamp(L.k + (want ? dt : -dt) / .4, 0, 1); L.p.doors.set(smooth(L.k)); }
   },
   actions(game) {
     const L = lobby; if (!L) return [];
@@ -146,7 +146,7 @@ export default function createLift(game) {
   }
   let backIn = 0;
   function back(delay = .35) { if (view === 'panel') backIn = delay; }
-  function openDoors() { if (want !== 1) game.sound.play('door'); want = 1; closeIn = 0; exitIn = 1.8; }
+  function openDoors() { if (want !== 1) game.sound.play('door'); want = 1; closeIn = 0; exitIn = 1; }
   function openPanel() {
     if (view !== 'cabin' || script || ride) return;
     exitIn = 0; closeIn = 0; backIn = 0; setView('panel', .6);
@@ -170,7 +170,7 @@ export default function createLift(game) {
   function call() {
     if (script || view !== 'hall' || called || want === 1) return;
     game.sound.play('click'); L.corridor.lit(true);
-    called = { from: cabFloor, t: 0, d: cabFloor === here ? .5 : clamp(Math.abs(here - cabFloor) * .18, 1, 2.8) };
+    called = { from: cabFloor, t: 0, d: cabFloor === here ? .25 : clamp(Math.abs(here - cabFloor) * .04, .4, .9) };
   }
   function unlock() {
     if (script || view !== 'hall') return;
@@ -271,7 +271,7 @@ export default function createLift(game) {
       if (this.ownsPlayer) game.player.speed = 0;
 
       // eshiklar
-      if (k !== want) { k = clamp(k + (want ? dt : -dt) / .95, 0, 1); L.doors.set(smooth(k)); }
+      if (k !== want) { k = clamp(k + (want ? dt : -dt) / .4, 0, 1); L.doors.set(smooth(k)); }
       // koridordan chaqirish
       if (called) {
         called.t += dt;
@@ -281,7 +281,7 @@ export default function createLift(game) {
       }
       // safar
       if (pending !== null && !ride && !script && k === 0 && view !== 'hall') {
-        ride = { from: cabFloor, to: pending, t: 0, d: clamp(1.7 + Math.abs(pending - cabFloor) * .2, 2.2, 5.6) }; pending = null;
+        ride = { from: cabFloor, to: pending, t: 0, d: clamp(.8 + Math.abs(pending - cabFloor) * .05, .9, 1.6) }; pending = null;
       }
       if (ride) {
         const r = ride; r.t += dt;
@@ -325,7 +325,7 @@ export default function createLift(game) {
       this.camera.box.maxZ = view === 'hall' && k > .6 ? 1.7 : -.2;
 
       // o'z eshigimiz
-      if (leafWant !== leafK) { leafK = clamp(leafK + (leafWant ? dt : -dt) / .9, 0, 1); L.corridor.open(smooth(leafK)); }
+      if (leafWant !== leafK) { leafK = clamp(leafK + (leafWant ? dt : -dt) / .4, 0, 1); L.corridor.open(smooth(leafK)); }
       L.corridor.update(dt);
 
       // avtomatik harakatlar
@@ -337,13 +337,13 @@ export default function createLift(game) {
           if (s.phase >= 1) {
             s.t += dt;
             if (s.phase === 1) game.player.yaw += wrap(PI / 2 - game.player.yaw) * Math.min(1, dt * 9);
-            if (s.phase === 1 && s.t > .35) { s.phase = 2; L.corridor.unlock(true); game.sound.play('pickup'); }
-            if (s.phase === 2 && s.t > .8) { s.phase = 3; leafWant = 1; game.sound.play('door'); }
-            if (s.phase === 3 && s.t > 1.8) { s.phase = 4; s.path = [[1.75, DOORS[0].z]]; }
+            if (s.phase === 1 && s.t > .15) { s.phase = 2; L.corridor.unlock(true); game.sound.play('pickup'); }
+            if (s.phase === 2 && s.t > .35) { s.phase = 3; leafWant = 1; game.sound.play('door'); }
+            if (s.phase === 3 && s.t > .8) { s.phase = 4; s.path = [[1.75, DOORS[0].z]]; }
             if (s.phase === 4 && follow(game, s.path, dt, step)) { s.phase = 5; game.go('room'); }
           }
         } else if (follow(game, s.path, dt, step)) {
-          if (s.type === 'board') { game.player.yaw += wrap(PI - game.player.yaw) * Math.min(1, dt * 9); if (Math.abs(wrap(PI - game.player.yaw)) < .06) { game.player.yaw = PI; script = null; closeIn = 1.1; } }
+          if (s.type === 'board') { game.player.yaw += wrap(PI - game.player.yaw) * Math.min(1, dt * 9); if (Math.abs(wrap(PI - game.player.yaw)) < .06) { game.player.yaw = PI; script = null; closeIn = .35; } }
           else if (s.type === 'out') { script = null; this.ownsPlayer = false; game.rig.yaw = PI; game.rig.snap = false; idle = 0; }
           else if (s.type === 'lobby') { s.type = 'wait'; game.go('lobby'); }
         }

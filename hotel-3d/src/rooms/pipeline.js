@@ -5,6 +5,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { Pass } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 
 const VERT = `varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }`;
 export function makePipeline(renderer, { msaa = 4, ext = null, int, camera, showInt = () => true, view = () => null }) {
@@ -44,10 +45,12 @@ void main(){ vec3 c = texture2D(tDiffuse, v).rgb;
   gl_FragColor = sRGBTransferOETF(vec4(o, 1.0)); }`,
   }));
   comp.addPass(out);
+  // MSAA yo'q qurilmalarda (telefon) qirralardagi tishlarni yumshatadi
+  const fxaa = msaa ? null : new ShaderPass(FXAAShader); if (fxaa) comp.addPass(fxaa);
   return {
     comp,
     direct: false, // true bo'lsa effektlarsiz to'g'ridan-to'g'ri ekranga chiziladi (zaxira rejim)
-    setSize(w, h, ratio) { comp.setPixelRatio(ratio); comp.setSize(w, h); grade.uniforms.uA.value = w / h; },
+    setSize(w, h, ratio) { comp.setPixelRatio(ratio); comp.setSize(w, h); grade.uniforms.uA.value = w / h; fxaa?.uniforms.resolution.value.set(1 / (w * ratio), 1 / (h * ratio)); },
     /** inside: 0 = shahar, 1 = xona ichida; room: ochiq turgan xona (yoki null) */
     update(t, inside, room) {
       grade.uniforms.uT.value = t % 1; grade.uniforms.uIn.value = inside;
