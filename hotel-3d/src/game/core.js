@@ -20,7 +20,7 @@ export const OBJECTIVES = {
 };
 const AREAS = {
   street: () => import('./street.js'), drive: () => import('./car.js'), lobby: () => import('./reception.js'),
-  lift: () => import('./lift.js'), room: () => import('./rooms.js'), mall: () => import('./mall.js'),
+  lift: () => import('./lift.js'), room: () => import('./rooms.js'), mall: () => import('./mall.js'), mosque: () => import('./mosque.js'),
 };
 const realCharacter = import.meta.glob('./character.js'); // boshqa fayl yo'q bo'lsa ham yig'iladi
 /** role: 'player' | 'receptionist' | 'guest' */
@@ -130,7 +130,7 @@ export function createGame(host) {
   function toggleView() { setState({ firstPerson: !state.firstPerson }); rig.pitch = clamp(rig.pitch, -.45, 1.1); rig.snap = true; }
   function toggleMute() { sound.unlock(); sound.muted = !state.muted; setState({ muted: sound.muted }); }
   // ---------- erkin harakatlar ----------
-  const canEmote = () => !!player.character && !!area && !area.ownsPlayer && !switching && !player.locked;
+  const canEmote = () => !!player.character && !!area && !area.ownsPlayer && !area.quiet && !switching && !player.locked;
   function emote(id) {
     const m = player.character?.emotes; if (!m || !canEmote()) return;
     const needsFeet = ['jump', 'kick', 'dance'].includes(id) || EMOTES.find((x) => x.id === id)?.legs;
@@ -176,7 +176,7 @@ export function createGame(host) {
     player.anim = null; player._name = ''; player.velocity.set(0, 0, 0); player.speed = 0;
     player.mount(area.scene); light(); player.sync();
     rig.yaw = params.yaw ?? player.yaw; rig.pitch = area.camera?.pitch ?? .2; rig.snap = true; idle = 9;
-    ui.walking(!area.ownsPlayer); ui.root.querySelector('.g-emote').hidden = !!area.ownsPlayer; input.clear(); host.resize(); hud();
+    ui.walking(!area.ownsPlayer); ui.root.querySelector('.g-emote').hidden = !!(area.ownsPlayer || area.quiet); input.clear(); host.resize(); hud();
   }
   /** boshqa rejimga o'tish. params.seamless - qorayishsiz (ko'cha <-> mashina); params.from avtomatik qo'yiladi */
   async function go(name, params = {}) {

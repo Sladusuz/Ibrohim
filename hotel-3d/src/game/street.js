@@ -4,6 +4,7 @@ import { streetHooks as cars } from './car.js';
 import { createStreetLife } from './street-life.js';
 import { createShop } from './shop.js';
 import { SHOPFRONTS, MALLGATE } from '../exterior/buildings.js';
+import { MOSQUEDOOR } from '../exterior/landmarks.js';
 
 export default function createStreet(game) {
   const P = game.player.position, life = createStreetLife(game), shop = createShop(game);
@@ -17,11 +18,12 @@ export default function createStreet(game) {
     /** sinov va diagnostika uchun */
     get shops() { return SHOPFRONTS; },
     get gate() { return MALLGATE.x === undefined ? null : MALLGATE; },
+    get mosque() { return MOSQUEDOOR.x === undefined ? null : MOSQUEDOOR; },
     camera: { dist: 4.2, pivot: 1.55, pitch: .16, ceiling: streetCeiling },
     /** params: {from, at?: {x,z,yaw}} */
     async enter({ from, at } = {}) {
       this.world = game.streetWorld();
-      const s = at || (from === 'lobby' ? DOORSTEP : from === 'mall' && MALLGATE.x !== undefined ? MALLGATE : SPAWN);
+      const s = at || (from === 'lobby' ? DOORSTEP : from === 'mall' && MALLGATE.x !== undefined ? MALLGATE : from === 'mosque' && MOSQUEDOOR.x !== undefined ? MOSQUEDOOR : SPAWN);
       game.player.place(s.x, streetGround(s.x, s.z), s.z, s.yaw);
       cars.enter(game); life.enter();
     },
@@ -41,6 +43,8 @@ export default function createStreet(game) {
     actions() {
       const s = nearShop();
       return [
+        ...(MOSQUEDOOR.x !== undefined ? [{ id: 'mosque', label: 'Masjidga kirish', x: MOSQUEDOOR.x, z: MOSQUEDOOR.z, radius: 4, run: () => game.go('mosque') },
+          { id: 'to-mosque', label: 'Masjidga borish', x: SPAWN.x, z: SPAWN.z, radius: 4, run: async () => { await game.ui.fade(true); game.player.place(MOSQUEDOOR.x, streetGround(MOSQUEDOOR.x, MOSQUEDOOR.z), MOSQUEDOOR.z, MOSQUEDOOR.yaw + Math.PI); game.ui.fade(false); } }] : []),
         ...(MALLGATE.x !== undefined ? [{ id: 'mall', label: "Tashkent City Mall'ga kirish", x: MALLGATE.x, z: MALLGATE.z, radius: 6, run: () => game.go('mall') }] : []),
         ...(s ? [{ id: 'shop', label: `${s.name}: xarid`, x: s.x, z: s.z, radius: 2.4, run: () => shop.open(s.name) }] : []),
         { id: 'enter', label: 'Mehmonxonaga kirish', x: 0, z: 46, radius: 2.2, run: () => { game.sound.play('door'); game.go('lobby'); } },

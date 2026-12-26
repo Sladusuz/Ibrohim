@@ -6,6 +6,8 @@ import { patch } from './shared.js';
 const PI = Math.PI;
 const inPoly = (p, x, z) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > z !== p[j][1] > z && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; };
 
+/** masjid eshigi oldidagi nuqta (o'yinda kirish uchun) */
+export const MOSQUEDOOR = {};
 export function buildLandmarks({ list, gate }) {
   const group = new THREE.Group(), mats = new Map(), bins = new Map();
   const mat = (color, rough = .7, metal = .1, emi = 0) => {
@@ -43,6 +45,7 @@ export function buildLandmarks({ list, gate }) {
       const brick = mat(0xc99a63, .9, 0), trim = mat(0xe8d5ae, .8, 0), tile = mat(0x119b9e, .25, .5), deep = mat(0x2a1a10, .9, 0), gold = mat(0xd9ab45, .3, .9);
       // peshtoq va ravoqli eshik
       const w = Math.min(9, f.l * .55), ph = h + 5, P = (s, d) => at(f, s, d);
+      { const [x, z] = P(0, 2.4); Object.assign(MOSQUEDOOR, { x, z, yaw: f.ry }); }
       for (const s of [-1, 1]) { const [x, z] = P(s * (w / 2 - .9), .7); box(brick, 1.8, ph, 1.4, x, ph / 2, z, f.ry); const [gx, gz] = P(s * (w / 2 + .1), .7); cyl(trim, .28, .34, ph + .6, gx, (ph + .6) / 2, gz, 12); dome(tile, .42, 1.3, gx, ph + .6, gz, 12); }
       { const [x, z] = P(0, .7); box(brick, w - 3.4, ph - 6.4, 1.4, x, ph - (ph - 6.4) / 2, z, f.ry); box(tile, w, .9, 1.55, x, ph - .7, z, f.ry); box(trim, w + .2, .25, 1.7, x, ph + .1, z, f.ry); }
       { const [x, z] = P(0, .12), a = new THREE.Shape(), r = (w - 3.4) / 2; a.moveTo(-r, 0); a.lineTo(-r, 3.9); a.quadraticCurveTo(-r, 5.6, 0, 6.5); a.quadraticCurveTo(r, 5.6, r, 3.9); a.lineTo(r, 0); put(deep, new THREE.ShapeGeometry(a), x, 0, z, f.ry); const [dx, dz] = P(0, .18); box(mat(0x6b3f22, .6, .2), 1.9, 3.2, .1, dx, 1.6, dz, f.ry); const [lx, lz] = P(0, .4); box(glow(0xffc46a, 2), .3, .45, .3, lx, 4.6, lz, f.ry); }
