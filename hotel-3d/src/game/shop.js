@@ -2,6 +2,14 @@
 import './shop.css';
 
 const G = {
+  'KIYIM': ['👗 Ko\'ylak|390000', '👔 Erkaklar ko\'ylagi|260000', '🧥 Kurtka|890000', '👖 Jinsi shim|320000', '🧣 Sharf|90000', '🧢 Kepka|75000'],
+  'POYABZAL': ['👟 Krossovka|690000', '👠 Tufli|540000', '👢 Etik|780000', '🥿 Mokasin|420000', '👜 Sumka|480000', '🧦 Paypoq (3 juft)|45000'],
+  'ZARGARLIK': ['💍 Uzuk|2400000', '📿 Marjon|1800000', '⌚ Soat|1500000', '💎 Sirg\'a|1200000', '🪙 Tanga|900000', '🎁 Sovg\'a qutisi|60000'],
+  'PARFYUMERIYA': ['🧴 Atir 50 ml|650000', '💄 Lab bo\'yog\'i|120000', '🧖 Krem|180000', '🌸 Atir suvi|420000', '🪞 Ko\'zgucha|40000', '🎁 To\'plam|990000'],
+  'ELEKTRONIKA': ['📱 Smartfon|2900000', '🎧 Quloqchin|390000', '🔌 Quvvatlagich|110000', '⌚ Aqlli soat|850000', '🔋 Powerbank|230000', '🖱️ Sichqoncha|140000'],
+  'SPORT': ['⚽ Futbol to\'pi|190000', '🏀 Basketbol to\'pi|230000', '🎾 Raketka|480000', '🧘 Gilamcha|130000', '🥤 Suv idishi|60000', '👕 Sport futbolka|170000'],
+  'FAST FOOD': ['🍔 Burger|35000', '🍟 Fri|18000', '🍕 Pitsa bo\'lagi|22000', '🌭 Hot-dog|20000', '🍣 Sushi to\'plami|85000', '🥤 Ichimlik|12000'],
+  'KINO': ['🎟️ Chipta (2D)|50000', '🎟️ Chipta (IMAX)|90000', '🍿 Popkorn|35000', '🥤 Kola|15000', '👓 3D ko\'zoynak|10000', '👨‍👩‍👧 Oilaviy chipta|150000'],
   'NONVOYXONA': ['🫓 Obi non|4000', '🥖 Baget|7000', '🥐 Kruassan|12000', '🍞 Buxanka|6000', '🥯 Patir non|9000', '🧁 Keks|10000'],
   'NON VA SUT': ['🥛 Sut 1 l|13000', '🫓 Non|4000', '🧀 Pishloq 300 g|32000', '🥣 Qatiq|9000', '🧈 Sariyog\'|24000', '🍦 Muzqaymoq|8000'],
   'DORIXONA': ['💊 Vitamin C|28000', '🩹 Plastir|6000', '🧴 Antiseptik|15000', '😷 Niqob (10 ta)|12000', '🌡️ Termometr|45000', '🌿 Damlama o\'t|18000'],

@@ -150,7 +150,7 @@ export async function buildCity({ noise, waterN, renderer }) {
       houses.push({ b, pts, floors, style, front: k === 'com' || s % 3 === 0, d });
       continue;
     }
-    if (k === 'mall' && !y0 && d < 520) { malls.push({ pts, h, gate: !mallGate && area > 8000 }); mallGate ||= area > 8000; fx.prism(pts, h - .1, h, o(13, [.25, .26, .3])); skylights(pts, h); parapet(pts, h, [.42, .39, .34], .9); continue; }
+    if (k === 'mall' && !y0 && d < 520) { malls.push({ pts, h, gate: b.n === 'Tashkent City Mall' || (!mallGate && !data.buildings.some((q) => q.n === 'Tashkent City Mall') && area > 8000) }); mallGate ||= area > 8000; fx.prism(pts, h - .1, h, o(13, [.25, .26, .3])); skylights(pts, h); parapet(pts, h, [.42, .39, .34], .9); continue; }
     switch (k) {
       case 'mall': solid(pts, b.holes, y0, h, o(9, [.05, .07, .11], { cell: [1.6, 3.6], win: [.95, .9], glow: [.2, .36, .9] })); if (area > 700) skylights(pts, h); roofKit(pts, h, 3); parapet(pts, h, [.3, .31, .36], .8); break;
       case 'nestone': {

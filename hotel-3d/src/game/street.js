@@ -3,7 +3,7 @@ import { ENTRANCE, SPAWN, DOORSTEP, streetGround, streetCeiling } from './world.
 import { streetHooks as cars } from './car.js';
 import { createStreetLife } from './street-life.js';
 import { createShop } from './shop.js';
-import { SHOPFRONTS } from '../exterior/buildings.js';
+import { SHOPFRONTS, MALLGATE } from '../exterior/buildings.js';
 
 export default function createStreet(game) {
   const P = game.player.position, life = createStreetLife(game), shop = createShop(game);
@@ -16,11 +16,12 @@ export default function createStreet(game) {
     speed: { walk: 2.1, run: 5.2 },
     /** sinov va diagnostika uchun */
     get shops() { return SHOPFRONTS; },
+    get gate() { return MALLGATE.x === undefined ? null : MALLGATE; },
     camera: { dist: 4.2, pivot: 1.55, pitch: .16, ceiling: streetCeiling },
     /** params: {from, at?: {x,z,yaw}} */
     async enter({ from, at } = {}) {
       this.world = game.streetWorld();
-      const s = at || (from === 'lobby' ? DOORSTEP : SPAWN);
+      const s = at || (from === 'lobby' ? DOORSTEP : from === 'mall' && MALLGATE.x !== undefined ? MALLGATE : SPAWN);
       game.player.place(s.x, streetGround(s.x, s.z), s.z, s.yaw);
       cars.enter(game); life.enter();
     },
@@ -40,6 +41,7 @@ export default function createStreet(game) {
     actions() {
       const s = nearShop();
       return [
+        ...(MALLGATE.x !== undefined ? [{ id: 'mall', label: "Tashkent City Mall'ga kirish", x: MALLGATE.x, z: MALLGATE.z, radius: 6, run: () => game.go('mall') }] : []),
         ...(s ? [{ id: 'shop', label: `${s.name}: xarid`, x: s.x, z: s.z, radius: 2.4, run: () => shop.open(s.name) }] : []),
         { id: 'enter', label: 'Mehmonxonaga kirish', x: 0, z: 46, radius: 2.2, run: () => { game.sound.play('door'); game.go('lobby'); } },
         ...life.actions(), ...cars.actions(game),

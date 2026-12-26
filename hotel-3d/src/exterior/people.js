@@ -33,7 +33,8 @@ function walkSpeed(g, clip) {
   return THREE.MathUtils.clamp((b - a) * 2 / clip.duration, .7, 1.6);
 }
 
-export function buildPeople({ L, benches = [] }) {
+/** bare: tayyor odamlarsiz (mall kabi ichki sahnalar uchun; person/walkers bilan to'ldiriladi) */
+export function buildPeople({ L, benches = [], bare = false }) {
   const R = rng(101), group = new THREE.Group(), list = [], kits = new Map(), mats = new Map();
   const mat = (m, tint) => { const k = `${m.uuid}|${tint}`; if (!mats.has(k)) { const c = m.clone(); c.roughness = Math.max(.7, c.roughness ?? .8); c.metalness = 0; c.color.multiplyScalar(tint); if (c.transparent) { c.transparent = false; c.alphaTest = .5; c.depthWrite = true; } if (c.map) c.map.anisotropy = 4; mats.set(k, patch(c, { key: 'ppl' + (c.alphaTest ? 'a' : ''), emiK: .95, envK: .8, mipBoost: c.alphaTest > 0 })); } return mats.get(k); };
   const kit = (id) => {
@@ -55,6 +56,14 @@ export function buildPeople({ L, benches = [] }) {
   };
   const face = (x, z, tx, tz) => Math.atan2(tx - x, tz - z);
   const G = .3; // kirish maydonchasi balandligi
+  // ---------- yuruvchilar ----------
+  const WALKERS = ['man-suit', 'girl', 'man-casual', 'girl', 'man-walk', 'girl']; // yarmi ayollar
+  let wk = 0;
+  const walkers = (pts, n, { closed = false, y = 0, off = .55 } = {}) => {
+    if (pts.length < 2) return; const tr = new Track(pts, closed);
+    for (let i = 0; i < n; i++) { const id = WALKERS[wk++ % WALKERS.length]; const dir = i % 2 ? -1 : 1; person(id, { clip: 'walk', y, tr, dir, u: (i + R() * .6) / n * tr.length, off: off * dir * (.6 + R() * .7), pace: .88 + R() * .2 }); }
+  };
+  if (!bare) {
   // ---------- kirish ----------
   person('doorman', { x: -2.75, y: G, z: 45.6, ry: .15, tint: .5, s: 1.02 });
   person('doorman', { x: 2.75, y: G, z: 45.6, ry: -.15, tint: .5, s: 1.0 });
@@ -71,13 +80,6 @@ export function buildPeople({ L, benches = [] }) {
   person('man-casual', { x: -7.0, y: .3, z: 38.45, ry: 0, clip: 'sit' });
   person('girl', { x: 7.9, y: .3, z: 38.45, ry: 0, clip: 'sit' });
   person('man-case', { x: 4.6, y: .31, z: 40.2, ry: -2.2 });
-  // ---------- yuruvchilar ----------
-  const WALKERS = ['man-suit', 'girl', 'man-casual', 'girl', 'man-walk', 'girl']; // yarmi ayollar
-  let wk = 0;
-  const walkers = (pts, n, { closed = false, y = 0, off = .55 } = {}) => {
-    if (pts.length < 2) return; const tr = new Track(pts, closed);
-    for (let i = 0; i < n; i++) { const id = WALKERS[wk++ % WALKERS.length]; const dir = i % 2 ? -1 : 1; person(id, { clip: 'walk', y, tr, dir, u: (i + R() * .6) / n * tr.length, off: off * dir * (.6 + R() * .7), pace: .88 + R() * .2 }); }
-  };
   // mehmonxona oldidagi yo'lak va maydon
   walkers([[-46, 57], [-30, 49.5], [-14, 49.8], [-4, 55.5], [8, 49.8], [30, 49.5], [46, 57]], 11, { off: 1.3 });
   walkers([[-57, -32], [-57, 52]], 5, { off: .9 }); walkers([[57, 52], [57, -32], [-20, -36]], 7, { off: .9 });
@@ -90,6 +92,7 @@ export function buildPeople({ L, benches = [] }) {
   // turgan juftliklar (bog' va do'konlar oldida)
   for (const [x, z] of [[-38, 52], [42, 53], [-66, 30], [-84, 66], [20, -38], [-90, -40], [70, 76], [-20, 77]]) { if (L.inWater(x, z) || L.roadNear(x, z).d < .5 || L.inBuilding(x, z)) continue; person('woman-stand', { x, z, ry: face(x, z, x + .9, z + .4) }); person('man-suit', { x: x + .9, z: z + .4, ry: face(x + .9, z + .4, x, z), clip: 'talk' }); }
 
+  }
   // ---------- soya ----------
   const shadows = new THREE.InstancedMesh(flatQuad(), shadowMaterial(shadowTexture(), .75), MAX); shadows.frustumCulled = false; shadows.count = 0; group.add(shadows);
   const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(), M = new THREE.Matrix4(), o = [0, 0, 0, 0], shown = new Set(), cand = [];
@@ -175,9 +178,9 @@ export function buildPeople({ L, benches = [] }) {
       if (d || p.d < 45 || p.acc > .066) { p.mixer.update(p.acc); p.acc = 0; }
       if (tilt > .01) sprawl(p, tilt);
       const sit = p.clip === 'sit' && !d, back = sit ? .25 : -tilt * .85;
-      M.makeRotationY(p.ry).scale(sph.center.set(.75, 1, sit ? 1.05 : .7 + tilt * 1.2)).setPosition(p.x + Math.sin(p.ry) * back, (p.y > .2 && p.y < .4 ? p.y : 0) + .022, p.z + Math.cos(p.ry) * back); shadows.setMatrixAt(n++, M);
+      M.makeRotationY(p.ry).scale(sph.center.set(.75, 1, sit ? 1.05 : .7 + tilt * 1.2)).setPosition(p.x + Math.sin(p.ry) * back, (p.y > .2 ? p.y : 0) + .022, p.z + Math.cos(p.ry) * back); shadows.setMatrixAt(n++, M);
     }
     shadows.count = n; shadows.instanceMatrix.needsUpdate = true;
   }
-  return { group, update, list, knock };
+  return { group, update, list, knock, person, walkers };
 }

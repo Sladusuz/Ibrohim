@@ -79,6 +79,8 @@ const SHOPS = ['NONVOYXONA', 'DORIXONA', 'QAHVAXONA', 'KITOBLAR', 'GULLAR', 'MAR
 const GF = 4.2, FH = 3.15;
 /** peshlavhalar oldidagi nuqtalar: o'yinda do'konga kirish uchun */
 export const SHOPFRONTS = [];
+/** Tashkent City Mall kirishi: nuqta va tashqariga qaragan yo'nalish */
+export const MALLGATE = {};
 const front_ = (F, s, name) => { const [x, , z] = F.P(s, 0, 1.5); SHOPFRONTS.push({ x, z, name }); };
 
 function signAtlas() {
@@ -179,6 +181,7 @@ function mallSide(mx, gm, F, w, H, R, lamps, violet, hasGate) {
       front_(F, c, SHOPS[k]);
       mx.quad([F.P(c - 1.6, G - .78, .065), F.P(c + 1.6, G - .78, .065), F.P(c + 1.6, G - .12, .065), F.P(c - 1.6, G - .12, .065)], F.N, [[u0 + .01, v0 + .003], [u0 + .49, v0 + .003], [u0 + .49, v0 + .122], [u0 + .01, v0 + .122]], [1, 1, 1], SIGN);
       if (i === gate) { // kirish soyaboni
+        const [gx, , gz] = F.P(c, 0, 4.4); Object.assign(MALLGATE, { x: gx, z: gz, yaw: Math.atan2(F.N[0], F.N[2]) });
         F.box(s0 - 1.5, s1 + 1.5, G - 1.05, G - .75, 0, 3.6, [.08, .075, .07], METAL); F.flat(s0 - 1.2, s1 + 1.2, G - 1.06, .4, 3.2, -1, [.5, .36, .2], PLASTER, [.6, .42, .22]);
         for (let a = s0 - .8; a < s1 + 1; a += 1.4) for (const d of [1.1, 2.6]) F.flat(a, a + .18, G - 1.065, d, d + .18, -1, [2.2, 1.6, .9], LIGHT);
         for (const a of [s0 - 1.3, s1 + 1.18]) F.box(a, a + .12, 0, G - 1.05, 3.3, 3.42, [.55, .42, .22], METAL);
