@@ -2,6 +2,9 @@
 .car-hud{display:contents}
 .car-hud button{pointer-events:auto;touch-action:none!important;-webkit-tap-highlight-color:transparent;background:var(--glass);border:2px solid var(--line);backdrop-filter:blur(10px);font-weight:700;color:var(--ink)}
 .car-hud button.on{background:var(--gold);border-color:#fff1da;color:#2a1a08}
+.car-drift{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:calc(152px + env(safe-area-inset-bottom));pointer-events:auto;touch-action:none}
+.car-drift button{width:100px;height:58px;border-radius:18px;font-size:15px;letter-spacing:.06em;color:var(--gold)}
+.car-drift button.on{color:#2a1a08}
 .car-steer,.car-pedals,.car-side{position:absolute;display:flex;gap:10px;touch-action:none;pointer-events:auto}
 .car-steer{left:max(12px,env(safe-area-inset-left));bottom:calc(20px + env(safe-area-inset-bottom))}
 .car-steer button{width:78px;height:86px;border-radius:22px;font-size:26px}
@@ -14,7 +17,7 @@
 .car-speed b{font:700 28px/1.05 "Instrument Sans Variable",sans-serif;font-variant-numeric:tabular-nums}
 .car-speed span{font-size:10.5px;color:var(--dim)}.car-speed i{font-style:normal;font-weight:700;color:var(--gold);font-size:14px}
 .car-hud.wait button{visibility:hidden}
-.g-talking .car-steer,.g-talking .car-pedals,.g-talking .car-side{display:none}
+.g-talking .car-steer,.g-talking .car-pedals,.g-talking .car-side,.g-talking .car-drift{display:none}
 body[data-area=drive] #game-hud .g-stick,body[data-area=drive] #game-hud .g-act{display:none}
 body[data-area=drive] #game-hud .g-pad{bottom:auto;top:calc(204px + env(safe-area-inset-top))}
 /* tik holatda xabar tezlik o'lchagich va "tushish" tugmasini yopmasin */
@@ -23,6 +26,7 @@ body[data-area=drive] #game-hud .g-pad{bottom:auto;top:calc(204px + env(safe-are
   .car-speed{top:calc(64px + env(safe-area-inset-top))}
   .car-steer button{width:74px;height:74px}.car-gas{height:104px}.car-brake{height:78px}
   .car-side{bottom:calc(104px + env(safe-area-inset-bottom))}
+  .car-drift{bottom:calc(136px + env(safe-area-inset-bottom))}.car-drift button{height:50px}
   body[data-area=drive] #game-hud .g-pad{top:calc(146px + env(safe-area-inset-top))}
 }
 /* kamroq tugma: signal va chiroq tugmalari olib tashlandi (chiroqlar o'zi yoniq) */
@@ -38,5 +42,6 @@ body[data-area=drive] #game-hud .g-pad{bottom:auto;top:calc(204px + env(safe-are
   .car-speed{top:calc(8px + env(safe-area-inset-top))}
   .car-steer button{width:70px;height:70px}
   .car-gas{height:88px}.car-brake{height:68px}
+  .car-drift{bottom:calc(118px + env(safe-area-inset-bottom))}.car-drift button{height:44px}
   body[data-area=drive] #game-hud .g-pad{top:calc(86px + env(safe-area-inset-top))}
 }

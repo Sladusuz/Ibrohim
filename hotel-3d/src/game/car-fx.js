@@ -22,6 +22,36 @@ export function createCarFx(scene) {
   const tex = puff();
   const smoke = Array.from({ length: 10 }, (_, i) => { const m = new THREE.SpriteMaterial({ map: tex, color: 0x6c6c70, transparent: true, opacity: 0, depthWrite: false }); const s = new THREE.Sprite(m); s.visible = false; scene.add(s); return { s, t: i / 10 }; });
 
+  // shina tutuni va asfaltdagi iz
+  const TN = 36, SN = 420;
+  const tyreSmoke = Array.from({ length: TN }, () => { const m = new THREE.SpriteMaterial({ map: tex, color: 0xd9dade, transparent: true, opacity: 0, depthWrite: false }); const s = new THREE.Sprite(m); s.visible = false; scene.add(s); return { s, t: 1 }; });
+  const skidGeo = new THREE.BufferGeometry(), skidPos = new Float32Array(SN * 18);
+  skidGeo.setAttribute('position', new THREE.BufferAttribute(skidPos, 3));
+  const skidMat = new THREE.MeshBasicMaterial({ color: 0x0b0b0c, transparent: true, opacity: .5, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 });
+  const skids = new THREE.Mesh(skidGeo, skidMat); skids.frustumCulled = false; scene.add(skids);
+  let skidAt = 0, last = [null, null], puffAt = 0, puffIn = 0;
+  function mark(a, b, y) {
+    const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); if (d < .05) return false;
+    if (d > 4) return true;
+    const nx = -dz / d * .11, nz = dx / d * .11, i = (skidAt++ % SN) * 18;
+    skidPos.set([a.x + nx, y, a.z + nz, a.x - nx, y, a.z - nz, b.x + nx, y, b.z + nz, b.x + nx, y, b.z + nz, a.x - nx, y, a.z - nz, b.x - nx, y, b.z - nz], i);
+    skidGeo.attributes.position.needsUpdate = true; return true;
+  }
+  function tyre(dt, on, wheels, y) {
+    if (!on) last = [null, null];
+    else {
+      wheels.forEach((w, k) => { if (!last[k]) last[k] = { x: w.x, z: w.z }; else if (mark(last[k], w, y + .025)) last[k] = { x: w.x, z: w.z }; });
+      puffIn -= dt;
+      if (puffIn <= 0) { puffIn = .04; for (const w of wheels) { const q = tyreSmoke[puffAt++ % TN]; q.t = 0; q.from = { x: w.x + (Math.random() - .5) * .25, y: y + .22, z: w.z + (Math.random() - .5) * .25 }; q.spin = Math.random() * 6; } }
+    }
+    for (const q of tyreSmoke) {
+      if (q.t >= 1) { q.s.visible = false; continue; }
+      q.t += dt * 1.25;
+      q.s.visible = true; q.s.position.set(q.from.x + Math.sin(q.spin) * q.t * .5, q.from.y + q.t * .8, q.from.z + Math.cos(q.spin) * q.t * .5);
+      q.s.scale.setScalar(.45 + q.t * 1.9); q.s.material.opacity = Math.max(0, 1 - q.t) * .42;
+    }
+  }
+
   function emit(set, n, x, y, z, nx, nz, speed, color, life) {
     for (let k = 0; k < n; k++) {
       const i = set.next++ % N, v = 1 + Math.random() * speed * .45;
@@ -44,6 +74,7 @@ export function createCarFx(scene) {
   }
 
   return {
+    tyre,
     /** (x, y, z) - zarba nuqtasi, (nx, nz) - to'siqdan mashinaga yo'nalish */
     crash(x, y, z, nx, nz, speed) {
       emit(sparks, Math.min(30, 6 + speed * 2), x, y, z, -nx, -nz, speed, [1, .66, .25], .55);
@@ -64,6 +95,8 @@ export function createCarFx(scene) {
     dispose() {
       for (const set of [sparks, bits]) { set.points.removeFromParent(); set.geo.dispose(); set.mat.dispose(); }
       for (const { s } of smoke) { s.removeFromParent(); s.material.dispose(); }
+      for (const { s } of tyreSmoke) { s.removeFromParent(); s.material.dispose(); }
+      skids.removeFromParent(); skidGeo.dispose(); skidMat.dispose();
       tex.dispose();
     },
   };

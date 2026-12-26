@@ -3,7 +3,7 @@ import './car.css';
 
 export function createCarHud(game, { onLights, onView, onRepair }) {
   const { el, root } = game.ui;
-  const state = { left: false, right: false, gas: false, brake: false, horn: false };
+  const state = { left: false, right: false, gas: false, brake: false, horn: false, drift: false };
   const wrap = el('div', 'car-hud');
   const speed = el('div', 'car-speed', wrap), num = el('b', '', speed, '0'); el('span', '', speed, 'km/soat'); const gear = el('i', '', speed, 'P');
   const holds = [];
@@ -27,6 +27,7 @@ export function createCarHud(game, { onLights, onView, onRepair }) {
   const pedals = el('div', 'car-pedals', wrap);
   single(button('car-brake', pedals, 'Tormoz', 'Tormoz va orqaga yurish'), 'brake');
   single(button('car-gas', pedals, 'Gaz', 'Gaz'), 'gas');
+  single(button('', el('div', 'car-drift', wrap), 'DRIFT', 'Drift: rulni burib bosib turing'), 'drift');
   const side = el('div', 'car-side', wrap);
   single(button('', side, 'Signal', 'Signal'), 'horn');
   const light = button('', side, 'Chiroq', 'Faralar');
