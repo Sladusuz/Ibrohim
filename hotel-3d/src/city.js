@@ -153,7 +153,7 @@ export async function buildCity({ noise, waterN, renderer }) {
       houses.push({ b, pts, floors, style, front: k === 'com' || s % 3 === 0, d });
       continue;
     }
-    if (['Orifjonboy Masjidi', 'Tashkent Planetarium', 'Hilton Tashkent City', 'Оперный театр', 'Tashkent City Mall'].includes(b.n)) marks.push({ name: b.n, pts, h, c: b.c });
+    if (['Orifjonboy Masjidi', 'Tashkent Planetarium', 'Hilton Tashkent City', 'Оперный театр', 'Tashkent City Mall', 'Congress Hall'].includes(b.n)) marks.push({ name: b.n, pts, h, c: b.c });
     if (k === 'mall' && !y0 && d < 520) { malls.push({ pts, h, gate: b.n === 'Tashkent City Mall' || (!mallGate && !data.buildings.some((q) => q.n === 'Tashkent City Mall') && area > 8000) }); mallGate ||= area > 8000; fx.prism(pts, h - .1, h, o(13, [.25, .26, .3])); skylights(pts, h); parapet(pts, h, [.42, .39, .34], .9); continue; }
     switch (k) {
       case 'mall': solid(pts, b.holes, y0, h, o(9, [.05, .07, .11], { cell: [1.6, 3.6], win: [.95, .9], glow: [.2, .36, .9] })); if (area > 700) skylights(pts, h); roofKit(pts, h, 3); parapet(pts, h, [.3, .31, .36], .8); break;
@@ -166,7 +166,7 @@ export async function buildCity({ noise, waterN, renderer }) {
       case 'nestbase': solid(pts, b.holes, y0, h, o(y0 ? 9 : 6, [.1, .1, .12], { lit: .5, cell: [3.4, 4], win: [.93, .9] })); break;
       case 'res115': solid(pts, b.holes, y0, h, o(2, [.46, .48, .55], { lit: .24, cell: [3.0, 3.4], win: [.8, .78], glow: [1, .7, .4] })); parapet(pts, h, [.5, .52, .6], 2); roofKit(pts, h, 7); glow.ledge(pts, h + 1.6, .25, .35, [.8, .85, 1.1], true); break;
       case 'office119': solid(pts, b.holes, y0, h, o(9, [.06, .09, .14], { cell: [1.6, 3.6], win: [.95, .9], glow: [.22, .46, 1.0] })); parapet(pts, h, [.3, .34, .44], 2.5); roofKit(pts, h, 6); glow.ledge(pts, h + 2.2, .3, .35, [.45, .65, 1.2], true); break;
-      case 'hilton': solid(pts, b.holes, y0, h, o(11, [.4, .42, .47], { lit: .26, cell: [3.3, 3.55], glow: [.9, .66, .42] })); parapet(pts, h, [.44, .46, .52], 3); roofKit(pts, h, 8); glow.ledge(pts, h + 2.6, .25, .35, [1.0, .9, .7], true); break;
+      case 'hilton': solid(pts, b.holes, y0, h, o(9, [.05, .12, .24], { lit: .24, cell: [1.7, 3.5], win: [.95, .88], glow: [.55, .72, 1.0] })); parapet(pts, h, [.5, .55, .66], 3); roofKit(pts, h, 8); glow.ledge(pts, h + 2.6, .25, .35, [1.0, .9, .7], true); break;
       case 'bomi': case 'sqb': case 'asaka': case 'aloqa': {
         const st = { bomi: [9, [.07, .08, .1], [.95, .62, .3]], sqb: [9, [.05, .09, .09], [.18, .72, .55]], asaka: [8, [.34, .36, .42], [.3, .5, .9]], aloqa: [7, [.4, .4, .43], [.35, .45, .8]] }[k];
         solid(pts, b.holes, y0, h, o(st[0], st[1], { lit: .2, cell: st[0] === 9 ? [1.6, 3.6] : st[0] === 8 ? [1.8, 3.4] : [1.5, 3.5], win: [.9, .8], glow: st[2] }));

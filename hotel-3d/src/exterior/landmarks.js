@@ -63,11 +63,31 @@ export function buildLandmarks({ list, gate }) {
       for (let i = 0; i < 8; i++) put(mat(0x55678c, .4, .8), new THREE.TorusGeometry(r, .07, 5, 40, PI).scale(1, .92, 1), cx, h + 1.2, cz, i / 8 * PI);
       const [x, z] = at(f, 0, .25); sign('PLANETARIY', Math.min(11, f.l * .8), 1.3, x, h - 1.2, z, f.ry, '#bfe0ff', '#101a33');
     } else if (name === 'Hilton Tashkent City') {
-      const band = mat(0xe6e2d8, .4, .4), dark = mat(0x222c3d, .15, .8);
-      for (let y = 12; y < h; y += 10.65) for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); box(band, .18, .45, l + .3, (a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2, Math.atan2(b[0] - a[0], b[1] - a[1])); }
-      for (let s = -f.l / 2 + 2; s < f.l / 2 - 1; s += 4.2) { const [x, z] = at(f, s, .2); box(band, .22, h - 9, .4, x, 9 + (h - 9) / 2, z, f.ry); }
-      { const [x, z] = at(f, 0, 2.4); box(dark, f.l * .7, .5, 4.6, x, 6.2, z, f.ry); for (let s = -f.l * .3; s <= f.l * .3; s += f.l * .2) { const [px, pz] = at(f, s, 4.3); cyl(band, .2, .2, 6, px, 3, pz, 12); const [gx, gz] = at(f, s, 2.4); box(glow(0xffd9a0, 2), .5, .06, .5, gx, 5.92, gz, f.ry); } }
-      { const [x, z] = at(f, 0, .5); sign('HILTON TASHKENT CITY', Math.min(26, f.l * .85), 2.4, x, h + 1.4, z, f.ry, '#ffffff', '#10151f'); const [sx, sz] = at(f, 0, 4.75); sign('HILTON', 6, 1.1, sx, 6.2, sz, f.ry); }
+      // ko'k shisha minora: oq qirralar, old tomonda ikkita S shaklidagi chok va tepada yozuv
+      const white = mat(0xe9edf2, .3, .6);
+      for (const [px, pz] of pts) box(white, .35, h, .35, px, h / 2, pz);
+      for (const [s0, amp] of [[-f.l * .12, f.l * .14], [f.l * .22, -f.l * .1]]) {
+        const curve = []; for (let i = 0; i <= 24; i++) { const k = i / 24, [x, z] = at(f, s0 + Math.sin((k - .5) * PI * 1.5) * amp, .35); curve.push(new THREE.Vector3(x, 8 + k * (h - 8), z)); }
+        put(white, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(curve), 48, .32, 6), 0, 0, 0);
+      }
+      { const [x, z] = at(f, 0, .6); sign('Hilton', 13, 3.4, x, h + 1.2, z, f.ry, '#ffffff', '#122240'); }
+    } else if (name === 'Congress Hall') {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 256; const q = cv.getContext('2d'); q.strokeStyle = '#fff'; q.lineWidth = 13;
+      for (let y = 0; y <= 256; y += 64) for (let x = (y / 64 % 2) * 32; x <= 288; x += 64) { q.beginPath(); for (let i = 0; i <= 6; i++) { const a = i * PI / 3 + PI / 6, r = 37; q[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * r, y + Math.sin(a) * r); } q.stroke(); q.beginPath(); q.moveTo(x - 16, y); q.lineTo(x + 16, y); q.stroke(); }
+      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+      const lace = new THREE.MeshStandardMaterial({ map: t, color: 0xf2efe8, roughness: .5, metalness: .2, alphaTest: .35, side: THREE.DoubleSide, emissive: 0xfff0d8, emissiveMap: t, emissiveIntensity: .35 }); patch(lace, { key: 'lace' });
+      const turn = pts.reduce((a, p, i) => { const n = pts[(i + 1) % pts.length]; return a + p[0] * n[1] - n[0] * p[1]; }, 0) > 0 ? 1 : -1;
+      const pos = [], uv = [], idx = []; let run = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], b = pts[(i + 1) % pts.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < .5) continue;
+        const nx = turn * (b[1] - a[1]) / l, nz = -turn * (b[0] - a[0]) / l, n = Math.ceil(l / 3);
+        for (let j = 0; j <= n; j++) {
+          const k = j / n, sd = run + l * k, x = a[0] + (b[0] - a[0]) * k + nx * 1.1, z = a[1] + (b[1] - a[1]) * k + nz * 1.1, y0 = 5.2 + 1.7 * Math.sin(sd / 15), y1 = h + 1.6 + 1.9 * Math.sin(sd / 21 + 1.3);
+          const at0 = pos.length / 3; pos.push(x, y0, z, x, y1, z); uv.push(sd / 5, y0 / 5, sd / 5, y1 / 5); if (j) idx.push(at0 - 2, at0, at0 - 1, at0 - 1, at0, at0 + 1);
+        }
+        run += l;
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); group.add(new THREE.Mesh(g, lace));
     } else if (name === 'Оперный театр') {
       const stone = mat(0xe4d3b0, .8, 0), shade = mat(0xbfa57c, .85, 0), W = Math.min(26, f.l * .9), H = h - 2.5;
       { const [x, z] = at(f, 0, 1.7); box(shade, W + 1, .6, 3.8, x, .3, z, f.ry); box(stone, W + .6, 1.3, 3.6, x, H + .65, z, f.ry); }
@@ -82,6 +102,7 @@ export function buildLandmarks({ list, gate }) {
         for (let i = 0; i < 10; i++) put(rib, new THREE.TorusGeometry(15.05, .12, 5, 36, PI).scale(1, .52, 1), x, h + 1.4, z, i / 10 * PI);
         put(rib, new THREE.TorusGeometry(10.7, .12, 5, 48).rotateX(PI / 2), x, h + 1.4 + 15 * .52 * .7, z);
       }
+      for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 3) continue; for (const y of [6.4, 8.8, 11.2]) box(rib, .9, .45, l + .9, (a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2, Math.atan2(b[0] - a[0], b[1] - a[1])); }
       if (gate?.x !== undefined) {
         const nx = Math.sin(gate.yaw), nz = Math.cos(gate.yaw);
         sign('TASHKENT CITY MALL', 22, 2.6, gate.x - nx * 3.7, 7.6, gate.z - nz * 3.7, gate.yaw, '#ffffff', '#171224');
