@@ -85,7 +85,7 @@ export default function createDrive(game) {
   let car = null, cfg = null, hud = null, curb = null, world = null;
   let phase = 'drive', pt = 0, path = [], from = null, stepAt = 0;
   let steer = 0, throttle = 0, accel = 0, braking = false, hold = 0, horn = 0, bumped = 0, lightsOn = true;
-  let lastYaw = 0, lastPitch = 0, lastRy = 0, looked = 9, cockpit = false, keys = {};
+  let lastYaw = 0, lastPitch = 0, lastRy = 0, looked = 9, cockpit = false, keys = {}, gear = 0, rpm = .14, shift = 0, turning = 0, tick = 0, mapped = 0;
   const camPos = new THREE.Vector3(), camAt = new THREE.Vector3(), wantPos = new THREE.Vector3(), wantAt = new THREE.Vector3(), target = new THREE.Vector3(), prevAt = new THREE.Vector3();
   const player = game.player, P = player.position, probe = { x: 0, z: 0 };
   const ch = () => player.character;
@@ -96,6 +96,8 @@ export default function createDrive(game) {
   const free = (p) => { probe.x = p.x; probe.z = p.z; if (world.blocked(p.x, p.z)) return false; world.push(probe, .28); return Math.hypot(probe.x - p.x, probe.z - p.z) < .08; };
   const begin = (name) => { phase = name; pt = 0; };
   const toggleLights = () => { lightsOn = !lightsOn; car?.model.lights({ on: lightsOn }); hud.lights(lightsOn); game.sound.play('click'); };
+
+  const toggleView = () => { game.state.flags.carOut = !game.state.flags.carOut; game.save(); game.rig.snap = true; game.sound.play('click'); };
 
   /** eshik tomonga aylanib o'tish yo'li (mashina ichidan o'tmaydi) */
   function approach() {
@@ -114,7 +116,7 @@ export default function createDrive(game) {
   function startDriving() {
     begin('drive'); car.model.setDoor(0); car.model.lights({ on: lightsOn }); hud.lights(lightsOn); hud.active(true);
     game.rig.yaw = car.ry; game.rig.pitch = .22; game.rig.snap = true; lastYaw = car.ry; lastPitch = .22; lastRy = car.ry; looked = 9; cockpit = false;
-    if (!game.state.flags.carHint) { game.state.flags.carHint = true; game.save(); game.host.toast("Gaz - oldinga. Tormozni bosib tursangiz - orqaga. «3-shaxs» tugmasi: salon ko'rinishi"); }
+    if (!game.state.flags.carHint) { game.state.flags.carHint = true; game.save(); game.host.toast("Gaz - oldinga. Tormozni bosib tursangiz - orqaga. «Salon / Tashqi»: ko'rinish"); }
   }
 
   /** mashina yonidagi bo'sh joy: avval haydovchi eshigi, keyin o'ng eshik, orqa, old */
@@ -127,7 +129,7 @@ export default function createDrive(game) {
     if (phase !== 'drive' || Math.abs(car.v) > 1) return;
     car.v = 0; const spot = exitSpot();
     if (!spot) { game.host.toast("Bu yerda eshik ochilmaydi - biroz oldinga yoki orqaga yuring"); game.sound.play('error'); return; }
-    hud.active(false); game.sound.engine(null); car.model.lights({ on: false, brake: 0, reverse: false }); sync(car);
+    hud.active(false); game.sound.engine(null); game.sound.tyres(0); car.model.lights({ on: false, brake: 0, reverse: false }); sync(car);
     if (!spot.driver) { game.go('street', { at: { x: spot.x, z: spot.z, yaw: car.ry } }); return; }
     enterCinematic(); begin('openOut'); game.sound.play('click');
   }
@@ -234,7 +236,7 @@ export default function createDrive(game) {
     const c = car, s = hud.state, a = frozen ? { x: 0, y: 0 } : game.input.axis(), held = (k) => !frozen && game.input.held(k);
     const gas = frozen ? 0 : Math.max(s.gas ? 1 : 0, a.y > .15 ? a.y : 0), brake = !frozen && (s.brake || a.y < -.15), hand = held('Space');
     const turn = frozen ? 0 : clamp((s.right ? 1 : 0) - (s.left ? 1 : 0) || a.x, -1, 1);
-    for (const [code, fn] of [['KeyL', toggleLights], ['KeyC', () => { game.setState({ firstPerson: !game.state.firstPerson }); game.rig.snap = true; }]]) { const d = held(code); if (d && !keys[code]) fn(); keys[code] = d; }
+    for (const [code, fn] of [['KeyL', toggleLights], ['KeyC', toggleView]]) { const d = held(code); if (d && !keys[code]) fn(); keys[code] = d; }
     if (!frozen) {
       const v0 = c.v;
       braking = false;
@@ -245,7 +247,7 @@ export default function createDrive(game) {
         else c.v = Math.max(-6, c.v - 3.6 * dt);
       } else if (gas) {
         if (c.v < -.05) { c.v = Math.min(0, c.v + 11 * dt); braking = true; }
-        else c.v += cfg.acc * gas * Math.max(0, 1 - (c.v / cfg.vmax) ** 2) * dt;
+        else c.v += cfg.acc * gas * Math.max(0, 1 - (c.v / cfg.vmax) ** 2) * (shift > 0 ? .25 : 1) * (gear < 2 ? 1.12 : 1) * dt;
       } else { hold = 0; c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), ((c.v < 0 ? 2.2 : .8) + Math.abs(c.v) * .045) * dt); }
       accel += ((dt > 0 ? (c.v - v0) / dt : 0) - accel) * Math.min(1, dt * 8);
       throttle = gas || (brake && c.v < -.1 ? .5 : 0);
@@ -272,12 +274,22 @@ export default function createDrive(game) {
     m.lights({ on: lightsOn, brake: braking && (!stopped || brake || hand) ? 1 : 0, reverse: c.v < -.1 });
     horn -= dt;
     if (!frozen && (s.horn || held('KeyH')) && horn <= 0) { horn = .42; game.sound.play('horn'); }
-    // motor: tezlik bosqichlari bo'yicha aylanishlar
-    const sp = Math.abs(c.v), gears = [0, 6, 12, 19, 40]; let g = 0; while (g < 3 && sp > gears[g + 1]) g++;
-    game.sound.engine(frozen ? .06 : clamp(.06 + (sp - gears[g]) / (gears[g + 1] - gears[g]) * .65 + g * .06 + throttle * .14, 0, 1));
-    const letter = c.v < -.1 ? 'R' : stopped && !throttle ? 'P' : 'D', kmh = Math.round(sp * 3.6);
+    // motor: 5 pog'onali avtomat quti; aylanishlar har pog'onada ko'tarilib, almashganda tushadi
+    const sp = Math.abs(c.v), tops = [6.5, 11.5, 17, 23.5, cfg.vmax + 2];
+    shift -= dt;
+    if (shift <= 0) {
+      if (gear < 4 && sp > tops[gear] * (throttle > .6 ? .94 : .8)) { gear++; shift = .28; }
+      else if (gear > 0 && sp < tops[gear - 1] * .62) { gear--; shift = .2; }
+    }
+    const want = frozen ? .14 : clamp(Math.max(.14 + throttle * (sp < 1 ? .22 : .06), sp / tops[gear]) - (shift > 0 ? .12 : 0), .12, 1);
+    rpm += (want - rpm) * Math.min(1, dt * 10);
+    game.sound.engine(rpm, frozen ? 0 : throttle, sp);
+    const lat = Math.abs(yaw * c.v);
+    game.sound.tyres(frozen ? 0 : clamp(Math.max((lat - 6.2) / 2, (brake || hand) && sp > 10 ? .75 : 0), 0, 1));
+    turning = yaw;
+    const letter = c.v < -.1 ? 'R' : stopped && !throttle ? 'P' : `D${gear + 1}`, kmh = Math.round(sp * 3.6);
     hud.speed(kmh, letter);
-    return { kmh, letter };
+    return { kmh, letter, rpm };
   }
 
   const seen = new camera.position.constructor();
@@ -294,11 +306,17 @@ export default function createDrive(game) {
   }
 
   function driverView(dt, info) {
-    const c = car, rig = game.rig, first = game.state.firstPerson;
+    const c = car, rig = game.rig, first = !game.state.flags.carOut;
     const s = seatPos(); P.set(s.x, s.y, s.z); player.yaw = c.ry; player.speed = 0; anim('sit');
     if (first !== cockpit) { cockpit = first; rig.yaw = c.ry; rig.pitch = first ? .25 : .22; rig.snap = true; lastYaw = rig.yaw; lastPitch = rig.pitch; lastRy = c.ry; looked = 9; c.model.inside(first); }
     ch().group.visible = !first;
-    c.model.cockpit().update(steer, info.kmh, info.letter);
+    const cab = c.model.cockpit();
+    cab.update(steer, info.kmh, info.letter, info.rpm);
+    tick++;
+    if (first) {
+      mapped -= dt; if (mapped <= 0) { mapped = .2; cab.map(world, c.x, c.z, c.ry); }
+      if (tick % 3 === 0) cab.reflect(game.host.renderer, game.host.ext);
+    }
     // barmoq bilan qaralgan bo'lsa kamera biroz kutadi, keyin mashina ortiga (old tomonga) qaytadi
     if (Math.abs(rig.yaw - lastYaw) > 1e-4 || Math.abs(rig.pitch - lastPitch) > 1e-4) looked = 0; else looked += dt;
     let dry = c.ry - lastRy; dry -= Math.round(dry / (Math.PI * 2)) * Math.PI * 2; lastRy = c.ry;
@@ -308,8 +326,11 @@ export default function createDrive(game) {
       if (Math.abs(d) > 2.3) rig.yaw = c.ry - Math.sign(d) * 2.3;
       if (looked > 1.2 && Math.abs(c.v) > 1) { rig.yaw += d * (1 - Math.exp(-dt * 3)); rig.pitch += (.25 - rig.pitch) * (1 - Math.exp(-dt * 3)); }
       const e = toWorld(c, cfg.eye.x, cfg.eye.z), cp = Math.cos(rig.pitch);
-      camera.position.set(e.x, streetGround(c.x, c.z) + cfg.eye.y, e.z); camera.up.set(0, 1, 0);
-      camera.lookAt(e.x + Math.sin(rig.yaw) * cp, camera.position.y - Math.sin(rig.pitch), e.z + Math.cos(rig.yaw) * cp);
+      // bosh harakati: gazda orqaga, tormozda oldinga, burilishda tashqariga; yo'ldagi mayda titrash
+      const fx = Math.sin(c.ry), fz = Math.cos(c.ry), back = clamp(accel * .0035, -.045, .035), out = clamp(turning * c.v * .0045, -.04, .04);
+      const shake = Math.sin(tick * 2.3) * .0022 * Math.min(1, Math.abs(c.v) / 14);
+      camera.position.set(e.x - fx * back - fz * out, streetGround(c.x, c.z) + cfg.eye.y + shake, e.z - fz * back + fx * out); camera.up.set(0, 1, 0);
+      camera.lookAt(camera.position.x + Math.sin(rig.yaw) * cp, camera.position.y - Math.sin(rig.pitch), camera.position.z + Math.cos(rig.yaw) * cp);
     } else {
       if (looked > 1.4 && Math.abs(c.v) > .6) rig.yaw += d * (1 - Math.exp(-dt * (1.6 + Math.abs(c.v) * .12)));
       target.set(c.x, streetGround(c.x, c.z), c.z);
@@ -344,7 +365,7 @@ export default function createDrive(game) {
       // zina va kirish maydonchasiga mashina chiqmaydi
       curb = world.box(-17.2, 40, 17.2, 47.95, { cam: false, h: .4 });
       car.model.cockpit();
-      hud ||= createCarHud(game, { onLights: toggleLights }); hud.show(); hud.active(false); hud.speed(0, 'P'); hud.lights(lightsOn);
+      hud ||= createCarHud(game, { onLights: toggleLights, onView: toggleView }); hud.show(); hud.active(false); hud.speed(0, 'P'); hud.lights(lightsOn);
       steer = throttle = accel = 0; hold = 0; braking = false; keys = {}; cockpit = false;
       if (!ch()) throw new Error('qahramon yo\'q');
       ch().group.visible = true;
@@ -366,7 +387,7 @@ export default function createDrive(game) {
     },
     exit() {
       if (!car) return;
-      game.sound.engine(null); hud?.hide();
+      game.sound.engine(null); game.sound.tyres(0); hud?.hide();
       world.remove(curb); curb = null;
       car.v = 0; car.model.setDoor(0); car.model.setSteer(0); car.model.lights({ on: false, brake: 0, reverse: false }); car.model.dropCockpit(); sync(car);
       car.shape = box(world, car); // to'xtab turgan mashina piyoda uchun to'siq

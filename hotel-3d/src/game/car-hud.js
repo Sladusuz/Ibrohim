@@ -1,7 +1,7 @@
 // Haydash tugmalari (chap/o'ng, gaz, tormoz, signal, chiroq) va spidometr. Bir nechta barmoq birga ishlaydi.
 import './car.css';
 
-export function createCarHud(game, { onLights }) {
+export function createCarHud(game, { onLights, onView }) {
   const { el, root } = game.ui;
   const state = { left: false, right: false, gas: false, brake: false, horn: false };
   const wrap = el('div', 'car-hud');
@@ -32,6 +32,12 @@ export function createCarHud(game, { onLights }) {
   const light = button('', side, 'Chiroq', 'Faralar');
   light.addEventListener('pointerdown', (e) => { e.preventDefault(); onLights(); });
   light.addEventListener('click', (e) => { if (e.detail === 0) onLights(); }); // klaviatura
+
+  const top = el('div', 'car-top', wrap);
+  const view = button('', top, 'Salon / Tashqi', "Ko'rinishni almashtirish");
+  view.addEventListener('pointerdown', (e) => { e.preventDefault(); onView(); });
+  view.addEventListener('click', (e) => { if (e.detail === 0) onView(); });
+  single(button('', top, 'Signal', 'Signal'), 'horn');
 
   let shown = '';
   const clear = () => holds.forEach((f) => f());

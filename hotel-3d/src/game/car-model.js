@@ -23,6 +23,7 @@ function splitGeometry(geo, cfg) {
   const P = geo.attributes.position, W = geo.attributes.aWheel, PBR = geo.attributes.aPBR, N = P.count;
   const idx = geo.index ? geo.index.array : [...Array(N).keys()];
   const out = { body: [], inner: [], door: [], wl: [], wr: [] };
+  const mbox = new THREE.Box3();
   let added = 0;
   const addVertex = (tri, w) => {
     const pure = w.indexOf(1); if (pure >= 0 && w[(pure + 1) % 3] === 0 && w[(pure + 2) % 3] === 0) return tri[pure];
@@ -52,7 +53,7 @@ function splitGeometry(geo, cfg) {
     if (wheel) { (z > .3 ? (x > 0 ? out.wl : out.wr) : out.body).push(...tri); continue; }
     const paint = PBR ? PBR.getW(tri[0]) > .5 : false;
     const inner = !paint && Math.abs(x) < cfg.w - .14 && y > .24 && y < cfg.sill + .24 && z > cfg.seat.z - 1.05 && z < cfg.cowl - .06 ? out.inner : out.body;
-    if (x > mx && y > my0 && y < my1 && z > mz0 && z < mz1) { out.door.push(...tri); continue; } // yon oyna
+    if (x > mx && y > my0 && y < my1 && z > mz0 && z < mz1) { out.door.push(...tri); if (x > 0) for (const i of tri) mbox.expandByPoint(new THREE.Vector3(P.getX(i), P.getY(i), P.getZ(i))); continue; } // yon oyna
     const vz = tri.map((i) => P.getZ(i)), vy = tri.map((i) => P.getY(i));
     if (x <= (y > 1 ? cfg.xMin[0] : cfg.xMin[1]) || Math.max(...vz) < z0 || Math.min(...vz) > z1 || Math.max(...vy) < y0 || Math.min(...vy) > y1) { inner.push(...tri); continue; }
     let poly = tri.map((i, k) => ({ z: P.getZ(i), y: P.getY(i), w: [0, 1, 2].map((j) => +(j === k)) }));
@@ -75,10 +76,11 @@ function splitGeometry(geo, cfg) {
     g.setIndex(index);
     return g;
   };
-  return { lists: out, build };
+  return { mbox, lists: out, build };
 }
 
 function split(root, cfg) {
+  const mbox = new THREE.Box3();
   const own = [], inner = [], hinge = new THREE.Vector3(cfg.w - .04, 0, Math.max(...cfg.door.map((p) => p[0])) - .02);
   const door = new THREE.Group(); door.position.copy(hinge); root.add(door);
   const meshes = root.children.filter((o) => o.isMesh && o.scale.x === 1); // soya tekisligi o'lchami o'zgartirilgan
@@ -98,14 +100,15 @@ function split(root, cfg) {
       else m = new THREE.Mesh(geo, o.material);
       m.renderOrder = o.renderOrder; m.frustumCulled = false; parent.add(m); own.push(geo); return m;
     };
-    const { lists, build } = splitGeometry(o.geometry, cfg);
+    const { lists, build, mbox: part } = splitGeometry(o.geometry, cfg);
+    mbox.union(part);
     mesh(build(lists.body), root);
     const im = mesh(build(lists.inner), root); if (im) inner.push(im);
     mesh(build(lists.door, hinge.x, hinge.z), door);
     wheel.forEach((g, k) => { if (g) mesh(build(k ? lists.wr : lists.wl, g.position.x, g.position.z), g); else mesh(build(k ? lists.wr : lists.wl), root); });
     root.remove(o); o.geometry.dispose();
   }
-  return { door, hinge, wheel, inner, own };
+  return { door, hinge, wheel, inner, own, mbox };
 }
 
 // ---------- yordamchi teksturalar ----------
@@ -154,7 +157,7 @@ function lights(root, cfg, own) {
 const up = new THREE.Vector3(0, 1, 0), dv = new THREE.Vector3();
 function span(mesh, a, b) { dv.subVectors(b, a); const len = dv.length(); mesh.position.copy(a).addScaledVector(dv, .5); mesh.scale.y = len; mesh.quaternion.setFromUnitVectors(up, dv.multiplyScalar(1 / (len || 1))); }
 
-export function buildCockpit(cfg) {
+export function buildCockpit(cfg, mbox) {
   const group = new THREE.Group(), own = [], env = uniforms.uEnv.value;
   const mat = (color, roughness = .8, metalness = 0, k = .7) => { const m = new THREE.MeshStandardMaterial({ color, roughness, metalness, envMap: env, envMapIntensity: k }); own.push(m); return m; };
   const trim = mat(0x17181d, .75), soft = mat(0x0e0f13, .95), leather = mat(0x2a221d, .65), chrome = mat(0x8d9098, .3, .9, 1.2), skin = mat(0x9a6e54, .7), shirt = mat(0xdfe1e6, .8), liner = mat(0x34312e, .95);
@@ -187,7 +190,7 @@ export function buildCockpit(cfg) {
   for (const s of [-1, 1]) { beamGeo(trim, [s * (w + .02), sill - .04, cowl - .03], [s * (w - .2), roof + .02, zTop], .045, .06); beamGeo(trim, [s * (w + .01), sill - .04, seat.z - .33], [s * (w - .2), roof + .02, seat.z - .3], .05, .08); beamGeo(liner, [s * (w - .2), roof + .02, zTop], [s * (w - .2), roof + .02, rear + .1], .07, .05); }
   box(liner, (w - .2) * 2, .02, zTop - rear - .1, 0, roof + .045, (zTop + rear + .1) / 2);
   box(liner, (w - .18) * 2, .05, .07, 0, roof + .02, zTop);
-  box(soft, .03, .07, .03, 0, roof - .02, zTop + .02); box(chrome, .2, .065, .025, 0, roof - .07, zTop); box(soft, .185, .05, .01, 0, roof - .07, zTop - .016);
+  box(soft, .03, .07, .03, 0, roof - .02, zTop + .02); // ko'zgu oyog'i; oynaning o'zi pastda (jonli)
   // o'rindiqlar
   for (const x of [seat.x, -seat.x]) {
     box(leather, .48, .12, .48, x, seat.y - .09, seat.z + .08);
@@ -232,12 +235,54 @@ export function buildCockpit(cfg) {
   const st = new THREE.CanvasTexture(sv); st.colorSpace = THREE.SRGBColorSpace; const sm = new THREE.MeshBasicMaterial({ map: st }); own.push(st, sm);
   const screen = mesh(new THREE.PlaneGeometry(.25, .14), sm); screen.position.set(0, sill - .005, seat.z + .72); screen.rotation.y = Math.PI - .25;
 
-  let last = '';
+  // ---------- jonli ko'zgular ----------
+  const [mx, my0, my1, mz0] = cfg.mirror, mirrors = [];
+  const mirror = (w, h, px, pos, look, fov, size) => {
+    const rt = new THREE.WebGLRenderTarget(size[0], size[1], { type: THREE.HalfFloatType });
+    rt.texture.wrapS = THREE.ClampToEdgeWrapping; rt.texture.repeat.x = -1; rt.texture.offset.x = 1; // ko'zgudagi aks chapdan o'ngga teskari
+    const m = new THREE.MeshBasicMaterial({ map: rt.texture }); own.push(rt, m);
+    const face = Math.atan2(eye.x - px[0], eye.z - px[2]);
+    const frame = mesh(new THREE.BoxGeometry(w + .018, h + .018, .02), soft); frame.position.set(...px); frame.rotation.y = face;
+    const glass = mesh(new THREE.PlaneGeometry(w, h), m); glass.position.set(px[0] + Math.sin(face) * .012, px[1], px[2] + Math.cos(face) * .012); glass.rotation.y = face;
+    const cam = new THREE.PerspectiveCamera(fov, size[0] / size[1], .3, 160); cam.position.set(...pos); cam.rotation.y = look; group.add(cam);
+    mirrors.push({ rt, cam });
+  };
+  mirror(.2, .062, [0, roof - .07, zTop - .02], [0, roof - .1, -cfg.len / 2 - .2], 0, 19, [320, 100]);
+  // yon ko'zgu modeldagi ko'zgu korpusining haydovchiga qaragan tomonini to'liq yopadi
+  const box3 = mbox && !mbox.isEmpty() ? mbox : new THREE.Box3(new THREE.Vector3(mx, my0 + .1, mz0 + .1), new THREE.Vector3(mx + .2, my1 - .1, mz0 + .3));
+  const mw = Math.min(.24, box3.max.x - box3.min.x), mh = Math.min(.15, box3.max.y - box3.min.y), c3 = box3.getCenter(new THREE.Vector3());
+  mirror(mw, mh, [c3.x, c3.y, box3.min.z - .015], [box3.max.x + .08, c3.y, box3.min.z], -.2, 34, [192, 124]);
+  let turnOf = 0;
+  /** navbatdagi bitta ko'zguni chizadi */
+  const reflect = (renderer, scene) => {
+    const m = mirrors[turnOf++ % mirrors.length], prev = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate;
+    renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(m.rt); renderer.clear(); renderer.render(scene, m.cam);
+    renderer.setRenderTarget(prev); renderer.shadowMap.autoUpdate = auto;
+  };
+
+  // ---------- jonli xarita ----------
+  const mc = sv.getContext('2d');
+  const map = (world, x, z, ry) => {
+    const s = 1.35, R = 110, fx = Math.sin(ry), fz = Math.cos(ry), rx = -fz, rz = fx;
+    const to = (px, pz) => [128 + ((px - x) * rx + (pz - z) * rz) * s, 100 - ((px - x) * fx + (pz - z) * fz) * s];
+    mc.fillStyle = '#10182e'; mc.fillRect(0, 0, 256, 144);
+    mc.fillStyle = '#3a4a75'; mc.strokeStyle = '#7f95cf'; mc.lineWidth = 1;
+    world.each(x - R, z - R, x + R, z + R, (o) => {
+      if (o.t !== 'poly' || o.h < 3) return;
+      mc.beginPath(); o.p.forEach(([px, pz], i) => { const [a, b] = to(px, pz); if (i) mc.lineTo(a, b); else mc.moveTo(a, b); }); mc.closePath(); mc.fill(); mc.stroke();
+    });
+    const [hx, hy] = to(0, 45); mc.fillStyle = '#ffd9a0'; mc.beginPath(); mc.arc(Math.max(10, Math.min(246, hx)), Math.max(10, Math.min(134, hy)), 6, 0, 7); mc.fill();
+    mc.font = '600 13px sans-serif'; mc.fillText('Mehmonxona', Math.max(6, Math.min(160, hx + 9)), Math.max(14, Math.min(138, hy + 4)));
+    mc.fillStyle = '#6fe0a8'; mc.beginPath(); mc.moveTo(128, 90); mc.lineTo(121, 108); mc.lineTo(135, 108); mc.closePath(); mc.fill();
+    st.needsUpdate = true;
+  };
+
+  let last = '', revs = 0;
   const draw = (kmh, gear) => {
-    const key = `${kmh}|${gear}`; if (key === last) return; last = key;
+    const key = `${kmh}|${gear}|${Math.round(revs * 30)}`; if (key === last) return; last = key;
     cx.fillStyle = '#070a14'; cx.fillRect(0, 0, 256, 112);
     cx.lineCap = 'round';
-    const a0 = Math.PI * .8, a1 = Math.PI * 2.2, a = a0 + (a1 - a0) * Math.min(1, kmh / 160);
+    const a0 = Math.PI * .8, a1 = Math.PI * 2.2, a = a0 + (a1 - a0) * Math.min(1, revs); // taxometr
     cx.lineWidth = 6; cx.strokeStyle = '#27304d'; cx.beginPath(); cx.arc(70, 66, 48, a0, a1); cx.stroke();
     cx.strokeStyle = '#ffd9a0'; cx.beginPath(); cx.arc(70, 66, 48, a0, a + .001); cx.stroke();
     cx.strokeStyle = '#ff5340'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(70, 66); cx.lineTo(70 + Math.cos(a) * 42, 66 + Math.sin(a) * 42); cx.stroke();
@@ -250,8 +295,8 @@ export function buildCockpit(cfg) {
   const q = new THREE.Vector3(), tip = new THREE.Vector3();
   let prev = null;
   /** steer: -1..1 (o'ngga +) */
-  const update = (steer, kmh, gear) => {
-    draw(kmh, gear);
+  const update = (steer, kmh, gear, rpm = 0) => {
+    revs = rpm; draw(kmh, gear);
     if (steer === prev) return; prev = steer;
     const turn = steer * 1.9; wheel.rotation.z = turn; // haydovchi +z ga qaraydi: soat yo'nalishi = +z atrofida musbat
     column.updateMatrix(); wheel.updateMatrix();
@@ -264,7 +309,7 @@ export function buildCockpit(cfg) {
     }
   };
   update(0, 0, 'P');
-  return { group, hands, update, dispose() { group.removeFromParent(); for (const x of own) x.dispose(); } };
+  return { group, hands, update, reflect, map, dispose() { group.removeFromParent(); for (const x of own) x.dispose(); } };
 }
 
 /** tashqi sahnadagi modelning haydaladigan nusxasi. traffic = city.parts.cars */
@@ -295,7 +340,7 @@ export function buildCar(traffic, id, color) {
     setSteer(a) { for (const w of parts.wheel) if (w) w.rotation.y = a; },
     lights(o) { if (setLights(o) && o.on !== undefined) car.setOn(o.on); },
     /** kabina (haydovchi o'tirganda) */
-    cockpit() { if (!cockpit) { cockpit = buildCockpit(cfg); group.add(cockpit.group); } return cockpit; },
+    cockpit() { if (!cockpit) { cockpit = buildCockpit(cfg, parts.mbox); group.add(cockpit.group); } return cockpit; },
     dropCockpit() { cockpit?.dispose(); cockpit = null; this.inside(false); },
     /** kabina ko'rinishi: modelning o'z saloni yashiriladi, qo'llar ko'rinadi */
     inside(v) { for (const m of parts.inner) m.visible = !v; if (cockpit) cockpit.hands.visible = v; },

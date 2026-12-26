@@ -27,3 +27,6 @@ body[data-area=drive] #game-hud .g-pad{bottom:auto;top:calc(204px + env(safe-are
 }
 /* kamroq tugma: signal va chiroq tugmalari olib tashlandi (chiroqlar o'zi yoniq) */
 .car-side{display:none!important}
+/* salon ko'rinishi va signal */
+.car-top{position:absolute;left:max(12px,env(safe-area-inset-left));top:calc(64px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:8px}
+.car-top button{min-width:64px;height:40px;border-radius:999px;font-size:12px;padding:0 10px}

@@ -96,6 +96,28 @@ export async function createCharacter({ renderer, role = 'player' } = {}) {
     hand.add(handBone);
   }
 
+  // yugurish/yurish klipida qo'llar tanadan kerilib ketadi: tirsaklar yaqinlashtiriladi, gavda oldinga egiladi
+  const bone = (n) => model.getObjectByName(n);
+  const limbs = ['Left', 'Right'].flatMap((s) => [[bone(`${s}Arm`), bone(`${s}ForeArm`)], [bone(`${s}ForeArm`), bone(`${s}Hand`)]]).filter(([a, b]) => a && b);
+  const spine = bone('Spine'), saved = [];
+  const va = new THREE.Vector3(), vb = new THREE.Vector3(), side = new THREE.Vector3(), fix = new THREE.Quaternion(), pq = new THREE.Quaternion();
+  const turn = (o, q) => { saved.push([o, o.quaternion.clone()]); o.parent.getWorldQuaternion(pq); o.quaternion.premultiply(pq).premultiply(q).premultiply(pq.invert()); };
+  // mixer o'zgarmagan qiymatni qayta yozmaydi, shuning uchun tuzatish har kadr oldidan qaytarib olinadi
+  const restore = () => { while (saved.length) { const [o, q] = saved.pop(); o.quaternion.copy(q); } };
+  function posture(run, walk) {
+    if (run + walk <= .001) return;
+    group.updateWorldMatrix(true, false); side.set(1, 0, 0).transformDirection(group.matrixWorld);
+    if (spine) turn(spine, fix.setFromAxisAngle(side, .16 * run + .02 * walk));
+    const k = Math.min(1, run + walk * .45);
+    for (const [a, b] of limbs) {
+      a.getWorldPosition(va); b.getWorldPosition(vb); vb.sub(va).normalize();
+      const lat = vb.dot(side), over = Math.abs(lat) - .16;
+      if (over <= 0) continue;
+      va.copy(vb).addScaledVector(side, -Math.sign(lat) * over * k).normalize();
+      turn(a, fix.setFromUnitVectors(vb, va));
+    }
+  }
+
   const has = (n) => { while (n && !acts[n]) n = FALLBACK[n]; return n || 'idle'; };
 
   function play(name) { if (!disposed) current = has(name); }
@@ -118,7 +140,9 @@ export async function createCharacter({ renderer, role = 'player' } = {}) {
     }
     if (!sum) { acts[want].w = sum = 1; }
     for (const s of Object.values(acts)) s.a.setEffectiveWeight(s.w / sum);
+    restore();
     mixer.update(dt);
+    posture((acts.run?.w || 0) / sum, (acts.walk?.w || 0) / sum);
   }
 
   function setLighting(envMap, intensity = 1) {

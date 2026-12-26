@@ -1,6 +1,6 @@
 // Sintez qilingan tovushlar (fayl yuklanmaydi). iOS: AudioContext faqat foydalanuvchi harakatida ochiladi (unlock).
 export function createSound({ muted = false } = {}) {
-  let ctx = null, out = null, noise = null, eng = null;
+  let ctx = null, out = null, noise = null, eng = null, squeal = null;
   const unlock = () => {
     try {
       if (!ctx) {
@@ -38,12 +38,41 @@ export function createSound({ muted = false } = {}) {
     unlock,
     play(name) { if (ctx && !muted) FX[name]?.(); },
     step(surface = 'stone', k = 1) { if (!ctx || muted) return; const [f, p] = STEP[surface] || STEP.stone; hiss(.09, f * (.85 + Math.random() * .3), { peak: p * k, q: .8 }); },
-    /** motor: rpm 0..1; null - o'chirish */
-    engine(rpm) {
+    /** motor: rpm 0..1, load = gaz 0..1, speed m/s; rpm null - o'chirish */
+    engine(rpm, load = 0, speed = 0) {
       if (!ctx) return;
-      if (rpm === null) { if (eng) { eng.g.gain.setTargetAtTime(.0001, ctx.currentTime, .08); eng.o.stop(ctx.currentTime + .4); eng = null; } return; }
-      if (!eng) { const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 320; g.gain.value = .0001; o.connect(f).connect(g).connect(out); o.start(); eng = { o, f, g }; }
-      const t = ctx.currentTime; eng.o.frequency.setTargetAtTime(42 + rpm * 120, t, .08); eng.f.frequency.setTargetAtTime(260 + rpm * 900, t, .1); eng.g.gain.setTargetAtTime(.07 + rpm * .07, t, .1);
+      const t = ctx.currentTime;
+      if (rpm === null) {
+        if (eng) { eng.g.gain.setTargetAtTime(.0001, t, .08); eng.wg.gain.setTargetAtTime(.0001, t, .08); for (const n of eng.src) n.stop(t + .4); eng = null; }
+        return;
+      }
+      if (!eng) {
+        const g = ctx.createGain(), f = ctx.createBiquadFilter(), sh = ctx.createWaveShaper(), mix = ctx.createGain();
+        const curve = new Float32Array(256); for (let i = 0; i < 256; i++) curve[i] = Math.tanh((i / 128 - 1) * 2.2);
+        sh.curve = curve; f.type = 'lowpass'; f.Q.value = 1.2; g.gain.value = .0001; mix.connect(sh).connect(f).connect(g).connect(out);
+        // 4 silindrli motor: asosiy portlash chastotasi, yarim tartib (notekislik) va yuqori garmonika
+        const osc = [['sawtooth', 1, .5], ['square', .5, .3], ['sawtooth', 2.01, .16], ['triangle', .25, .35]].map(([type, k, v]) => { const o = ctx.createOscillator(), a = ctx.createGain(); o.type = type; a.gain.value = v; o.connect(a).connect(mix); o.start(); return { o, k }; });
+        // yo'l va shamol shovqini
+        const n = ctx.createBufferSource(), nf = ctx.createBiquadFilter(), wg = ctx.createGain();
+        n.buffer = noise; n.loop = true; nf.type = 'lowpass'; nf.frequency.value = 500; wg.gain.value = .0001; n.connect(nf).connect(wg).connect(out); n.start();
+        eng = { osc, f, g, nf, wg, src: [...osc.map((x) => x.o), n] };
+      }
+      const hz = 28 + rpm * 150;
+      for (const { o, k } of eng.osc) o.frequency.setTargetAtTime(hz * k, t, .05);
+      eng.f.frequency.setTargetAtTime(220 + rpm * 900 + load * 900, t, .08);
+      eng.g.gain.setTargetAtTime(.055 + rpm * .05 + load * .05, t, .08);
+      const v = Math.min(1, speed / 28);
+      eng.nf.frequency.setTargetAtTime(300 + v * 1500, t, .2); eng.wg.gain.setTargetAtTime(.0001 + v * v * .22, t, .2);
+    },
+    /** shinalar chiyillashi: k 0..1 */
+    tyres(k) {
+      if (!ctx) return;
+      if (!squeal) {
+        if (!k) return;
+        const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+        n.buffer = noise; n.loop = true; f.type = 'bandpass'; f.frequency.value = 1150; f.Q.value = 9; g.gain.value = .0001; n.connect(f).connect(g).connect(out); n.start(); squeal = { g };
+      }
+      squeal.g.gain.setTargetAtTime(.0001 + k * .28, ctx.currentTime, .06);
     },
     suspend() { ctx?.suspend(); },
     get muted() { return muted; },
