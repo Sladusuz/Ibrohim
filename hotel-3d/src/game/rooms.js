@@ -427,7 +427,8 @@ export default function createRoom(game) {
       for (const d of doors) swing(d, 0);
       taps = (TAPS[room.id] || []).map((t) => { const w = water(t); props.add(w.root); if (w.tub) props.add(w.tub); return w; });
       seats = SEATS[room.id] || [];
-      routines = createRoutines({ game, props, audio, origin: O, envMap: room.envMap, standUp, closeDoors: () => { for (const d of doors) if (d.want) toggleDoor(d, false); } });
+      routines = createRoutines({ game, props, audio, origin: O, envMap: room.envMap, standUp, closeDoors: () => { for (const d of doors) if (d.want) toggleDoor(d, false); },
+        onWake: () => { if (room.has.lamp && !room.pressed().lamp) toggle('lamp'); } });
 
       const w = room.meta.walk;
       world = new RoomWorld(grid, O);

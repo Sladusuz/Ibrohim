@@ -32,7 +32,7 @@ function canvasTexture(size, paint) {
   return t;
 }
 
-export function createRoutines({ game, props, audio, origin, envMap, closeDoors, standUp }) {
+export function createRoutines({ game, props, audio, origin, envMap, closeDoors, standUp, onWake }) {
   const { player } = game, P = player.position;
   let toilet = 0, bed = null, steam = 0;
 
@@ -43,13 +43,16 @@ export function createRoutines({ game, props, audio, origin, envMap, closeDoors,
   const mosaic = new THREE.Sprite(new THREE.SpriteMaterial({ map: mosaicTex, depthTest: false, depthWrite: false, toneMapped: false }));
   mosaic.scale.set(.66, .7, 1); mosaic.renderOrder = 20; mosaic.visible = false; props.add(mosaic);
 
+  // bug': o'rtada zich o'zak (tanani to'liq yopadi) + atrofida asta ko'tarilayotgan yumshoq bulutchalar
   const fogTex = canvasTexture(64, (x, n) => {
-    const g = x.createRadialGradient(n / 2, n / 2, n * .2, n / 2, n / 2, n / 2);
-    g.addColorStop(0, 'rgba(226,232,236,1)'); g.addColorStop(.7, 'rgba(226,232,236,.96)'); g.addColorStop(1, 'rgba(226,232,236,0)');
+    const g = x.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+    g.addColorStop(0, 'rgba(230,236,240,1)'); g.addColorStop(.55, 'rgba(230,236,240,.93)'); g.addColorStop(.8, 'rgba(230,236,240,.45)'); g.addColorStop(1, 'rgba(230,236,240,0)');
     x.fillStyle = g; x.fillRect(0, 0, n, n);
   });
-  const fog = new THREE.Sprite(new THREE.SpriteMaterial({ map: fogTex, transparent: true, depthTest: false, depthWrite: false }));
-  fog.renderOrder = 20; fog.visible = false; props.add(fog);
+  const fog = new THREE.Group(); fog.visible = false; props.add(fog);
+  const puff = (order) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: fogTex, transparent: true, depthTest: false, depthWrite: false })); s.renderOrder = order; fog.add(s); return s; };
+  const core = [-.62, -.2, .22, .62].map((y) => ({ s: puff(20), y }));
+  const drift = Array.from({ length: 10 }, (_, i) => ({ s: puff(21), k: i / 10, a: i * 2.4 }));
 
   const cloth = new THREE.MeshStandardMaterial({ color: 0xded8cc, roughness: .96, side: THREE.DoubleSide, envMap, envMapIntensity: .7 });
   const cover = new THREE.Group(); cover.position.set(0, 0, 0); cover.visible = false; props.add(cover);
@@ -92,17 +95,21 @@ export function createRoutines({ game, props, audio, origin, envMap, closeDoors,
       steam = Math.min(1, Math.max(0, steam + dt * (showering ? 1.4 : -.8)));
       fog.visible = steam > .01;
       if (fog.visible) {
-        fog.material.opacity = steam;
         if (showering) fog.position.set(P.x - origin.x, .95, P.z - origin.z);
-        const s = 1 + Math.sin(performance.now() / 600) * .03;
-        fog.scale.set(1.25 * s, 2.3 * s, 1);
+        const t = performance.now() / 1000;
+        core.forEach(({ s: c, y }, i) => { c.material.opacity = steam; c.position.set(Math.sin(t * .9 + i) * .03, y, 0); c.scale.setScalar(.98 + Math.sin(t * 1.3 + i * 2) * .05); });
+        drift.forEach(({ s: d, k, a }) => {
+          const u = (k + t * .16) % 1;
+          d.position.set(Math.sin(a + t * .5) * (.28 + u * .22), -.8 + u * 2, Math.cos(a + t * .4) * .1);
+          d.scale.setScalar(.38 + u * .5); d.material.opacity = steam * .55 * Math.sin(u * Math.PI);
+        });
       }
       // uyqu: qorayadi -> ko'rpa ostida yotibdi -> ko'z yumadi -> tong, karavot yonida turibdi
       if (!bed) return;
       bed.t += dt; player.speed = 0; player.velocity.set(0, 0, 0);
       if (bed.stage === 0) { bed.stage = 1; player.locked = true; player.character?.emotes?.cancel(); game.ui.fade(true); }
       if (bed.stage === 1 && bed.t > .45) { bed.stage = 2; cover.visible = true; game.rig.snap = true; game.ui.fade(false); }
-      if (bed.stage === 3 && bed.t > 7) { bed.stage = 4; getUp(); game.ui.fade(false); game.sound.play('ding'); game.host.toast('Xayrli tong! Yaxshi dam oldingiz'); return; }
+      if (bed.stage === 3 && bed.t > 7) { bed.stage = 4; getUp(); onWake?.(); game.ui.fade(false); game.sound.play('ding'); game.host.toast('Xayrli tong! Yaxshi dam oldingiz'); return; }
       if (bed.stage === 2 && bed.t > 4) { bed.stage = 3; game.ui.fade(true); }
       if (bed.stage < 2) return;
       player.yaw = Math.PI / 2; game.rig.yaw = -Math.PI / 2 + .55; game.rig.pitch = .78;
@@ -116,7 +123,8 @@ export function createRoutines({ game, props, audio, origin, envMap, closeDoors,
       if (bed) { game.ui.fade(false); getUp(); }
       player.locked = false; mosaic.removeFromParent(); fog.removeFromParent(); cover.removeFromParent();
       sheet.geometry.dispose(); hem.geometry.dispose(); cloth.dispose();
-      for (const s of [mosaic, fog]) { s.material.map.dispose(); s.material.dispose(); }
+      for (const s of [mosaic, ...fog.children]) s.material.dispose();
+      mosaicTex.dispose(); fogTex.dispose();
     },
   };
 }
