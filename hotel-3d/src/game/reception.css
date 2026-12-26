@@ -3,6 +3,7 @@
 .rc-bubble::after{content:"";position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-bottom:0;border-top-color:#fff6e6}
 /* telefon klaviaturasi pastni yopadi: ism oynasi tepada turadi */
 #game-hud .g-panel.rc-name{bottom:auto;top:calc(64px + env(safe-area-inset-top))}
+#game-hud:has(.rc-name) .g-objective{visibility:hidden}
 .rc-name form{display:flex;flex-direction:column;gap:8px}
 .rc-name input{width:100%;min-height:46px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:#fff6e6;color:#241607;font:600 17px "Instrument Sans Variable",system-ui,sans-serif;-webkit-user-select:text;user-select:text;outline:none}
 .rc-name input:focus{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold)}

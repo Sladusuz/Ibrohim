@@ -57,6 +57,8 @@ export const TAPS = {
 /** devorda o'zimiz qo'shadigan kirish eshigi (koridorga) */
 export const ENTRANCE = { living: { pos: [1.9, 0, -5.46], n: [-1, 0], width: .88, height: 2.1, hinge: -1 } };
 export const SLIDING = { living: ['bedroom'] }; // bu o'tishda eshik tabaqasi modelda yo'q: surma eshik qo'shiladi
+/** meta to'siqlari orasida qolib ketgan tor yo'laklar [x0, z0, x1, z1]: oshxonada stol va bar stullari orasidan rakovinaga o'tiladi */
+export const PASS = { kitchen: [[.86, -2.9, 1.16, -.55]] };
 export const TOILET = { bath: { x: -.35, z: -3.8 } };
 
 /** buyumlar va ularning boshlang'ich joyi: [xona, x, z, y_dan (shu balandlikdan pastdagi birinchi yuza), burilish] */

@@ -10,13 +10,15 @@
 .car-brake{height:88px}.car-gas{height:120px;font-size:17px!important}
 .car-side{left:max(12px,env(safe-area-inset-left));bottom:calc(118px + env(safe-area-inset-bottom))}
 .car-side button{width:60px;height:44px;border-radius:999px;font-size:12px;padding:0}
-.car-speed{position:absolute;right:max(12px,env(safe-area-inset-right));top:calc(112px + env(safe-area-inset-top));display:grid;justify-items:center;min-width:72px;padding:6px 10px;border-radius:14px;background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(10px)}
+.car-speed{position:absolute;right:max(12px,env(safe-area-inset-right));top:calc(122px + env(safe-area-inset-top));display:grid;justify-items:center;min-width:72px;padding:6px 10px;border-radius:14px;background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(10px)}
 .car-speed b{font:700 28px/1.05 "Instrument Sans Variable",sans-serif;font-variant-numeric:tabular-nums}
 .car-speed span{font-size:10.5px;color:var(--dim)}.car-speed i{font-style:normal;font-weight:700;color:var(--gold);font-size:14px}
 .car-hud.wait button{visibility:hidden}
 .g-talking .car-steer,.g-talking .car-pedals,.g-talking .car-side{display:none}
 body[data-area=drive] #game-hud .g-stick,body[data-area=drive] #game-hud .g-act{display:none}
-body[data-area=drive] #game-hud .g-pad{bottom:auto;top:calc(194px + env(safe-area-inset-top))}
+body[data-area=drive] #game-hud .g-pad{bottom:auto;top:calc(204px + env(safe-area-inset-top))}
+/* tik holatda xabar tezlik o'lchagich va "tushish" tugmasini yopmasin */
+@media (orientation:portrait){body[data-area=drive] #toast{top:calc(266px + env(safe-area-inset-top))}}
 @media (orientation:landscape){
   .car-speed{top:calc(64px + env(safe-area-inset-top))}
   .car-steer button{width:74px;height:74px}.car-gas{height:104px}.car-brake{height:78px}

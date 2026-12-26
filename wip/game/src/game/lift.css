@@ -1,5 +1,0 @@
-/* Lift tugmalar paneli ochiq payti: ekran panelga bo'shatiladi */
-#game-hud.lift-panel .g-stick,#game-hud.lift-panel .g-objective,#game-hud.lift-panel .g-held,#game-hud.lift-panel .g-row,#game-hud.lift-panel .g-tools{visibility:hidden}
-.lift-hint{display:none;position:absolute;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);width:max-content;max-width:calc(100% - 140px);padding:8px 14px;border-radius:12px;background:var(--glass);border:1px solid var(--line);font-size:13px;text-align:center;color:var(--gold)}
-#game-hud.lift-panel .lift-hint{display:block}
-@media (orientation:landscape){.lift-hint{left:max(14px,env(safe-area-inset-left));top:calc(64px + env(safe-area-inset-top));transform:none;width:150px}}

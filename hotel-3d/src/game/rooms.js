@@ -3,7 +3,7 @@
 // Egasi: lift/xona quruvchisi. Xona dvigateli: src/room.js; yuklash/bo'shatish: game.host.rooms (main.js).
 import * as THREE from 'three';
 import { createGrid, RoomWorld } from './rooms-phys.js';
-import { SEATS, SWITCHES, TAPS, ENTRANCE, SLIDING, TOILET, HOMES } from './rooms-data.js';
+import { SEATS, SWITCHES, TAPS, ENTRANCE, SLIDING, TOILET, HOMES, PASS } from './rooms-data.js';
 import { ITEMS, buildItem, buildHeld, disposeTextures } from './rooms-items.js';
 import { cutLeaf, beyondPlane, entranceDoor, slidingDoor, wallSwitch, toilet, water, disposeGroup } from './rooms-props.js';
 import { createRoutines, BED } from './rooms-routines.js';
@@ -27,7 +27,7 @@ export default function createRoom(game) {
   let room = null, O = null, grid = null, world = null, props = null, body = null;
   let doors = [], switches = [], taps = [], wc = null, seats = [];
   const items = new Map(), shadow = {};
-  let routines = null, sit = null, glide = null, lock = 0, wet = 0, fp = null, leaving = false, time = 0, consumed = null, thrown = null;
+  let routines = null, sit = null, glide = null, lock = 0, wet = 0, fp = null, leaving = false, time = 0, consumed = null, thrown = null, unflushed = false, inShower = false;
 
   const flags = () => { const f = game.state.flags; f.items ||= {}; f.left ||= {}; f.fx ||= {}; return f; };
   const heldId = () => (game.state.held?.id?.startsWith(PREFIX) ? game.state.held.id.slice(PREFIX.length) : null);
@@ -36,7 +36,7 @@ export default function createRoom(game) {
   const leftOf = (id) => flags().left[id] ?? 1;
   const local = (v) => v.clone().sub(O);
   const toWorld = (x, y, z) => new THREE.Vector3(O.x + x, O.y + y, O.z + z);
-  const walkable = (x, z) => room.ok(x, z) && !(TOILET[room.id] && Math.abs(x - TOILET[room.id].x) < .42 && z < TOILET[room.id].z + .86);
+  const walkable = (x, z) => (room.ok(x, z) || !!PASS[room.id]?.some(([a, b, c, d]) => x >= a && x <= c && z >= b && z <= d)) && !(TOILET[room.id] && Math.abs(x - TOILET[room.id].x) < .42 && z < TOILET[room.id].z + .86);
 
   // ---------- buyumlarni ro'yxatga olish (qo'lda ushlash uchun) ----------
   for (const [id, [type]] of Object.entries(HOMES)) {
@@ -353,6 +353,8 @@ export default function createRoom(game) {
     }
   }
 
+  const underHead = (w) => Math.hypot(P.x - O.x - w.tap.from[0], P.z - O.z - w.tap.from[2]) < .36;
+
   // ---------- o'tirish ----------
   function sitDown(seat) {
     const hipY = seat.top - (player.character.group.userData.seatHeight ?? .46);
@@ -378,7 +380,7 @@ export default function createRoom(game) {
     if (s.up && s.t <= 0) {
       P.set(O.x + seat.stand[0], O.y, O.z + seat.stand[1]); sit = null; world.ghost = false;
       const sh = player.character.group.userData.shadow; if (sh) sh.visible = true;
-      if (seat.toilet) game.host.toast("Suvni tushirishni unutmang");
+      if (seat.toilet) unflushed = true; // eslatma rooms-routines.js da; asosiy tugma - suvni tushirish
     }
   }
 
@@ -412,7 +414,7 @@ export default function createRoom(game) {
       if (!room) throw new Error('xona yuklanmadi');
       host.show(true); O = room.group.position;
       const saved = flags().fx[room.id]; if (saved) room.set(saved);
-      sit = glide = null; leaving = false; lock = 0;
+      sit = glide = null; leaving = false; lock = 0; inShower = false;
       props = new THREE.Group(); props.name = 'oyin-buyumlari'; props.position.copy(O); game.host.int.add(props); props.updateMatrixWorld(true);
       const came = buildDoors(via, from);
 
@@ -438,10 +440,15 @@ export default function createRoom(game) {
 
       // paydo bo'lish joyi
       const spot = room.spots[0];
-      let x = spot.pos[0], z = spot.pos[2], yaw = Math.atan2(spot.target[0] - x, spot.target[2] - z), found = false;
-      if (came) for (const k of [.95, .8, .65, 1.15]) {
-        const dx = came.x + came.n.x * k, dz = came.z + came.n.z * k;
-        if (walkable(dx, dz)) { x = dx; z = dz; yaw = Math.atan2(came.n.x, came.n.z); found = true; break; }
+      let x = spot.pos[0], z = spot.pos[2], yaw = Math.atan2(spot.target[0] - x, spot.target[2] - z), found = false, best = 0;
+      // eshikdan sal ichkarida: kamera devorga tiralib qahramon yo'qolib qolsa, bir-ikki qadam narida
+      if (came) for (let k of [.95, 1.2, 1.5, 1.9, .8, .65]) {
+        const dx = came.x + came.n.x * k, dz = came.z + came.n.z * k, face = Math.atan2(came.n.x, came.n.z);
+        if (!walkable(dx, dz) || (k > .95 && !walkable(came.x + came.n.x * (k - .3), came.z + came.n.z * (k - .3)))) continue;
+        P.set(O.x + dx, O.y, O.z + dz);
+        const c = cameraYaw(face), score = Math.min(c.d, 1.35) - Math.abs(c.yaw - face) * .2;
+        if (!found || score > best + .05) { x = dx; z = dz; yaw = face; best = score; found = true; }
+        if (score >= 1.1) break;
       }
       if (!found && !walkable(x, z)) { // ko'rinish nuqtasi mebel ustida bo'lsa: markazga eng yaqin bo'sh joy
         const cx = (w[0] + w[2]) / 2, cz = (w[1] + w[3]) / 2;
@@ -449,7 +456,7 @@ export default function createRoom(game) {
       }
       body = createBody(game);
       player.place(O.x + x, O.y, O.z + z, yaw);
-      params.yaw = cameraYaw(yaw); // core kamerani shu burchakka qo'yadi
+      params.yaw = cameraYaw(yaw).yaw; // core kamerani shu burchakka qo'yadi
       placeItems();
       if (game.state.objective === 'room') game.setObjective('explore');
     },
@@ -489,9 +496,12 @@ export default function createRoom(game) {
       for (const s of switches) s.update(dt, room.pressed()[s.sw.type]);
       wc?.update(dt);
       for (const w of taps) w.update(dt, t ?? time);
-      const shower = taps.find((w) => w.tap.shower);
-      routines.update(dt, sit, !!shower?.on && Math.hypot(P.x - O.x - shower.tap.from[0], P.z - O.z - shower.tap.from[2]) < .36);
-      if (shower?.on && wet < 9 && Math.hypot(P.x - O.x - shower.tap.from[0], P.z - O.z - shower.tap.from[2]) < .36) {
+      const shower = taps.find((w) => w.tap.shower), under = !!shower?.on && underHead(shower);
+      // dush ostiga kirilganda kamera burchakka tiralib bug' ichida qolmaydi
+      if (under && !inShower && !rig.first) { rig.yaw = cameraYaw(rig.yaw).yaw; rig.snap = true; }
+      inShower = under;
+      routines.update(dt, sit, under);
+      if (under && wet < 9) {
         wet += dt; if (wet >= 2.5) { wet = 9; game.host.toast("Dushda yuvindingiz! Sochiq bilan artining"); }
       }
       for (const item of [...items.values()]) {
@@ -541,7 +551,7 @@ export default function createRoom(game) {
       const near = (aid, label, x, z, radius, run) => list.push({ id: aid, label, x: O.x + x, z: O.z + z, radius, run });
       for (const d of doors) {
         const x = d.x + d.n.x * .45, z = d.z + d.n.z * .45;
-        if (!d.want) near(`open-${d.id}`, d.to ? 'Eshikni ochish' : 'Kirish eshigini ochish', x, z, .85, () => openDoor(d));
+        if (!d.want) near(`open-${d.id}`, d.to ? `${TO[d.to]?.slice(0, -2) || d.to} eshigini ochish` : 'Kirish eshigini ochish', x, z, .85, () => openDoor(d));
         else if (d.open > .6) {
           near(`go-${d.id}`, d.to ? `${TO[d.to] || d.to} o'tish` : 'Koridorga chiqish', x, z, .9, () => through(d));
           near(`close-${d.id}`, 'Eshikni yopish', x, z, .8, () => toggleDoor(d, false));
@@ -557,12 +567,18 @@ export default function createRoom(game) {
         basin.set(true); audio.water(basin.tap.id, true, false);
         reach(toWorld(basin.tap.from[0], basin.tap.from[1] - .12, basin.tap.from[2]), () => { basin.set(false); audio.water(basin.tap.id, false, false); flags().needWash = false; game.save(); game.host.toast("Qo'llaringiz top-toza bo'ldi"); }, { dur: 1.8, when: .8, stand: toWorld(basin.tap.at[0], 0, basin.tap.at[1]) });
       });
-      for (const [i, seat] of seats.entries()) near(`sit-${i}`, seat.label, seat.stand[0], seat.stand[1], .8, () => sitDown(seat));
+      const dist = (s) => Math.hypot(P.x - O.x - s.stand[0], P.z - O.z - s.stand[1]);
+      for (const [i, seat] of seats.entries()) { // bir xil nomli joylardan faqat eng yaqini (ikkita bir xil tugma chiqmaydi)
+        if (seat.toilet && unflushed) continue; // avval suv tushiriladi
+        if (!seats.some((s) => s.label === seat.label && dist(s) < dist(seat))) near(`sit-${i}`, seat.label, seat.stand[0], seat.stand[1], .8, () => sitDown(seat));
+      }
       for (const [i, w] of taps.entries()) {
         const T = w.tap, label = T.shower ? (w.on ? "Dushni o'chirish" : 'Dushni yoqish') : T.tub ? (w.on ? 'Vanna suvini yopish' : 'Vannaga suv quyish') : (w.on ? "Jo'mrakni yopish" : "Jo'mrakni ochish");
         near(`tap-${i}`, label, T.at[0], T.at[1], .75, () => reach(toWorld(...T.knob), () => { w.set(!w.on); audio.play('switch'); audio.water(T.id, w.on, !!T.shower); }, { stand: T.shower ? null : toWorld(T.at[0], 0, T.at[1]) }));
       }
-      if (wc) { const t = TOILET[room.id]; near('flush', 'Suvni tushirish', t.x, t.z + 1.0, .65, () => reach(toWorld(t.x, .84, t.z + .11), () => { wc.press(); audio.play('flush'); }, { stand: toWorld(t.x, 0, t.z + .98) })); }
+      const head = taps.find((w) => w.tap.shower && w.on);
+      if (head && !underHead(head)) near('shower-in', 'Dush ostiga kirish', head.tap.at[0], head.tap.at[1], 1.2, () => { glide = { x: O.x + head.tap.from[0], z: O.z + head.tap.from[2], t: 0, x0: P.x, z0: P.z }; });
+      if (wc) { const t = TOILET[room.id]; near('flush', 'Suvni tushirish', t.x, t.z + 1.0, unflushed ? 1.2 : .65, () => reach(toWorld(t.x, .84, t.z + .11), () => { wc.press(); audio.play('flush'); unflushed = false; }, { stand: toWorld(t.x, 0, t.z + .98) })); }
       // buyumlar: eng yaqin ikkitasi
       const from = chest();
       const close = [...items.values()].filter((o) => !o.fly && !o.anim)
@@ -580,14 +596,14 @@ export default function createRoom(game) {
   function cameraYaw(yaw) {
     const a = new THREE.Vector3(P.x, P.y + 1.72, P.z), b = new THREE.Vector3();
     let best = yaw, most = 0;
-    for (const off of [0, .4, -.4, .8, -.8, 1.25, -1.25, 1.7, -1.7]) {
+    for (const off of [0, .4, -.4, .8, -.8, 1.25, -1.25, 1.7, -1.7, 2.35, -2.35, Math.PI]) {
       const y = yaw + off; b.set(a.x - Math.sin(y) * 1.9, a.y + .55, a.z - Math.cos(y) * 1.9);
       const box = area.camera.box; b.x = clamp(b.x, box.minX, box.maxX); b.z = clamp(b.z, box.minZ, box.maxZ);
       const d = world.cast(a, b) * a.distanceTo(b);
-      if (d > 1.35) return y;
+      if (d > 1.35) return { yaw: y, d };
       if (d > most) { most = d; best = y; }
     }
-    return best;
+    return { yaw: best, d: most };
   }
   function swingTo(d, v) { const w = d.open; d.open = v; swing(d, 0); d.open = w; }
   function toggle(k) { room.act(k); const T = room.st.T; flags().fx[room.id] = { lamp: T.lamp, tv: T.tv, cur: T.cur }; game.save(); }

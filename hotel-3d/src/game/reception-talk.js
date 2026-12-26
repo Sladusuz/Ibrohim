@@ -89,7 +89,7 @@ async function info(ctx) {
       const w = wifi(s.floor); s.flags.wifi = true; game.save();
       await say(`Tarmoq: ${w.net}. Parol: ${w.pass}. Xona raqamingizni eslab qolsangiz, parol ham esda qoladi.`);
     } else if (a === 'car') {
-      await say(["Kumushrang sedan kirish oldida turibdi: eshikdan chiqsangiz, chap tomonda.", "Yoniga borib «Mashinaga o'tirish» tugmasini bosing. Sekin haydang, piyodalarga yo'l bering!"]);
+      await say(["Kumushrang sedan kirish oldida turibdi: eshikdan chiqsangiz, chap tomonda.", "Yoniga borib «Sedanga o'tirish» tugmasini bosing. Sekin haydang, piyodalarga yo'l bering!"]);
     } else {
       const b = await say("Kirish qarshisida ko'l va sohil yo'lagi, yaqinda bog', favvora va do'konlar bor. Shahar xaritasini beraymi?", [c('Ha, xarita bering', 'yes'), c("Yo'q, rahmat", 'no')]);
       if (b === 'yes') { game.hold('map'); await say("Marhamat. Xaritani qo'lingizga oldingiz. Sayringiz maroqli bo'lsin!"); }

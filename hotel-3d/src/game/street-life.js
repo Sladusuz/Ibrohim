@@ -48,7 +48,7 @@ function buildDoors() {
 }
 
 const DOORMAN_TALK = {
-  car: "Oq sedan, qora jip va sport mashina soyabon ostida turibdi. Yoniga borib «o'tirish» tugmasini bosing - kalit ichida. Ehtiyot bo'lib haydang!",
+  car: "Kumushrang sedan, qora jip va sport mashina soyabon ostida turibdi. Yoniga borib «o'tirish» tugmasini bosing - kalit ichida. Ehtiyot bo'lib haydang!",
   desk: "Aylanma eshikdan kiring yoki yon eshiklardan - ular o'zi ochiladi. Qabulxona to'g'ridan-to'g'ri oldingizda.",
   city: "Old tomonda favvora va hovuz bor, yo'lning narigi tomonida xiyobon. Kechqurun juda chiroyli - bemalol sayr qiling.",
 };
@@ -78,7 +78,7 @@ export function createStreetLife(game) {
     const done = () => { game.player.anim = null; };
     game.ui.dialogue({
       name: "Eshik og'asi",
-      text: game.state.checkedIn ? "Xush kelibsiz! Xonangiz tayyormi? Nima bilan yordam beray?" : 'Assalomu alaykum, mehmonxonamizga xush kelibsiz! Nima bilan yordam beray?',
+      text: game.state.checkedIn ? "Xush kelibsiz! Xonangiz yoqdimi? Nima bilan yordam beray?" : 'Assalomu alaykum, mehmonxonamizga xush kelibsiz! Nima bilan yordam beray?',
       choices: [{ label: 'Mashinalar qayerda?', value: 'car' }, { label: 'Qabulxonaga qanday boraman?', value: 'desk' }, { label: "Atrofda nima bor?", value: 'city' }, { label: 'Rahmat, hammasi yaxshi', value: 'bye' }],
     }).then((v) => (v && DOORMAN_TALK[v] ? game.ui.dialogue({ name: "Eshik og'asi", text: DOORMAN_TALK[v] }) : v === 'bye' ? game.ui.dialogue({ name: "Eshik og'asi", text: 'Marhamat! Yaxshi dam oling.' }) : null)).then(done, done);
   }

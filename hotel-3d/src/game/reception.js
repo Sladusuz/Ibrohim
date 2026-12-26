@@ -22,10 +22,10 @@ const SEATS = [
   { x: 6.85, z: 38.45, yaw: 0, sx: 6.85, sz: 39.12 },
   ...[-1, 1].map((s) => { const yaw = Math.PI - s * .25, x = s * 8.3, z = 41.5; return { x, z, yaw, sx: x + Math.sin(yaw) * .8, sz: z + Math.cos(yaw) * .8 }; }),
 ];
-/** tashqi sahnadagi fon odamlari: (px,pz) bo'yicha topiladi */
+/** tashqi sahnadagi fon odamlari: (px,pz) bo'yicha topiladi; moveTo - foyedagi joyi (o'tirganlar oldinroqqa: oyoqlari divan ichida qolmaydi) */
 const SITTERS = [
-  { key: 'anvar', px: -7.0, pz: 38.45, head: 1.5, at: [-6.9, 39.2], radius: 1.0 },
-  { key: 'madina', px: 7.9, pz: 38.45, head: 1.5, at: [7.9, 39.15], radius: 1.0 },
+  { key: 'anvar', px: -7.0, pz: 38.45, moveTo: [-7.0, 38.8, 0], head: 1.5, at: [-6.9, 39.2], radius: 1.0 },
+  { key: 'madina', px: 7.9, pz: 38.45, moveTo: [7.9, 38.8, 0], head: 1.5, at: [7.9, 39.15], radius: 1.0, side: -1 /* o'ng tomonda ustun: kamera chapdan qaraydi */ },
   // stol ortidagi kostyumli kishi foyeda taksi kutayotgan mehmonga "ko'chiriladi" (4.6, 40.2 dagi model o'yinchiga o'xshaydi)
   { key: 'rustam', px: -1.4, pz: 34, moveTo: [4.6, 40.2, -2.2], head: 1.95, at: [4.6, 40.2], radius: 1.35, turns: true },
 ];
@@ -158,7 +158,7 @@ export default function createLobby(game) {
   const want = new THREE.Vector3(), aim = new THREE.Vector3();
   function conversationCamera(dt) {
     const npc = conv.npc, dx = npc.x - P.x, dz = npc.z - P.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d, rx = -uz, rz = ux;
-    const wide = camera.aspect > 1, back = wide ? 1.0 : 1.25, side = wide ? .7 : .72;
+    const wide = camera.aspect > 1, back = wide ? 1.0 : 1.25, side = (wide ? .7 : .72) * (npc.side || 1);
     want.set(clamp(P.x - ux * back + rx * side, LOBBY.minX + .3, LOBBY.maxX - .3), Math.max(npc.head + .12, LOBBY.floor + 1.75), clamp(P.z - uz * back + rz * side, LOBBY.minZ + .3, LOBBY.maxZ - .15));
     // tik ekranda suhbatdosh tepada (pastda oyna), yotiq ekranda chapda (o'ngda oyna) ko'rinadi
     aim.set(npc.x + (wide ? rx * .95 : 0), npc.head - (wide ? .35 : .8), npc.z + (wide ? rz * .95 : 0));
@@ -306,7 +306,12 @@ export default function createLobby(game) {
         { id: 'talk', label: 'Gaplashish', x: LOBBY.talk.x, z: LOBBY.talk.z, radius: 1.8, run: () => converse(area, clerk, 'Sardor, qabulxona', clerkTalk, [-.25, 36.65]) },
         { id: 'bell', label: "Qo'ng'iroqni chalish", x: .75, z: 36.55, radius: 1.15, run: () => ringBell(clerk) },
         { id: 'guest-dilnoza', label: 'Salomlashish', x: guest.x, z: guest.z, radius: 1.5, run: () => converse(area, guest, GUESTS.dilnoza.name, GUESTS.dilnoza.talk) },
-        ...sitters.map((n) => ({ id: `guest-${n.key}`, label: 'Salomlashish', x: n.at[0], z: n.at[1], radius: n.radius, run: () => converse(area, n, GUESTS[n.key].name, GUESTS[n.key].talk) })),
+        ...sitters.map((n) => ({ id: `guest-${n.key}`, label: 'Salomlashish', x: n.at[0], z: n.at[1], radius: n.radius, run: () => {
+          // divanda o'tirgan mehmonning orqasidan salom berilsa - oldiga o'tamiz (kamera divan ortida qolmasin)
+          let stand = null;
+          if (!n.turns && (n.side || P.z < n.z + .7)) { const q = { x: n.x + (n.side || (P.x < n.x ? -1 : 1)) * .55, z: n.z + 1.15 }; world.push(q, game.player.radius); stand = [q.x, q.z]; }
+          converse(area, n, GUESTS[n.key].name, GUESTS[n.key].talk, stand);
+        } })),
         ...SEATS.map((q, i) => ({ id: `sit-${i}`, label: "O'tirish", x: q.sx, z: q.sz, radius: .95, run: () => sit(area, q) })),
         { id: 'tea', label: 'Choy quyib olish', x: -11.25, z: 37.05, radius: 1.45, run: () => take('tea', "Issiq ko'k choy qo'lingizda") },
         { id: 'apple', label: 'Olma olish', x: 11.2, z: 37.45, radius: 1.4, run: () => take('apple', "Olma qo'lingizda") },

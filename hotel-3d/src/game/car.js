@@ -280,6 +280,19 @@ export default function createDrive(game) {
     return { kmh, letter };
   }
 
+  const seen = new camera.position.constructor();
+  /** kamerani baland devorlardan bir metrcha chetga suradi (do'kon soyabonlari devordan 0.95 m chiqqan) */
+  function offWalls(p, r = 1.15) {
+    world.each(p.x - r, p.z - r, p.x + r, p.z + r, (o) => {
+      if (o.t !== 'poly' || o.h < 6) return;
+      for (let i = 0, j = o.p.length - 1; i < o.p.length; j = i++) {
+        const [ax, az] = o.p[j], ux = o.p[i][0] - ax, uz = o.p[i][1] - az;
+        const u = clamp(((p.x - ax) * ux + (p.z - az) * uz) / (ux * ux + uz * uz || 1), 0, 1), dx = p.x - ax - ux * u, dz = p.z - az - uz * u, d = Math.hypot(dx, dz);
+        if (d < r && d > 1e-6) { p.x += dx / d * (r - d); p.z += dz / d * (r - d); }
+      }
+    });
+  }
+
   function driverView(dt, info) {
     const c = car, rig = game.rig, first = game.state.firstPerson;
     const s = seatPos(); P.set(s.x, s.y, s.z); player.yaw = c.ry; player.speed = 0; anim('sit');
@@ -301,6 +314,15 @@ export default function createDrive(game) {
       if (looked > 1.4 && Math.abs(c.v) > .6) rig.yaw += d * (1 - Math.exp(-dt * (1.6 + Math.abs(c.v) * .12)));
       target.set(c.x, streetGround(c.x, c.z), c.z);
       rig.follow(dt, target, { dist: camera.aspect < 1 ? 7.6 : 6.6, pivot: 1.25, world, ground: streetGround, ceiling: streetCeiling });
+      // devorga yaqin bo'lsa soyabonlar ichida qolmaydi; orqada devor bo'lsa tepadan qaraydi
+      camera.getWorldDirection(seen).multiplyScalar(rig.cur + 1).add(camera.position);
+      offWalls(camera.position);
+      const near = clamp((4 - rig.cur) / 2, 0, 1);
+      if (near > 0) {
+        camera.position.y = Math.min(camera.position.y + (4 - rig.cur) * 1.6, streetCeiling(camera.position.x, camera.position.z));
+        seen.lerp(wantAt.set(target.x + Math.sin(rig.yaw) * 1.4, target.y + .9, target.z + Math.cos(rig.yaw) * 1.4), near);
+      }
+      camera.lookAt(seen);
     }
     lastYaw = rig.yaw; lastPitch = rig.pitch;
   }
