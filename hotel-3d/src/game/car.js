@@ -5,7 +5,8 @@ import { createDents } from './car-dents.js';
 import { createCarFx } from './car-fx.js';
 import * as THREE from 'three';
 import { HERO_CARS, streetGround, streetCeiling } from './world.js';
-import { CARS, buildCar } from './car-model.js';
+import { CARS, SUPERCARS, gearTops, buildCar } from './car-model.js';
+import { models, loadModel } from '../exterior/assets.js';
 import { createCarHud } from './car-hud.js';
 
 // mashinalar soyabon ostidan yo'lga erkin chiqadigan burchakda qo'yiladi (ustun, ilgak va arqon to'siqlarni aylanib o'tadi)
@@ -82,9 +83,9 @@ function sync(c) { if (c.model) { c.model.group.position.set(c.x, streetGround(c
 function use(game, c) {
   if (c.model) return true;
   const traffic = game.host.city.parts.cars;
-  c.model = buildCar(traffic, c.id, c.color || HERO_CARS[c.id].color);
+  c.model = buildCar(traffic, c.id, c.color || HERO_CARS[c.id]?.color || null);
   if (!c.model) return false;
-  if (!c.from) traffic.hero[c.id].visible = false;
+  if (!c.from && !c.called) traffic.hero[c.id].visible = false;
   game.host.ext.add(c.model.group); sync(c);
   return true;
 }
@@ -126,6 +127,7 @@ function disposeFleet(game) {
   while (wrecks.length) dropWreck(game, wrecks[0]);
   for (const c of fleet.list.filter((q) => q.from)) release(game, c);
   for (const c of fleet.list) {
+    if (c.called) { if (c.shape) world.remove(c.shape); c.model?.dispose(); continue; }
     const h = HERO_CARS[c.id], hero = traffic.hero[c.id];
     world.remove(c.shape); c.model?.dispose(); c.model = null;
     hero.visible = true; hero.rotation.y = h.ry; world.named.hero[c.id] = world.obox(h.x, h.z, h.w, h.d, h.ry, { h: 1.6 });
@@ -133,6 +135,47 @@ function disposeFleet(game) {
   for (const c of traffic.cars) if (c.tr) c.held = false;
   fleet = null;
 }
+// ---------- super-mashina chaqirish ----------
+let calls = 0, calling = false;
+/** o'yinchi yonidagi bo'sh joy (mashina to'liq sig'adigan) */
+function freeSpot(world, p, yaw, cfg) {
+  const L = cfg.len / 2 + .2, W = cfg.w + .25;
+  const clear = (x, z, ry, from, to) => {
+    const fx = Math.sin(ry), fz = Math.cos(ry);
+    for (let k = from; k <= to; k += 1) for (const s of [-W, 0, W]) {
+      const q = { x: x + fx * k + fz * s, z: z + fz * k - fx * s };
+      if (world.blocked(q.x, q.z) || world.push(q, .15)) return false;
+    }
+    return true;
+  };
+  // avval oldida 40 m yo'l ochiq joy qidiriladi, bo'lmasa qisqaroq
+  for (const ahead of [40, 15, 0]) for (const r of [3, 4.5, 6, 8, 11]) for (const a of [Math.PI / 2, -Math.PI / 2, 0, Math.PI / 4, -Math.PI / 4, Math.PI]) for (const turn of [0, Math.PI, Math.PI / 2, -Math.PI / 2]) {
+    const x = p.x + Math.sin(yaw + a) * r, z = p.z + Math.cos(yaw + a) * r, ry = yaw + turn;
+    if (clear(x, z, ry, -L, L + ahead)) return { x, z, ry };
+  }
+  return null;
+}
+async function summon(game) {
+  if (calling || game.ui.blocking) return;
+  const id = await game.ui.choose('Sport mashinalar (haqiqiy tezlik)', SUPERCARS.map((v) => ({ value: v, label: `${CARS[v].name} · ${CARS[v].kmh} km/soat` })));
+  if (!id || calling) return;
+  calling = true;
+  try {
+    if (!models.has(`veh-${id}`)) { game.host.toast(`${CARS[id].name} keltirilmoqda…`); await loadModel(`veh-${id}`); }
+    ensureFleet(game);
+    const world = game.streetWorld(), P = game.player.position;
+    // oldin chaqirilgani olib ketiladi
+    for (const old of fleet.list.filter((q) => q.called)) { if (old.shape) world.remove(old.shape); old.model?.dispose(); fleet.list.splice(fleet.list.indexOf(old), 1); }
+    const at = freeSpot(world, P, game.player.yaw, CARS[id]);
+    if (!at) { game.host.toast("Bu yerga sig'maydi — ochiqroq joyga chiqing"); return; }
+    const c = { id, key: `call-${++calls}`, called: true, x: at.x, z: at.z, ry: at.ry, v: 0, roll: 0, model: null, shape: null, color: null };
+    if (!use(game, c)) throw new Error('model');
+    c.shape = box(world, c); fleet.list.push(c);
+    game.go('drive', { seamless: true, car: c.key });
+  } catch (e) { console.error(e); game.host.toast('Mashina yuklanmadi, qayta urinib ko‘ring'); }
+  finally { calling = false; }
+}
+
 /** yo'ldagi mashinalar o'yinchi yoki uning mashinasi oldida to'xtab turadi (ustidan o'tib ketmaydi) */
 function yieldTraffic(game, t, extra) {
   if (!fleet) return;
@@ -153,6 +196,7 @@ export const streetHooks = {
   enter(game) { ensureFleet(game); },
   dispose(game) { disposeFleet(game); },
   exit() {},
+  summon,
   update(game, dt, t) { yieldTraffic(game, t, game.player.position); updateWrecks(game, dt); },
   actions(game) {
     const near = fleet && nearest(game, game.player.position);
@@ -420,7 +464,7 @@ export default function createDrive(game) {
       let impact = 0; contact = null;
       for (let i = 0; i < n; i++) { impact = Math.max(impact, integrate(dt / n, yaw)); mowDown(); }
       const birds = game.host.city.parts.animals?.threats; if (birds) { birds.length = 0; birds.push({ x: c.x, z: c.z, r: 7 }); }
-      if (impact > 2.2 && bumped <= 0) { bumped = .6; crash(impact); if (impact > 6) c.v = -c.v * .2; }
+      if (impact > 2.2 && bumped <= 0) { bumped = .6; crash(Math.min(impact, 24)); if (impact > 6) c.v = -Math.sign(c.v) * Math.min(5, Math.abs(c.v) * .2); }
     }
     c.roll = (c.roll + c.v * dt / c.model.radius) % (Math.PI * 2);
     // kuzov qiyaligi: burilishda tashqariga, tormozda oldinga
@@ -437,7 +481,7 @@ export default function createDrive(game) {
     horn -= dt;
     if (!frozen && (s.horn || held('KeyH')) && horn <= 0) { horn = .42; game.sound.play('horn'); }
     // motor: 5 pog'onali avtomat quti; aylanishlar har pog'onada ko'tarilib, almashganda tushadi
-    const sp = Math.abs(c.v), tops = [6.5, 11.5, 17, 23.5, cfg.vmax + 2];
+    const sp = Math.abs(c.v), tops = gearTops(cfg.vmax);
     shift -= dt;
     if (shift <= 0) {
       if (gear < 4 && sp > tops[gear] * (throttle > .6 ? .94 : .8)) { gear++; shift = .28; }

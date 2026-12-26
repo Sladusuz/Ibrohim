@@ -1,0 +1,381 @@
+[
+ {
+  "id": "veh-chiron",
+  "uid": "c69ac6665dd84362b2a1b328d687d88d",
+  "length": 4.54,
+  "rotate": 180,
+  "tris": 48000,
+  "tex": 1024,
+  "mats": [
+   [
+    "Chiron82Mtl",
+    {
+     "name": "tyre",
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "",
+    {
+     "transmission": 0,
+     "coat": 0
+    }
+   ]
+  ],
+  "smooth": 38,
+  "changes": "decimated, rescaled, textures resized to webp"
+ },
+ {
+  "id": "veh-agera",
+  "uid": "a30e098257254fcfa1323f2841e26d13",
+  "length": 4.29,
+  "rotate": 0,
+  "tris": 48000,
+  "tex": 512,
+  "mats": [
+   [
+    "HeadlightCover",
+    {
+     "name": "glass",
+     "color": [
+      0.02,
+      0.028,
+      0.035
+     ],
+     "metallic": 0.6,
+     "rough": 0.04,
+     "alpha": 0.55,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "RearLight$|TaillightDetail",
+    {
+     "name": "light_tail",
+     "transmission": 0
+    }
+   ],
+   [
+    "",
+    {
+     "transmission": 0,
+     "coat": 0
+    }
+   ]
+  ],
+  "smooth": 38,
+  "changes": "decimated, rescaled, textures resized to webp"
+ },
+ {
+  "id": "veh-laferrari",
+  "uid": "b9d276d098e543beaa1ff76d302cd842",
+  "length": 4.7,
+  "rotate": 0,
+  "tris": 48000,
+  "tex": 1024,
+  "mats": [
+   [
+    "MirrorGlossy",
+    {
+     "name": "mirror",
+     "color": [
+      0.05,
+      0.06,
+      0.08
+     ],
+     "metallic": 0.9,
+     "rough": 0.08,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "^ClearGlass|^Glass$",
+    {
+     "name": "glass",
+     "color": [
+      0.02,
+      0.028,
+      0.035
+     ],
+     "metallic": 0.6,
+     "rough": 0.04,
+     "alpha": 0.55,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "^CarPaint$",
+    {
+     "name": "body",
+     "metallic": 0.55,
+     "rough": 0.22,
+     "coat": 1,
+     "transmission": 0
+    }
+   ],
+   [
+    "TailLight",
+    {
+     "name": "light_tail",
+     "transmission": 0
+    }
+   ],
+   [
+    "",
+    {
+     "transmission": 0,
+     "coat": 0
+    }
+   ]
+  ],
+  "smooth": 38,
+  "changes": "decimated, rescaled, textures resized to webp"
+ },
+ {
+  "id": "veh-sian",
+  "uid": "f59fafa2f66841988cd35a089c3067ca",
+  "length": 4.98,
+  "rotate": 0,
+  "tris": 48000,
+  "tex": 512,
+  "mats": [
+   [
+    "^Glass$|Dark Glasses",
+    {
+     "name": "glass",
+     "color": [
+      0.02,
+      0.028,
+      0.035
+     ],
+     "metallic": 0.6,
+     "rough": 0.04,
+     "alpha": 0.55,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "Headlights|Day.?Lights",
+    {
+     "name": "light_head",
+     "transmission": 0
+    }
+   ],
+   [
+    "Taillights|Brake.?Lights",
+    {
+     "name": "light_tail",
+     "transmission": 0
+    }
+   ],
+   [
+    "Body.?Color",
+    {
+     "name": "body",
+     "metallic": 0.6,
+     "rough": 0.25,
+     "coat": 1,
+     "transmission": 0
+    }
+   ],
+   [
+    "",
+    {
+     "transmission": 0,
+     "coat": 0
+    }
+   ]
+  ],
+  "smooth": 38,
+  "changes": "decimated, rescaled, textures resized to webp"
+ },
+ {
+  "id": "veh-p1",
+  "uid": "d805bec04cf5407fa7c036c20c726d39",
+  "length": 4.59,
+  "rotate": 0,
+  "tris": 48000,
+  "tex": 1024,
+  "mats": [
+   [
+    "windshieldwindows",
+    {
+     "name": "glass",
+     "color": [
+      0.02,
+      0.028,
+      0.035
+     ],
+     "metallic": 0.6,
+     "rough": 0.04,
+     "alpha": 0.55,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "headlight_light",
+    {
+     "name": "light_head",
+     "transmission": 0
+    }
+   ],
+   [
+    "tail_light_light",
+    {
+     "name": "light_tail",
+     "transmission": 0
+    }
+   ],
+   [
+    "main_body",
+    {
+     "name": "body",
+     "metallic": 0.45,
+     "rough": 0.25,
+     "coat": 1,
+     "transmission": 0
+    }
+   ],
+   [
+    "",
+    {
+     "transmission": 0,
+     "coat": 0
+    }
+   ]
+  ],
+  "smooth": 38,
+  "changes": "decimated, rescaled, textures resized to webp"
+ },
+ {
+  "id": "veh-gt3rs",
+  "uid": "78d5c47ab2554c2592b7e499179a0792",
+  "length": 4.56,
+  "rotate": 0,
+  "tris": 55000,
+  "tex": 1024,
+  "mats": [
+   [
+    "Glass_Windows",
+    {
+     "name": "glass",
+     "color": [
+      0.02,
+      0.028,
+      0.035
+     ],
+     "metallic": 0.6,
+     "rough": 0.04,
+     "alpha": 0.55,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "Front_Light\\.",
+    {
+     "name": "light_head",
+     "transmission": 0
+    }
+   ],
+   [
+    "Glass_Light_INT",
+    {
+     "name": "light_tail",
+     "transmission": 0
+    }
+   ],
+   [
+    "EXT_Carpaint\\.",
+    {
+     "name": "body",
+     "metallic": 0.45,
+     "rough": 0.22,
+     "coat": 1,
+     "transmission": 0
+    }
+   ],
+   [
+    "Tyre",
+    {
+     "name": "tyre",
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "",
+    {
+     "transmission": 0,
+     "coat": 0
+    }
+   ]
+  ],
+  "smooth": 38,
+  "changes": "decimated, rescaled, textures resized to webp"
+ },
+ {
+  "id": "veh-ghost",
+  "uid": "1f614e803fc24946b83bdc2dd9926d62",
+  "length": 5.4,
+  "rotate": 0,
+  "tris": 48000,
+  "tex": 512,
+  "mats": [
+   [
+    "windshield",
+    {
+     "name": "glass",
+     "color": [
+      0.02,
+      0.028,
+      0.035
+     ],
+     "metallic": 0.6,
+     "rough": 0.04,
+     "alpha": 0.55,
+     "notex": true,
+     "transmission": 0,
+     "coat": 0
+    }
+   ],
+   [
+    "primary_paint",
+    {
+     "name": "body",
+     "metallic": 0.6,
+     "rough": 0.2,
+     "coat": 1,
+     "transmission": 0
+    }
+   ],
+   [
+    "brake_light_glass|tailight_red",
+    {
+     "name": "light_tail",
+     "transmission": 0
+    }
+   ],
+   [
+    "",
+    {
+     "transmission": 0,
+     "coat": 0
+    }
+   ]
+  ],
+  "smooth": 38,
+  "changes": "decimated, rescaled, textures resized to webp"
+ }
+]

@@ -7,13 +7,48 @@ import { uniforms } from '../exterior/shared.js';
 
 /** o'lchovlar metrda, mashina o'qlarida: +z old, +x chap (haydovchi tomoni). door: eshik chizig'i (z, y), qavariq ko'pburchak */
 export const CARS = {
-  'sedan-a-hi': { label: 'Sedanga', w: .93, len: 4.86, vmax: 25, acc: 5.6, seat: { x: .4, y: .5, z: -.2 }, eye: { x: .39, y: 1.23, z: -.17 }, sill: .98, roof: 1.36, cowl: .93,
+  'sedan-a-hi': { label: 'Sedanga', w: .93, len: 4.86, kmh: 250, t0: 6.3, seat: { x: .4, y: .5, z: -.2 }, eye: { x: .39, y: 1.23, z: -.17 }, sill: .98, roof: 1.36, cowl: .93,
     door: [[-.17, .27], [.965, .27], [.965, .99], [.62, 1.2], [.24, 1.385], [-.27, 1.4], [-.27, 1]], xMin: [.56, .72], mirror: [.95, .86, 1.22, .45, 1.08], lamp: [.64, .84], head: [.66, .68], plate: [.84, .44] },
-  'suv-a-hi': { label: 'Jipga', w: .98, len: 4.98, vmax: 22, acc: 4.8, seat: { x: .43, y: .74, z: -.16 }, eye: { x: .42, y: 1.49, z: -.13 }, sill: 1.2, roof: 1.62, cowl: 1.02,
+  'suv-a-hi': { label: 'Jipga', w: .98, len: 4.98, kmh: 250, t0: 6.1, seat: { x: .43, y: .74, z: -.16 }, eye: { x: .42, y: 1.49, z: -.13 }, sill: 1.2, roof: 1.62, cowl: 1.02,
     door: [[-.11, .36], [1, .36], [1, 1.2], [.56, 1.48], [.16, 1.625], [-.26, 1.65], [-.22, 1.2]], xMin: [.58, .76], mirror: [.99, 1.05, 1.4, .5, 1.1], lamp: [.68, 1.08], head: [.7, .9], plate: [1.02, .56] },
-  'sport-hi': { label: 'Sport mashinaga', w: .93, len: 4.52, vmax: 32, acc: 8, seat: { x: .37, y: .36, z: -.36 }, eye: { x: .36, y: 1.08, z: -.36 }, sill: .92, roof: 1.19, cowl: .72,
+  'sport-hi': { label: 'Sport mashinaga', w: .93, len: 4.52, kmh: 306, t0: 3.6, seat: { x: .37, y: .36, z: -.36 }, eye: { x: .36, y: 1.08, z: -.36 }, sill: .92, roof: 1.19, cowl: .72,
     door: [[-.56, .3], [.7, .3], [.72, .96], [.32, 1.16], [.02, 1.235], [-.4, 1.235], [-.65, 1.17], [-.65, .94]], xMin: [.48, .68], mirror: [.9, .8, 1.14, .35, .8], lamp: [.6, .8], head: [.66, .66], plate: [.66, .36] },
 };
+// super-mashinalar: chaqirilganda yuklanadi (public/models/veh-*.glb, tools/models/supercars.json). open: salon ko'rinishida tom va oynalar yashiriladi
+const hyper = (name, kmh, t0, o) => {
+  const w = o.w, h = o.h, roof = h - .07, sill = o.sill ?? h - .32, sz = o.seatZ ?? -.18, cowl = o.cowl ?? .78;
+  return { name, label: name, kmh, t0, w, len: o.len, open: true, seat: { x: .37, y: h - .8, z: sz }, eye: { x: .36, y: h - .12, z: sz }, sill, roof, cowl,
+    door: [[sz - .28, .3], [sz + .95, .3], [sz + .97, sill + .04], [sz + .56, h - .1], [sz + .2, h - .02], [sz - .16, h - .02], [sz - .34, h - .1], [sz - .34, sill + .02]],
+    xMin: [w - .45, w - .25], mirror: [w - .03, sill - .06, sill + .24, sz + .7, sz + 1.15], lamp: [w - .3, sill - .08], head: [w - .28, h * .5], plate: [h * .5, .3] };
+};
+export const SUPERCARS = ['chiron', 'agera', 'laferrari', 'sian', 'p1', 'gt3rs', 'ghost'];
+Object.assign(CARS, {
+  chiron: hyper('Bugatti Chiron', 420, 2.4, { w: 1.02, h: 1.2, len: 4.54 }),
+  agera: hyper('Koenigsegg Agera RS', 447, 2.8, { w: 1.02, h: 1.14, len: 4.29 }),
+  laferrari: hyper('Ferrari LaFerrari', 350, 2.6, { w: 1, h: 1.14, len: 4.7 }),
+  sian: hyper('Lamborghini Sián', 355, 2.8, { w: 1.05, h: 1.14, len: 4.98 }),
+  p1: hyper('McLaren P1 GTR', 350, 2.8, { w: .97, h: 1.14, len: 4.59 }),
+  gt3rs: hyper('Porsche 911 GT3 RS', 310, 3.3, { w: .95, h: 1.3, len: 4.56, seatZ: -.36, cowl: .66 }),
+  ghost: hyper('Rolls-Royce Ghost', 250, 4.9, { w: .99, h: 1.55, len: 5.4, seatZ: -.3, cowl: .9, sill: 1.1 }),
+});
+/** o'yindagi haydash formulasi (car.js: pedal, quti) bilan 0-100 vaqti - acc shu bo'yicha tanlanadi */
+export const gearTops = (vmax) => [.2, .33, .48, .68, 1.03].map((k) => k * vmax);
+function to100(acc, vmax) {
+  const tops = gearTops(vmax), dt = 1 / 60;
+  let v = 0, t = 0, gas = 0, gear = 0, shift = 0;
+  for (; v < 100 / 3.6 && t < 20; t += dt) {
+    gas = Math.min(1, gas + dt * 3); shift -= dt;
+    if (shift <= 0 && gear < 4 && v > tops[gear] * .94) { gear++; shift = .28; }
+    v += acc * gas * Math.max(0, 1 - (v / vmax) ** 2) * (shift > 0 ? .25 : 1) * (gear < 2 ? 1.12 : 1) * dt;
+  }
+  return t;
+}
+for (const c of Object.values(CARS)) {
+  c.vmax = c.kmh / 3.6;
+  let lo = 1, hi = 60;
+  for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2; if (to100(m, c.vmax) > c.t0) lo = m; else hi = m; }
+  c.acc = hi;
+}
 export const DOOR_OPEN = 1.05;
 
 // ---------- geometriyani bo'lish ----------
@@ -53,7 +88,10 @@ function splitGeometry(geo, cfg) {
     const wheel = W && tri.every((i) => W.getZ(i) > .5 && W.getZ(i) < 1.5);
     if (wheel) { (z > .3 ? (x > 0 ? out.wl : out.wr) : out.body).push(...tri); continue; }
     const paint = PBR ? PBR.getW(tri[0]) > .5 : false;
-    const inner = !paint && Math.abs(x) < cfg.w - .14 && y > .24 && y < cfg.sill + .24 && z > cfg.seat.z - 1.05 && z < cfg.cowl - .06 ? out.inner : out.body;
+    const roofed = cfg.open && y > cfg.sill && y < cfg.roof + .2 && Math.abs(x) < cfg.w - .14 && z > cfg.seat.z - .9 && z < cfg.cowl + .15; // tom va old oyna
+    const inner = roofed || (!paint && Math.abs(x) < cfg.w - .14 && y > .24 && y < cfg.sill + .24 && z > cfg.seat.z - 1.05 && z < cfg.cowl - .06) ? out.inner : out.body;
+    // ochiq super-mashinada modelning eshik ichi va salon qoplamasi ham salon ko'rinishida yashirinadi (eshik bilan kesilmaydi)
+    if (cfg.open && Math.abs(x) < cfg.w - .17 && y > .2 && y < cfg.roof + .2 && z > cfg.seat.z - .9 && z < cfg.cowl + .1) { out.inner.push(...tri); continue; }
     if (x > mx && y > my0 && y < my1 && z > mz0 && z < mz1) { out.door.push(...tri); if (x > 0) for (const i of tri) mbox.expandByPoint(new THREE.Vector3(P.getX(i), P.getY(i), P.getZ(i))); continue; } // yon oyna
     const vz = tri.map((i) => P.getZ(i)), vy = tri.map((i) => P.getY(i));
     if (x <= (y > 1 ? cfg.xMin[0] : cfg.xMin[1]) || Math.max(...vz) < z0 || Math.min(...vz) > z1 || Math.max(...vy) < y0 || Math.min(...vy) > y1) { inner.push(...tri); continue; }

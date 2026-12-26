@@ -40,6 +40,7 @@ export default function createStreet(game) {
       if (revolving || side) { game.sound.play('door'); game.go('lobby'); }
     },
     /** [{id, label, x, z, radius, run}] */
+    callCar() { cars.summon(game); },
     actions() {
       const fight = () => {
         const people = game.host.city.parts.people, P = game.player.position;

@@ -144,6 +144,7 @@ export function createGame(host) {
     if (id === 'stop') m.stop(); else if (id) emote(id);
   }
   ui.button('g-round g-emote', ui.root.querySelector('.g-row'), '☺', 'Harakatlar', emoteMenu);
+  ui.button('g-round g-emote g-cars', ui.root.querySelector('.g-row'), '🏎', 'Sport mashinalar', () => area?.callCar?.()).hidden = true;
   async function menu() {
     const v = await ui.choose('Menyu', [{ label: 'Davom etish', value: 'go' }, { label: state.muted ? 'Tovushni yoqish' : "Tovushni o'chirish", value: 'mute' }, { label: state.firstPerson ? "3-shaxs ko'rinishi" : "1-shaxs ko'rinishi", value: 'view' }, { label: "Shahar ko'rinishi", value: 'city' }, { label: 'Ko\'chaga qaytish', value: 'street' }, { label: 'Mualliflar', value: 'credits' }, { label: 'Boshidan boshlash', value: 'reset' }]);
     if (v === 'mute') toggleMute();
@@ -176,7 +177,7 @@ export function createGame(host) {
     player.anim = null; player._name = ''; player.velocity.set(0, 0, 0); player.speed = 0;
     player.mount(area.scene); light(); player.sync();
     rig.yaw = params.yaw ?? player.yaw; rig.pitch = area.camera?.pitch ?? .2; rig.snap = true; idle = 9;
-    ui.walking(!area.ownsPlayer); ui.root.querySelector('.g-emote').hidden = !!(area.ownsPlayer || area.quiet); input.clear(); host.resize(); hud();
+    ui.walking(!area.ownsPlayer); ui.root.querySelector('.g-emote').hidden = !!(area.ownsPlayer || area.quiet); ui.root.querySelector('.g-cars').hidden = !area.callCar; input.clear(); host.resize(); hud();
   }
   /** boshqa rejimga o'tish. params.seamless - qorayishsiz (ko'cha <-> mashina); params.from avtomatik qo'yiladi */
   async function go(name, params = {}) {

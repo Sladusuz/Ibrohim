@@ -166,6 +166,27 @@ def _resmooth(e, o):
     o.data.set_sharp_from_angle(angle=math.radians(e['smooth']))
     o.data.shade_smooth() if hasattr(o.data, 'shade_smooth') else None
     o.data.set_sharp_from_angle(angle=math.radians(e['smooth']))
+def _drop_broken_textures(out):
+    """Blender ba'zi rasmlarni yoza olmaydi: manbasiz tekstura GLTFLoader'ni yiqitadi - olib tashlab, to'q rang qo'yiladi."""
+    b = open(out, 'rb').read(); n = int.from_bytes(b[12:16], 'little'); j = json.loads(b[20:20 + n]); rest = b[20 + n:]
+    bad = {i for i, t in enumerate(j.get('textures', [])) if t.get('source') is None and not t.get('extensions')}
+    if not bad: return
+    remap = {}
+    for i in range(len(j['textures'])):
+        if i not in bad: remap[i] = len(remap)
+    for m in j['materials']:
+        pbr = m.setdefault('pbrMetallicRoughness', {})
+        for owner, key in [(pbr, 'baseColorTexture'), (pbr, 'metallicRoughnessTexture'), (m, 'normalTexture'), (m, 'occlusionTexture'), (m, 'emissiveTexture')]:
+            d = owner.get(key)
+            if not d: continue
+            if d['index'] in bad:
+                del owner[key]
+                if key == 'baseColorTexture': pbr['baseColorFactor'] = [.03, .03, .035, 1]
+            else: d['index'] = remap[d['index']]
+    j['textures'] = [t for i, t in enumerate(j['textures']) if i not in bad]
+    js = json.dumps(j, separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4)
+    body = len(js).to_bytes(4, 'little') + b'JSON' + js + rest
+    open(out, 'wb').write(b[:8] + (12 + len(body)).to_bytes(4, 'little') + body)
 def build(e, src, out):
     import bpy, mathutils
     bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene
@@ -237,6 +258,7 @@ def build(e, src, out):
         if im.size[0] and max(im.size) > tex:
             k = tex / max(im.size); im.scale(max(1, int(im.size[0] * k)), max(1, int(im.size[1] * k))); im.pack()
     bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_image_format='WEBP', export_image_quality=85, export_animations=anim, export_yup=True, export_cameras=False, export_lights=False, **(hook.export_args(e) if hook else {}))
+    _drop_broken_textures(out)
     if hook: hook.post(e, out)
     after = sum(len(p.vertices) - 2 for o in meshes for p in o.data.polygons)
     print(f"{e['id']}: tris {tris} -> {after}, o'lcham(x,y_tepa,z) = {d[0]*s:.2f} x {d[2]*s:.2f} x {d[1]*s:.2f} m, {os.path.getsize(out)//1024} KB")

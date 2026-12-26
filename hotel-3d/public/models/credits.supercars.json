@@ -1,0 +1,58 @@
+[
+ {
+  "id": "veh-chiron",
+  "title": "Bugatti Chiron",
+  "author": "Christopher_Gaming",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/c69ac6665dd84362b2a1b328d687d88d",
+  "changes": "decimated, rescaled, textures resized to webp"
+ },
+ {
+  "id": "veh-agera",
+  "title": "Koenigsegg Agera RS",
+  "author": "RongstadJ",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/a30e098257254fcfa1323f2841e26d13",
+  "changes": "decimated, rescaled, textures resized to webp"
+ },
+ {
+  "id": "veh-laferrari",
+  "title": "Ferrari-laferrari",
+  "author": "theo9728",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/b9d276d098e543beaa1ff76d302cd842",
+  "changes": "decimated, rescaled, textures resized to webp"
+ },
+ {
+  "id": "veh-sian",
+  "title": "2020 Lamborghini Sian FKP37 [Texture Reupload]",
+  "author": "Hari",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/f59fafa2f66841988cd35a089c3067ca",
+  "changes": "decimated, rescaled, textures resized to webp"
+ },
+ {
+  "id": "veh-p1",
+  "title": "Free McLaren P1 GTR",
+  "author": "Desiccated_Lemon",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/d805bec04cf5407fa7c036c20c726d39",
+  "changes": "decimated, rescaled, textures resized to webp"
+ },
+ {
+  "id": "veh-gt3rs",
+  "title": "Porsche 911 GT3",
+  "author": "ChevroletSS",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/78d5c47ab2554c2592b7e499179a0792",
+  "changes": "decimated, rescaled, textures resized to webp"
+ },
+ {
+  "id": "veh-ghost",
+  "title": "Rolls Royce Ghost",
+  "author": "kurojishi",
+  "license": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/1f614e803fc24946b83bdc2dd9926d62",
+  "changes": "decimated, rescaled, textures resized to webp"
+ }
+]

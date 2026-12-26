@@ -36,6 +36,12 @@ export async function loadAll(ids, tex, onProgress) {
   await pool(jobs, 6, onProgress);
 }
 
+/** bitta modelni kerak bo'lganda yuklaydi (masalan chaqirilgan super-mashina) */
+export async function loadModel(id) {
+  if (models.has(id)) return;
+  const g = await gltf.loadAsync(modelURL(id)); if (PHONE) g.parser = null; models.set(id, g);
+}
+
 const KEEP = ['position', 'normal', 'uv', 'color'];
 /** Statik modelni material bo'yicha birlashtirilgan qismlarga ajratadi. */
 export function staticParts(id) {
