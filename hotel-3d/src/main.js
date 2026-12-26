@@ -29,6 +29,7 @@ async function start() {
   const canvas = $('#c'), renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1; renderer.info.autoReset = false;
   const q = new URLSearchParams(location.search), LITE = q.has('lite');
+  if ('serviceWorker' in navigator && import.meta.env.PROD && !q.has('test')) navigator.serviceWorker.register(import.meta.env.BASE_URL + 'sw.js').catch((e) => console.warn('ilova keshi yoqilmadi', e));
   const DPR = Math.min(devicePixelRatio, LITE ? 1 : 2); let ratio = +(q.get('dpr') || Math.min(DPR, LITE ? 1 : 1.5));
   const guard = createGuard(renderer, canvas, { lite: LITE, debug: q.has('debug') });
   const toast = (msg) => { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 4000); };
@@ -229,6 +230,7 @@ async function start() {
     const [p, t] = pose('Umumiy'); camera.up.set(0, 1, 0); camera.position.copy(p); oc.target.copy(t); camera.fov = fovC(); camera.updateProjectionMatrix(); oc.enabled = true; orbit(0); cur(vb, 'Umumiy');
   }
   $('#play').onclick = () => play();
+  installable();
 
   // ---------- xona boshqaruvi ----------
   function syncActs() {
@@ -319,4 +321,21 @@ async function start() {
   $('#load').classList.add('done'); mode('city'); goView('Umumiy', 3.6); renderer.setAnimationLoop(frame);
   // birinchi xona fonda yuklanadi
   if (entryId() && !PHONE) setTimeout(() => ensure(entryId(), false), 1500); // telefonda xona faqat kirilganda yuklanadi
+}
+
+/** ilova sifatida o'rnatish: Android'da brauzer oynasi ochiladi, iPhone'da faqat qo'lda qo'shish mumkin - yo'l ko'rsatiladi */
+function installable() {
+  const btn = document.querySelector('#app'), box = document.querySelector('#apphelp');
+  if (matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone) return; // allaqachon ilova
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let prompt = null;
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); prompt = e; btn.hidden = false; });
+  addEventListener('appinstalled', () => { btn.hidden = true; });
+  if (ios) btn.hidden = false;
+  btn.onclick = () => {
+    if (prompt) { prompt.prompt(); prompt = null; btn.hidden = true; return; }
+    box.querySelector('ol').innerHTML = "<li>Saytni <b>Safari</b>da oching.</li><li>Pastdagi (yoki tepadagi) <b>Ulashish</b> tugmasini bosing ⎋</li><li><b>«Bosh ekranga qo'shish»</b> ni tanlang.</li><li>Bosh ekrandagi <b>Ibrohim Hotel</b> belgisidan oching.</li>";
+    box.showModal();
+  };
+  box.querySelector('.x').onclick = () => box.close();
 }

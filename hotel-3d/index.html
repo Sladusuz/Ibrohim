@@ -6,6 +6,14 @@
 <meta name="theme-color" content="#0b1030" />
 <meta name="description" content="Interaktiv 3D mehmonxona: qavatni tanlang, xonaga kiring va ichida yuring." />
 <title>Ibrohim Hotel — Tashkent City</title>
+<!-- ilova sifatida o'rnatish: bosh ekran belgisi va to'liq ekran -->
+<link rel="manifest" href="./manifest.webmanifest" />
+<link rel="apple-touch-icon" href="./icons/icon-180.png" />
+<link rel="icon" href="./icons/icon-192.png" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Ibrohim Hotel" />
 </head>
 <body data-mode="load">
 <canvas id="c" aria-label="Mehmonxonaning interaktiv 3D sahnasi"></canvas>
@@ -41,6 +49,11 @@
   <div class="head"><h2 id="credh">Mualliflar</h2><button class="x" type="button" aria-label="Yopish">✕</button></div>
   <p>Saytdagi 3D modellar va materiallar mualliflari. CC BY modellar o'lchami va tuzilishi moslashtirilgan holda ishlatilgan.</p>
   <ul class="list">Yuklanmoqda…</ul>
+</dialog>
+<button id="app" class="city ui" type="button" hidden>📲 Ilovani o'rnatish</button>
+<dialog id="apphelp" aria-labelledby="apph">
+  <div class="head"><h2 id="apph">Ilova qilib o'rnatish</h2><button class="x" type="button" aria-label="Yopish">✕</button></div>
+  <ol></ol>
 </dialog>
 <div id="fade"></div>
 <script type="module" src="/src/main.js"></script>
