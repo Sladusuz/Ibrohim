@@ -41,6 +41,19 @@ export default function createStreet(game) {
     },
     /** [{id, label, x, z, radius, run}] */
     actions() {
+      const fight = () => {
+        const people = game.host.city.parts.people, P = game.player.position;
+        let q = null, best = 1.9;
+        for (const o of people?.list || []) {
+          if (o.hidden || o.down || o.clip === 'sit' || o.id === 'doorman' || Math.abs(o.x - P.x) > 2 || Math.abs(o.z - P.z) > 2) continue;
+          const d = Math.hypot(o.x - P.x, o.z - P.z); if (d < best) { best = d; q = o; }
+        }
+        return q ? [{ id: 'punch', label: 'Urish', x: q.x, z: q.z, radius: 2.2, run: () => {
+          const pl = game.player, dx = q.x - pl.position.x, dz = q.z - pl.position.z, d = Math.hypot(dx, dz) || 1, fx = dx / d, fz = dz / d;
+          pl.yaw = Math.atan2(fx, fz); pl.speed = 0; pl.character?.emotes?.play('punch');
+          setTimeout(() => { if (people.knock(q, fx * 2.4, fz * 2.4, fx, fz)) game.sound.play('bump'); }, 260);
+        } }] : [];
+      };
       const s = nearShop();
       return [
         ...(MOSQUEDOOR.x !== undefined ? [{ id: 'mosque', label: 'Masjidga kirish', x: MOSQUEDOOR.x, z: MOSQUEDOOR.z, radius: 4, run: () => game.go('mosque') },
@@ -48,7 +61,7 @@ export default function createStreet(game) {
         ...(MALLGATE.x !== undefined ? [{ id: 'mall', label: "Tashkent City Mall'ga kirish", x: MALLGATE.x, z: MALLGATE.z, radius: 6, run: () => game.go('mall') }] : []),
         ...(s ? [{ id: 'shop', label: `${s.name}: xarid`, x: s.x, z: s.z, radius: 2.4, run: () => shop.open(s.name) }] : []),
         { id: 'enter', label: 'Mehmonxonaga kirish', x: 0, z: 46, radius: 2.2, run: () => { game.sound.play('door'); game.go('lobby'); } },
-        ...life.actions(), ...cars.actions(game),
+        ...life.actions(), ...cars.actions(game), ...fight(),
       ];
     },
   };

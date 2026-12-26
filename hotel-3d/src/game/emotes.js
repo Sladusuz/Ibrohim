@@ -5,6 +5,7 @@ import * as THREE from 'three';
 export const EMOTES = [
   { id: 'jump', label: 'Sakrash', dur: .8 },
   { id: 'kick', label: 'Tepish', dur: .9 },
+  { id: 'punch', label: 'Musht', dur: .6 },
   { id: 'wave', label: "Qo'l silkish", dur: 2.6 },
   { id: 'clap', label: 'Qarsak', dur: 2.4 },
   { id: 'up', label: "Qo'l ko'tarish", dur: 2.4 },
@@ -72,6 +73,11 @@ export function createEmotes(character) {
       const k = Math.sin(Math.PI * smooth(t / .9));
       aim('RightUpLeg', 'RightLeg', .05, -1 + k * .9, k * 1.1); aim('RightLeg', 'RightFoot', 0, -1 + k * 1.05, -.5 + k * 1.6);
       tilt('Spine', -.18 * k); aim('LeftArm', 'LeftForeArm', -.7, -.5, .4 * k); aim('RightArm', 'RightForeArm', .7, -.5, -.4 * k);
+    },
+    punch() {
+      const k = Math.sin(Math.PI * Math.min(1, t / .6));
+      aim('RightArm', 'RightForeArm', .4 - .25 * k, -.8 + .8 * k, -.25 + 1.25 * k); aim('RightForeArm', 'RightHand', -.1, .9 - .85 * k, .35 + .65 * k);
+      aim('LeftArm', 'LeftForeArm', -.35, -.75, .4); aim('LeftForeArm', 'LeftHand', .25, .8, .55); tilt('Spine', .22 * k);
     },
     wave() { aim('RightArm', 'RightForeArm', .9, .25, .2); aim('RightForeArm', 'RightHand', Math.sin(t * 9) * .5 + .15, 1, .15); },
     clap() { const o = Math.abs(Math.sin(t * 9)) * .13 + .03; B.Spine.getWorldPosition(a); const y = a.y; for (const [s, m] of [['Right', 1], ['Left', -1]]) { B.Hips.getWorldPosition(a); reach(s, world(o * m, 0, .34).add(a.setY(y + .22))); } },

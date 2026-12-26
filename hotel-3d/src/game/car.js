@@ -19,6 +19,7 @@ let fleet = null; // { list, last } - o'yin davomida saqlanadi (mashina qoldiril
 /** mashina o'qlaridagi nuqta -> dunyo (lx: chapga, lz: oldinga) */
 const toWorld = (c, lx, lz) => ({ x: c.x + lx * Math.cos(c.ry) + lz * Math.sin(c.ry), z: c.z - lx * Math.sin(c.ry) + lz * Math.cos(c.ry) });
 const toLocal = (c, x, z) => ({ x: (x - c.x) * Math.cos(c.ry) - (z - c.z) * Math.sin(c.ry), z: (x - c.x) * Math.sin(c.ry) + (z - c.z) * Math.cos(c.ry) });
+const keyOf = (c) => c.key || c.id;
 const box = (world, c) => world.obox(c.x, c.z, CARS[c.id].w * 2, CARS[c.id].len, c.ry, { h: 1.6 });
 
 // ---------- urilgan begona mashinalar: alohida nusxaga almashtirilib pachoqlanadi, keyinroq yo'lga qaytadi ----------
@@ -81,17 +82,49 @@ function sync(c) { if (c.model) { c.model.group.position.set(c.x, streetGround(c
 function use(game, c) {
   if (c.model) return true;
   const traffic = game.host.city.parts.cars;
-  c.model = buildCar(traffic, c.id, HERO_CARS[c.id].color);
+  c.model = buildCar(traffic, c.id, c.color || HERO_CARS[c.id].color);
   if (!c.model) return false;
-  traffic.hero[c.id].visible = false;
+  if (!c.from) traffic.hero[c.id].visible = false;
   game.host.ext.add(c.model.group); sync(c);
   return true;
+}
+// ko'chadagi mashina turiga mos haydaladigan kuzov (avtobus haydalmaydi)
+const BODY = { 'suv-a': 'suv-a-hi', 'suv-b': 'suv-a-hi', van: 'suv-a-hi', sport: 'sport-hi', taxi: 'sedan-a-hi', 'sedan-a': 'sedan-a-hi', 'sedan-b': 'sedan-a-hi', 'sedan-c': 'sedan-a-hi', 'hatch-a': 'sedan-a-hi', 'hatch-b': 'sedan-a-hi' };
+let taken = 0;
+/** piyoda yonidagi sekin yoki to'xtagan begona mashina */
+function nearest(game, p) {
+  const traffic = game.host.city.parts.cars;
+  let found = null, best = 4;
+  for (const o of traffic.cars) {
+    if (o.hidden || Math.abs(o.x - p.x) > 4 || Math.abs(o.z - p.z) > 4 || (o.tr && o.vc > 2) || !BODY[traffic.typeOf(o)]) continue;
+    const d = Math.hypot(o.x - p.x, o.z - p.z); if (d < best) { best = d; found = o; }
+  }
+  return found;
+}
+/** begona mashina haydaladigan nusxaga almashadi (o'sha joyda, o'sha rangda) */
+function take(game, o) {
+  const traffic = game.host.city.parts.cars, world = game.streetWorld(), type = traffic.typeOf(o);
+  const c = { id: BODY[type], key: `npc-${++taken}`, from: o, x: o.x, z: o.z, ry: o.ry, v: 0, roll: 0, model: null, shape: null, color: type === 'taxi' ? [.9, .55, .02] : o.col.slice(0, 3), parked: world.named.parked.get(o) || null };
+  if (!use(game, c)) return null;
+  if (c.parked) { world.remove(c.parked); world.named.parked.delete(o); }
+  o.hidden = true; o.dirty = true; c.shape = box(world, c); fleet.list.push(c);
+  // eskilari yo'lga qaytariladi
+  const old = fleet.list.filter((q) => q.from && q !== c);
+  while (old.length > 3) release(game, old.shift());
+  return c;
+}
+function release(game, c) {
+  const world = game.streetWorld(), o = c.from;
+  world.remove(c.shape); c.model?.dispose(); o.hidden = false; o.dirty = true;
+  if (c.parked) world.named.parked.set(o, world.obox(o.x, o.z, 1.9, 4.5, o.ry, { h: 1.6 }));
+  fleet.list.splice(fleet.list.indexOf(c), 1);
 }
 /** o'yin to'xtaganda (shahar ko'rinishiga qaytish): asl mashinalar qaytariladi */
 function disposeFleet(game) {
   if (!fleet) return;
   const traffic = game.host.city.parts.cars, world = game.streetWorld();
   while (wrecks.length) dropWreck(game, wrecks[0]);
+  for (const c of fleet.list.filter((q) => q.from)) release(game, c);
   for (const c of fleet.list) {
     const h = HERO_CARS[c.id], hero = traffic.hero[c.id];
     world.remove(c.shape); c.model?.dispose(); c.model = null;
@@ -111,7 +144,7 @@ function yieldTraffic(game, t, extra) {
       if (!c.tr || c.hidden || c === o || c.held === fleet.t) continue;
       const dx = o.x - c.x, dz = o.z - c.z; if (Math.abs(dx) > 9 || Math.abs(dz) > 9) continue;
       const fx = Math.sin(c.ry), fz = Math.cos(c.ry), ahead = dx * fx + dz * fz;
-      if (ahead > 1 && ahead < 8.5 && Math.abs(dx * fz - dz * fx) < 2.1) { c.hold = .15; c.held = fleet.t; stop.push(c); }
+      if ((ahead > 1 && ahead < 8.5 && Math.abs(dx * fz - dz * fx) < 2.1) || (o === extra && dx * dx + dz * dz < 11)) { c.hold = .15; c.held = fleet.t; stop.push(c); }
     }
   }
 }
@@ -122,10 +155,11 @@ export const streetHooks = {
   exit() {},
   update(game, dt, t) { yieldTraffic(game, t, game.player.position); updateWrecks(game, dt); },
   actions(game) {
-    return (fleet?.list || []).flatMap((c) => [
-      { id: `car-${c.id}`, label: `${CARS[c.id].label} o'tirish`, x: c.x, z: c.z, radius: 3.2, run: () => game.go('drive', { seamless: true, car: c.id }) },
-      ...(c.model?.damage ? [{ id: `fix-${c.id}`, label: "Ta'mirlash", x: c.x, z: c.z, radius: 3.2, run: () => { c.model.repair(); game.sound.play('repair'); game.host.toast("Mashina ta'mirlandi"); } }] : []),
-    ]);
+    const near = fleet && nearest(game, game.player.position);
+    return [...(near ? [{ id: 'car-take', label: "Mashinaga o'tirish", x: near.x, z: near.z, radius: 4.2, run: () => { const c = take(game, near); if (c) game.go('drive', { seamless: true, car: c.key }); } }] : []), ...(fleet?.list || []).flatMap((c) => [
+      { id: `car-${keyOf(c)}`, label: `${CARS[c.id].label} o'tirish`, x: c.x, z: c.z, radius: 3.2, run: () => game.go('drive', { seamless: true, car: keyOf(c) }) },
+      ...(c.model?.damage ? [{ id: `fix-${keyOf(c)}`, label: "Ta'mirlash", x: c.x, z: c.z, radius: 3.2, run: () => { c.model.repair(); game.sound.play('repair'); game.host.toast("Mashina ta'mirlandi"); } }] : []),
+    ])];
   },
 };
 
@@ -372,12 +406,12 @@ export default function createDrive(game) {
       throttle = gas ? gasP : brake && c.v < -.1 ? .5 : 0;
     }
     const sp0 = Math.abs(c.v);
-    const rate = (turn === 0 || turn * steer < 0 ? 4.5 : 2.4) * dt;
+    const rate = (turn === 0 || turn * steer < 0 ? 9 : 6) * dt;
     steer += clamp(turn - steer, -rate, rate);
     // tezlik oshgani sari rul burchagi kichrayadi; yon tezlanish cheklangan
-    const delta = steer * .6 / (1 + sp0 / 11);
-    const skid = hand && sp0 > 4 ? 1 : 0, max = 8.5 / Math.max(1, sp0);
-    const yaw = clamp(c.v * Math.tan(delta) / 2.9, -max, max) * (1 + skid * .55);
+    const delta = steer * .72 / (1 + sp0 / 18);
+    const skid = hand && sp0 > 4 ? 1 : 0, max = 12 / Math.max(1, sp0);
+    const yaw = clamp(c.v * Math.tan(delta) / 2.5, -max, max) * (1 + skid * .55);
     slide = clamp(slide + (yaw * c.v * skid * .9 - slide * (skid ? 1.6 : 6)) * dt, -7, 7); // faqat qo'l tormozida sirpanadi
     if (sp0 < .5) slide *= .7;
     bumped -= dt;
@@ -460,7 +494,7 @@ export default function createDrive(game) {
       camera.position.set(e.x - fx * back - fz * out, streetGround(c.x, c.z) + cfg.eye.y + shake, e.z - fz * back + fx * out); camera.up.set(0, 1, 0);
       camera.lookAt(camera.position.x + Math.sin(rig.yaw) * cp, camera.position.y - Math.sin(rig.pitch), camera.position.z + Math.cos(rig.yaw) * cp);
     } else {
-      if (looked > 1.4 && Math.abs(c.v) > .6) rig.yaw += d * (1 - Math.exp(-dt * (1.6 + Math.abs(c.v) * .12)));
+      if (looked > 1.4 && Math.abs(c.v) > .6) rig.yaw += d * (1 - Math.exp(-dt * (2.8 + Math.abs(c.v) * .16)));
       target.set(c.x, streetGround(c.x, c.z), c.z);
       rig.follow(dt, target, { dist: camera.aspect < 1 ? 7.6 : 6.6, pivot: 1.25, world, ground: streetGround, ceiling: streetCeiling });
       // devorga yaqin bo'lsa soyabonlar ichida qolmaydi; orqada devor bo'lsa tepadan qaraydi
@@ -485,9 +519,9 @@ export default function createDrive(game) {
     fov: (aspect) => (cockpit ? (aspect < 1 ? 78 : 64) : aspect < 1 ? 66 : 54),
     async enter({ car: id, from: mode } = {}) {
       ensureFleet(game);
-      const chosen = fleet.list.find((c) => c.id === (id || fleet.last)) || fleet.list[0];
+      const chosen = fleet.list.find((c) => keyOf(c) === (id || fleet.last)) || fleet.list[0];
       if (!chosen || !use(game, chosen)) throw new Error('mashina modeli yo\'q');
-      car = chosen; cfg = CARS[car.id]; fleet.last = car.id;
+      car = chosen; cfg = CARS[car.id]; fleet.last = keyOf(car);
       world = this.world = game.streetWorld();
       world.remove(car.shape); car.shape = null; car.v = 0; sync(car);
       // zina va kirish maydonchasiga mashina chiqmaydi

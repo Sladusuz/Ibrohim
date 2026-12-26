@@ -384,5 +384,6 @@ export function buildTraffic(L) {
   }
   /** yo'ldagi mashinaning alohida nusxasi (avariyada pachoqlash uchun) */
   const copy = (c) => makeCar(types[c.k].t, { color: ['taxi', 'bus'].includes(types[c.k].t) ? null : c.col.slice(0, 3) });
-  return { group, update, info, uH, cars, hero, makeCar, copy };
+  const typeOf = (c) => types[c.k].t;
+  return { group, update, info, uH, cars, hero, makeCar, copy, typeOf };
 }
