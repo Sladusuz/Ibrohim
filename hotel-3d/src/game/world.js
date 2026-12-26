@@ -57,13 +57,14 @@ export function buildStreetWorld(city) {
   for (const p of L.posts) W.circle(p.x, p.z, p.type === 'road' ? .2 : .15, { cam: false, h: 5 });
   for (const b of props?.benches || []) W.obox(b.x, b.z, 2, .7, b.ry, low);
   for (const t of plantWorld(L)) {
-    if (t.y < -.1 || Math.hypot(t.x, t.z - 50) > 240) continue;
+    if (t.y < -.1) continue;
     if (/^(archa-(column|thuja|tog)|spruce|fir|pine|chinar|linden|elm|tree|birch|willow|laurel)/.test(t.sp)) W.circle(t.x, t.z, (t.sp === 'archa-column' ? .45 : .32) * t.s, { cam: false, h: 6 });
     else if (/^(bush|archa-shrub)/.test(t.sp)) W.circle(t.x, t.z, .3 * t.s, low);
   }
   // xaritadagi binolar (ayvonlar tagidan o'tiladi), suv va hudud chegarasi
-  for (const bld of L.buildings) if (!bld.y && bld.k !== 'roof' && bld.pts.some(([x, z]) => Math.hypot(x, z - 50) < 260)) W.poly(bld.pts, { h: bld.h });
-  W.solid((x, z) => L.inWater(x, z) || Math.hypot(x, z - 50) > 238);
+  for (const bld of L.buildings) if (!bld.y && bld.k !== 'roof') W.poly(bld.pts, { h: bld.h });
+  W.solid((x, z) => L.inWater(x, z) || x < -1045 || x > 560 || z < -810 || z > 740); // xarita chegarasi
+  for (const o of city.parts.extras?.solids || []) W.circle(o.x, o.z, o.r, { h: 4 });
   // mashinalar
   W.named = { hero: {}, parked: new Map() };
   for (const [id, c] of Object.entries(HERO_CARS)) W.named.hero[id] = W.obox(c.x, c.z, c.w, c.d, c.ry, { h: 1.6 });

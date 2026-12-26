@@ -1,0 +1,10 @@
+.shop{margin:auto;width:min(560px,calc(100% - 20px));max-height:calc(100% - 20px);border:1px solid var(--line);border-radius:18px;background:#111736;color:var(--ink);padding:12px 14px;overflow:auto}
+.shop::backdrop{background:rgba(4,6,18,.65)}
+.shop-head{display:flex;align-items:center;gap:10px}.shop-head h2{margin:0;font:400 19px/1.2 Marcellus,Georgia,serif;flex:1}.shop-head b{color:var(--gold);font-size:13px}
+.shop-x{width:36px;height:36px;border-radius:50%}
+.shop-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:10px 0}
+.shop-item{display:grid;justify-items:center;gap:2px;padding:8px;border-radius:14px;background:rgba(255,255,255,.07);min-height:96px}
+.shop-item i{font-style:normal;font-size:34px;line-height:1.1}.shop-item span{font-size:12.5px;text-align:center}.shop-item b{font-size:12.5px;color:var(--gold)}
+.shop-item.on{outline:2px solid var(--gold);background:rgba(255,217,160,.14)}
+.shop-foot{position:sticky;bottom:-12px;display:flex;align-items:center;gap:10px;background:#111736;padding:8px 0;font-size:13px}.shop-foot span{flex:1}
+.shop-buy{background:var(--gold);color:#2a1a08;font-weight:700;border-radius:999px;padding:0 18px;min-height:40px}.shop-buy:disabled{opacity:.45}

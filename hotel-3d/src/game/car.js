@@ -385,6 +385,7 @@ export default function createDrive(game) {
       const n = Math.max(1, Math.ceil(Math.abs(c.v) * dt / .3));
       let impact = 0; contact = null;
       for (let i = 0; i < n; i++) { impact = Math.max(impact, integrate(dt / n, yaw)); mowDown(); }
+      const birds = game.host.city.parts.animals?.threats; if (birds) { birds.length = 0; birds.push({ x: c.x, z: c.z, r: 7 }); }
       if (impact > 2.2 && bumped <= 0) { bumped = .6; crash(impact); if (impact > 6) c.v = -c.v * .2; }
     }
     c.roll = (c.roll + c.v * dt / c.model.radius) % (Math.PI * 2);

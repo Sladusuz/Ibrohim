@@ -77,6 +77,9 @@ const STYLES = [
 ];
 const SHOPS = ['NONVOYXONA', 'DORIXONA', 'QAHVAXONA', 'KITOBLAR', 'GULLAR', 'MARKET', 'SARTAROSH', 'CHOYXONA', 'SHIRINLIKLAR', 'OPTIKA', 'BOLALAR OLAMI', 'SOMSAXONA', 'MEVALAR', 'ATELYE', 'BANK', 'NON VA SUT'];
 const GF = 4.2, FH = 3.15;
+/** peshlavhalar oldidagi nuqtalar: o'yinda do'konga kirish uchun */
+export const SHOPFRONTS = [];
+const front_ = (F, s, name) => { const [x, , z] = F.P(s, 0, 1.5); SHOPFRONTS.push({ x, z, name }); };
 
 function signAtlas() {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 1024; const x = c.getContext('2d');
@@ -108,6 +111,7 @@ function side(mx, gm, F, W, floors, st, R, { front, balc, lamps }) {
       // peshlavha
       F.box(s0, s1, 3.12, 3.86, 0, .09, [.07, .06, .055], METAL);
       if (R() < .85) { const k = (R() * SHOPS.length) | 0, w = Math.min(s1 - s0 - .3, 2.9), c = (s0 + s1) / 2, u0 = (k % 2) * .5, v0 = 1 - ((k >> 1) + 1) / 8;
+        front_(F, c, SHOPS[k]);
         mx.quad([F.P(c - w / 2, 3.16, .095), F.P(c + w / 2, 3.16, .095), F.P(c + w / 2, 3.82, .095), F.P(c - w / 2, 3.82, .095)], F.N, [[u0 + .01, v0 + .003], [u0 + .49, v0 + .003], [u0 + .49, v0 + .122], [u0 + .01, v0 + .122]], [1, 1, 1], SIGN); }
       if (!isDoor && R() < .4) { // soyabon
         const c = [[.22, .04, .035], [.035, .09, .07], [.05, .06, .13], [.45, .33, .18]][(R() * 4) | 0];
@@ -172,6 +176,7 @@ function mallSide(mx, gm, F, w, H, R, lamps, violet, hasGate) {
       F.wall(s0, s1, .35, .47, -.5, fc, METAL); F.wall(s0, s1, 2.7, 2.8, -.5, fc, METAL);
       F.box(s0, s1, G - .9, G, -.3, .06, [.09, .08, .075], METAL);
       const k = (R() * SHOPS.length) | 0, c = (s0 + s1) / 2, u0 = (k % 2) * .5, v0 = 1 - ((k >> 1) + 1) / 8;
+      front_(F, c, SHOPS[k]);
       mx.quad([F.P(c - 1.6, G - .78, .065), F.P(c + 1.6, G - .78, .065), F.P(c + 1.6, G - .12, .065), F.P(c - 1.6, G - .12, .065)], F.N, [[u0 + .01, v0 + .003], [u0 + .49, v0 + .003], [u0 + .49, v0 + .122], [u0 + .01, v0 + .122]], [1, 1, 1], SIGN);
       if (i === gate) { // kirish soyaboni
         F.box(s0 - 1.5, s1 + 1.5, G - 1.05, G - .75, 0, 3.6, [.08, .075, .07], METAL); F.flat(s0 - 1.2, s1 + 1.2, G - 1.06, .4, 3.2, -1, [.5, .36, .2], PLASTER, [.6, .42, .22]);
@@ -270,6 +275,7 @@ function glassMaterial() {
  */
 export function buildBuildings({ houses, malls, maxTris = 260000 }) {
   const group = new THREE.Group(), R = rng(67), lamps = [];
+  SHOPFRONTS.length = 0;
   const wall = wallMaterial(), glass = glassMaterial();
   // uniformlarni shader bilan bog'lash
   const hook = wall.onBeforeCompile; wall.onBeforeCompile = (sh) => { hook(sh); Object.assign(sh.uniforms, wall.userData.u); };

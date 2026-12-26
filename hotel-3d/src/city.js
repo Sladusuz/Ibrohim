@@ -17,6 +17,7 @@ import { buildEntrance, ENTRANCE_TEX, ENTRANCE_IDS } from './exterior/entrance.j
 import { buildGrass } from './exterior/grass.js';
 import { buildBuildings, BUILD_TEX } from './exterior/buildings.js';
 import { buildPeople, PEOPLE_IDS } from './exterior/people.js';
+import { buildExtras } from './exterior/extras.js';
 const TAU = Math.PI * 2;
 
 export async function buildCity({ noise, waterN, renderer }) {
@@ -235,6 +236,8 @@ export async function buildCity({ noise, waterN, renderer }) {
     for (const k of [0, 1, 2]) { const t = k / 3 * TAU; glow.tube([[x + Math.cos(t) * 48, 0, z + Math.sin(t) * 48], [x + Math.cos(t) * 5, 96, z + Math.sin(t) * 5]], 1.6, [.25, .42, 1.1]); } glow.tube([[x, 0, z], [x, 210, z]], 4, [.22, .35, 1.0]); glow.tube([[x, 210, z], [x, 375, z]], 1.5, [1.1, .25, .3]); for (const y of [97, 108, 220]) glow.tube([[x - 13, y, z], [x + 13, y, z]], 2.4, [1.5, 1.0, .5]); lamps.push([x, 378, z, 2, .1, .1, 5, false]); }
 
   const people = part('odamlar', () => buildPeople({ L, benches: props?.benches }));
+  const extras = part('shahar hayoti', () => buildExtras({ L, people }));
+  if (extras) g.add(extras.group);
   if (people) g.add(people.group);
   const fxm = fx.mesh(fm), glm = glow.mesh(); g.add(fxm, glm);
   // ko'l suvida aks etadigan narsalar (1-qatlam)
@@ -246,13 +249,13 @@ export async function buildCity({ noise, waterN, renderer }) {
   try { const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), prev = renderer.getRenderTarget(); renderer.setRenderTarget(rt); const done = renderer.compileAsync(g, new THREE.PerspectiveCamera()); renderer.setRenderTarget(prev); await done; rt.dispose(); } catch (e) { console.warn('oldindan kompilyatsiya bajarilmadi', e); }
   const size = new THREE.Vector2(); let last = null;
   return {
-    group: g, lamps, facade: fm, parts: { veg, cars, animals, people, props, layout: L },
+    group: g, lamps, facade: fm, parts: { veg, cars, animals, people, props, extras, layout: L },
     update(t, dt, camera) {
       uniforms.uT.value = t; fm.uniforms.uT.value = t; upd.forEach((f) => f(t)); ground?.userData.tick?.(t);
       const d = last === null ? 0 : Math.min(.1, Math.max(0, dt || 0)); last = t;
       if (!camera) return;
       renderer.getDrawingBufferSize(size); if (cars) cars.uH.value = size.y;
-      veg?.update(camera); cars?.update(t, camera); animals?.update(d, camera); people?.update(d, camera); props?.update(camera); entrance?.update(t); grass?.update(camera);
+      veg?.update(camera); cars?.update(t, camera); animals?.update(d, camera); people?.update(d, camera); extras?.update(t, d); props?.update(camera); entrance?.update(t); grass?.update(camera);
     },
   };
 }

@@ -59,19 +59,41 @@ export function buildAnimals(L) {
   guard(() => { spawn('dog-shiba', { x: 29.6, z: 50.6, ry: at(29.6, 50.6, 36, 65), clip: 'idle_sit', shadow: .75 }); spawn('dog-shiba', { x: -37.6, z: 53.5, ry: at(-37.6, 53.5, -32, 70), clip: 'idle_stand', shadow: .75 }); });
   guard(() => { still('dog-jackrussell', { x: 33.4, z: 52.2, ry: at(33.4, 52.2, 20, 66), shadow: .6 }); });
   // ---- kaptarlar: to'da-to'da ----
-  const pigeons = [], flockAt = [[24, 47.5, 2.4, 7], [-24, 47.5, 2.4, 5], [-64, 20, 2.0, 5]];
+  const pigeons = [], threats = [], flockAt = [[24, 47.5, 2.4, 7], [-24, 47.5, 2.4, 5], [-64, 20, 2.0, 5], [0, 61.5, 2.6, 10], [-13, 58.5, 2.2, 8], [15, 58.8, 2.2, 8]];
+  const wingGeo = new THREE.BufferGeometry(); wingGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, .05, .2, 0, -.02, 0, 0, -.07], 3)); wingGeo.computeVertexNormals();
+  const wingMat = new THREE.MeshBasicMaterial({ color: 0x6d7078, side: THREE.DoubleSide });
   for (const v of [1, -1]) { for (let k = K - 2; k < K + 40; k += 2) { const [x, z] = lake(6, v * k); if (dry(x, z) && dry(x + 2, z) && dry(x, z + 2)) { flockAt.push([x, z, 2.2, 6]); break; } } }
   for (const [cx, cz, r, n] of flockAt) {
     for (let i = 0; i < n; i++) guard(() => {
-      const rock = i % 5 === 3; const x = cx + (R() - .5) * r * 1.8, z = cz + (R() - .5) * r;
+      const rock = false; const x = cx + (R() - .5) * r * 1.8, z = cz + (R() - .5) * r;
       if (rock) { still('pigeon-rock', { x, z, ry: R() * TAU, s: 1.15, shadow: .3 }); return; }
       const a = spawn('pigeon', { x, z, ry: R() * TAU, s: 1.05 + R() * .2, shadow: .34, clip: 'idle', tint: [1, .7, 1.25, .5, 1][i % 5] }); if (!a) return; a.far = 75;
       const p = { a, cx, cz, r, t: R() * 2, st: 'idle' }; pigeons.push(p);
+      const wings = [1, -1].map((s) => { const w = new THREE.Mesh(wingGeo, wingMat); w.scale.x = s; w.position.y = .16; w.visible = false; a.root.add(w); return w; });
+      let flap = R() * 6, away = 0;
+      const near = (x, z, k) => threats.find((t) => Math.hypot(t.x - x, t.z - z) < t.r * k);
       a.step = (dt) => {
+        const q = a.root.position;
+        if (p.st !== 'fly') { const t = near(q.x, q.z, 1); if (t) { p.st = 'fly'; p.t = 0; away = Math.atan2(q.x - t.x, q.z - t.z) + (R() - .5) * 1.4; a.play('walk', 3); wings.forEach((w) => { w.visible = true; }); } }
+        if (p.st === 'fly') { // ko'tarilib qochadi, xavf ketgach uyiga qaytib qo'nadi
+          p.t += dt; flap += dt * 24; wings.forEach((w, k) => { w.rotation.z = (k ? -1 : 1) * Math.sin(flap) * 1.1; });
+          const home = p.t > 3.5 && !near(p.cx, p.cz, 1.6), dx = p.cx - q.x, dz = p.cz - q.z, far = Math.hypot(dx, dz);
+          if (home && far > .3) away = Math.atan2(dx, dz);
+          a.root.rotation.y = away;
+          const v = home ? Math.min(4, far * 1.5 + .5) : p.t < 3 ? 4.2 : 1.2; q.x += Math.sin(away) * v * dt; q.z += Math.cos(away) * v * dt;
+          const to = home ? Math.min(3, far * .4) : 3 + r; q.y += Math.max(-2 * dt, Math.min((p.t < 1 ? 3.4 : 2) * dt, to - q.y));
+          if (home && far <= .3 && q.y < .05) { q.y = 0; p.st = 'idle'; p.t = 1; a.play('idle'); wings.forEach((w) => { w.visible = false; }); }
+          return;
+        }
         if ((p.t -= dt) < 0) { const k = R(); p.st = k < .42 ? 'peck' : k < .78 ? 'walk' : 'idle'; p.t = 1.2 + R() * 2.8; a.play(p.st, p.st === 'walk' ? 1.6 : 1); if (p.st === 'walk') { const dx = p.cx - a.root.position.x, dz = p.cz - a.root.position.z; a.root.rotation.y = Math.hypot(dx, dz) > p.r * .7 ? Math.atan2(dx, dz) + (R() - .5) : R() * TAU; } }
         if (p.st === 'walk') { a.root.position.x += Math.sin(a.root.rotation.y) * .24 * dt; a.root.position.z += Math.cos(a.root.rotation.y) * .24 * dt; }
       };
     });
+  }
+  { // yerga sochilgan don
+    const all = flockAt.reduce((t) => t + 60, 0), grain = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.016, 0), new THREE.MeshBasicMaterial({ color: 0xd9b45a }), all), m = new THREE.Matrix4();
+    let n = 0; for (const [cx, cz, r] of flockAt) for (let i = 0; i < 60; i++) { const a = R() * TAU, d = Math.sqrt(R()) * r * .8; grain.setMatrixAt(n++, m.makeTranslation(cx + Math.cos(a) * d, .012, cz + Math.sin(a) * d)); }
+    grain.frustumCulled = false; group.add(grain);
   }
   // ---- ko'l qushlari (suv sathi y=.07) ----
   const swim = (id, u, rx, rz, w, ph, s = 1) => guard(() => { const a = still(id, { s, shadow: 1.1 }); if (!a) return; let t = ph;
@@ -122,5 +144,5 @@ export function buildAnimals(L) {
       if (vis && a.mixer) { a.mixer.update(dt + (acc.get(a) || 0)); acc.set(a, 0); } else acc.set(a, ((acc.get(a) || 0) + dt) % 20);
     }
   }
-  return { group, update, list };
+  return { group, update, list, threats };
 }
