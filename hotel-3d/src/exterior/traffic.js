@@ -209,7 +209,12 @@ export function buildTraffic(L) {
       }
     }
   }
-  for (const c of cars) if (c.tr) Object.assign(c, { vc: c.v, dist: 0, hold: 0, wait: 0, free: 0, by: null });
+  // kuzov = 3 ta doira: ikki mashina bir-biriga kirib qolganini shu bilan aniqlaymiz
+  const body = (c, x, z, fx, fz) => { const h = types[c.k].size.z * .34; c.px = [x - fx * h, x, x + fx * h]; c.pz = [z - fz * h, z, z + fz * h]; };
+  const touches = (a, b) => { for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) if ((a.px[i] - b.px[j]) ** 2 + (a.pz[i] - b.pz[j]) ** 2 < 3.4) return true; return false; };
+  // boshlang'ich joyi band bo'lgan harakatdagi mashina umuman qo'yilmaydi
+  { const q = [0, 0, 0, 0], kept = []; for (let i = cars.length - 1; i >= 0; i--) { const c = cars[i]; if (!c.tr) continue; c.tr.at(c.s, c.off, q); const ry = Math.atan2(q[2] * c.dir, q[3] * c.dir); c.x = q[0]; c.z = q[1]; body(c, c.x, c.z, Math.sin(ry), Math.cos(ry)); if (kept.some((o) => Math.abs(o.x - c.x) < 9 && Math.abs(o.z - c.z) < 9 && touches(c, o))) cars.splice(i, 1); else kept.push(c); } }
+  for (const c of cars) if (c.tr) Object.assign(c, { vc: c.v, dist: 0, hold: 0, stuck: 0, over: 0, by: null });
   // ---------- instansiyalar ----------
   const count = types.map((_, k) => cars.filter((c) => c.k === k).length);
   const merged0 = carMaterial(true), merged1 = carMaterial(false), glassM = glassMaterial();
@@ -275,8 +280,17 @@ export function buildTraffic(L) {
   const info = { tris: 0, shown: 0 };
   let init = true, lastT = null;
   const driving = cars.filter((c) => c.tr), half = (c) => types[c.k].size.z / 2, o2 = [0, 0, 0, 0];
-  const place = (c) => { if (c.wrap) c.s = ((c.s % c.tr.length) + c.tr.length) % c.tr.length; c.tr.at(c.s, c.off, o2); c.x = o2[0]; c.z = o2[1]; c.ry = Math.atan2(o2[2] * c.dir, o2[3] * c.dir); c.fx = Math.sin(c.ry); c.fz = Math.cos(c.ry); };
+  const place = (c) => { if (c.wrap) c.s = ((c.s % c.tr.length) + c.tr.length) % c.tr.length; c.tr.at(c.s, c.off, o2); c.x = o2[0]; c.z = o2[1]; c.ry = Math.atan2(o2[2] * c.dir, o2[3] * c.dir); c.fx = Math.sin(c.ry); c.fz = Math.cos(c.ry); body(c, c.x, c.z, c.fx, c.fz); };
   for (const c of driving) place(c);
+  function relocate(c) {
+    const s0 = c.s;
+    for (let n = 1; n <= 6; n++) {
+      c.s = s0 + c.tr.length * .137 * n; place(c);
+      if (driving.some((o) => o !== c && Math.abs(o.x - c.x) < 12 && Math.abs(o.z - c.z) < 12 && (touches(c, o) || Math.hypot(o.x - c.x, o.z - c.z) < 7))) continue;
+      Object.assign(c, { vc: 0, stuck: 0, over: 0, by: null }); return true;
+    }
+    c.s = s0; place(c); c.stuck = c.over = 0; return false;
+  }
   /** harakat: qizil chiroqda to'xtash va oldindagi mashinaga masofa saqlash */
   function drive(t, dt) {
     for (const c of driving) {
@@ -294,7 +308,6 @@ export function buildTraffic(L) {
         const ahead = dx * c.fx + dz * c.fz; if (ahead <= 0) continue;
         const along = c.fx * o.fx + c.fz * o.fz, cross = Math.abs(c.fx * o.fz - c.fz * o.fx);
         if (along < -.7 || Math.abs(dx * c.fz - dz * c.fx) > 2 + cross * 1.8) continue; // qarama-qarshi tasma yoki yon tomonda
-        if (c.free > 0 && along < .7) continue;
         const g = ahead - half(c) - half(o) * along * along - 1.1 * cross - 1.3;
         if (g < gap) { gap = g; by = o; }
       }
@@ -305,8 +318,15 @@ export function buildTraffic(L) {
       if (c.hold > 0) { c.hold -= dt; k = 0; c.vc = 0; }
       const want = c.v * k;
       c.vc = k === 0 && by ? 0 : c.vc + Math.max(-14 * dt, Math.min(3.5 * dt, want - c.vc));
-      c.wait = by && c.vc < .3 ? c.wait + dt : 0; if (c.wait > 8) { c.free = 3; c.wait = 0; } if (c.free > 0) c.free -= dt;
-      c.s += c.dir * c.vc * dt; c.dist += c.vc * dt; place(c);
+      // uzoq tiqilib yoki ustma-ust qolgan mashina trekning boshqa bo'sh joyiga ko'chiriladi
+      c.stuck = (by || c.by) && c.vc < .3 ? c.stuck + dt : 0; c.over = by && gap < -1.5 ? c.over + dt : 0;
+      if ((c.stuck > 22 || c.over > 2) && relocate(c)) continue;
+      if (!c.vc) continue;
+      // qadam boshqa mashinaning ichiga olib kirsa, yurmaydi (chorraha, tasma boshiga qaytish)
+      const s0 = c.s; c.s += c.dir * c.vc * dt; place(c);
+      let hit = false;
+      for (const o of driving) if (o !== c && !o.hidden && Math.abs(o.x - c.x) < 9 && Math.abs(o.z - c.z) < 9 && touches(c, o) && (o.x - c.x) * c.fx + (o.z - c.z) * c.fz > 0) { hit = o; break; }
+      if (hit) { c.s = s0; place(c); c.vc = 0; c.by = hit; } else c.dist += c.vc * dt;
     }
   }
   function update(t, camera) {
