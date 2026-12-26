@@ -132,12 +132,12 @@ export default function createMosque(game) {
   }
   function begin(list, jamoat, spot, yaw, side) {
     game.player.place(spot[0], 0, spot[1], yaw); game.player.speed = 0; game.player.anim = null; game.player._name = 'idle'; game.player.character.play('idle');
-    area.ownsPlayer = true; game.player.character.group.visible = true;
+    area.ownsPlayer = true; game.ui.walking(false); game.ui.stick.hidden = true; game.player.character.group.visible = true;
     seq = { list, jamoat, side }; step = 0; eye.copy(camera.position); show();
   }
   function end(done) {
     if (!seq) return;
-    const jamoat = seq.jamoat; seq = null; area.ownsPlayer = false; poser?.stop(); for (const n of npcs) n.poser.set('qiyam'); box.hidden = true;
+    const jamoat = seq.jamoat; seq = null; area.ownsPlayer = false; game.ui.walking(true); game.ui.stick.hidden = false; poser?.stop(); for (const n of npcs) n.poser.set('qiyam'); box.hidden = true;
     if (!done) return;
     if (jamoat) game.host.toast("Namoz qabul bo'lsin!");
     else { clean = true; game.host.toast("Tahorat tayyor. Endi namoz o'qishingiz mumkin"); }
@@ -179,7 +179,7 @@ export default function createMosque(game) {
       game.host.toast('Orifjonboy masjidi');
     },
     exit() {
-      seq = null; area.ownsPlayer = false; box?.remove(); cap?.dispose(); cap = null; poser?.dispose(); poser = null;
+      game.ui.stick.hidden = false; seq = null; area.ownsPlayer = false; box?.remove(); cap?.dispose(); cap = null; poser?.dispose(); poser = null;
       for (const n of npcs) { n.cap?.dispose(); n.poser.dispose(); n.ch.dispose(); } npcs = [];
     },
     dispose() { built?.dispose(); built = null; this.scene = null; },

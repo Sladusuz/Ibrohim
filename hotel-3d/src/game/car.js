@@ -410,7 +410,7 @@ export default function createDrive(game) {
     steer += clamp(turn - steer, -rate, rate);
     // tezlik oshgani sari rul burchagi kichrayadi; yon tezlanish cheklangan
     const delta = steer * .72 / (1 + sp0 / 18);
-    const skid = hand && sp0 > 4 ? 1 : 0, max = 12 / Math.max(1, sp0);
+    const skid = hand && sp0 > 4 ? 1 : 0, max = 10.5 / Math.max(1, sp0);
     const yaw = clamp(c.v * Math.tan(delta) / 2.5, -max, max) * (1 + skid * .55);
     slide = clamp(slide + (yaw * c.v * skid * .9 - slide * (skid ? 1.6 : 6)) * dt, -7, 7); // faqat qo'l tormozida sirpanadi
     if (sp0 < .5) slide *= .7;
@@ -447,7 +447,7 @@ export default function createDrive(game) {
     rpm += (want - rpm) * Math.min(1, dt * 10);
     game.sound.engine(rpm, frozen ? 0 : throttle, sp);
     const lat = Math.abs(yaw * c.v) + Math.abs(slide) * 1.6;
-    game.sound.tyres(frozen ? 0 : clamp(Math.max((lat - 6.2) / 2, (brake || hand) && sp > 10 ? .75 : 0), 0, 1));
+    game.sound.tyres(frozen ? 0 : clamp(Math.max((lat - 9.8) / 2, (brake || hand) && sp > 10 ? .75 : 0), 0, 1));
     turning = yaw;
     const letter = c.v < -.1 ? 'R' : stopped && !throttle ? 'P' : `D${gear + 1}`, kmh = Math.round(sp * 3.6);
     hud.speed(kmh, letter);
